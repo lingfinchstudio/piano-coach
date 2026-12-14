@@ -15,6 +15,8 @@ final class DrillSetsStore {
 
     /// Bumped on every change, so views reading the sets update.
     private var revision = 0
+    /// Quiet reads in flight (`load(_:quietly:)`).
+    @ObservationIgnored private var quietLoads = 0
     @ObservationIgnored private let ledger: DrillSetsLedger
 
     init(kind: DrillKind = .notes, file: @escaping @Sendable (String) -> DrillSetsFile) {
@@ -35,7 +37,11 @@ final class DrillSetsStore {
             ledger = DrillSetsLedger(file: file)
         }
         ledger.onChange = { [weak self] in self?.revision += 1 }
-        ledger.onProblem = { [weak self] problem in self?.error = self.map { Self.message(problem, $0.kind) } }
+        ledger.onProblem = { [weak self] problem in
+            guard let self else { return }
+            if case .unreadable = problem, quietLoads > 0 { return }
+            error = Self.message(problem, kind)
+        }
     }
 
     /// The level a new set starts at; nil while the profile's sets have not been read, so no set starts then.
@@ -56,7 +62,11 @@ final class DrillSetsStore {
     }
 
     /// Reads the profile's saved sets; `ProfileModel` calls it when the profile is chosen, the drill before a set.
-    func load(_ profileId: String) async {
+    /// A `quietly` read that fails raises no `error`: the drill says so on its own screen, and an app-wide alert
+    /// raised while the drill's full screen cover is presented would take the cover's place.
+    func load(_ profileId: String, quietly: Bool = false) async {
+        if quietly { quietLoads += 1 }
+        defer { if quietly { quietLoads -= 1 } }
         await ledger.load(profileId)
     }
 
