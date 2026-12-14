@@ -2872,8 +2872,10 @@ class AppCore(
         val next = kept ?: Slot(id, profileStore.history(id)).also { slots[id] = it }
         closeTake()
         slot = next
-        profileChanged.complete(Unit)
+        // The new signal is published first: a wait resumed inline by complete() must see an unfinished one (#361 R1).
+        val left = profileChanged
         profileChanged = CompletableDeferred()
+        left.complete(Unit)
         settingsFor = null
         _history.value = next.entries
         shelf.show(id, _ui.value.selected?.let(::historyId))
