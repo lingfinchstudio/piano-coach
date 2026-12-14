@@ -227,8 +227,9 @@ class PieceSettingsAppTest {
             core.selectProfile("k1")
             runCurrent()
             assertEquals(2, slow.reads)
-            assertEquals("the change made meanwhile is kept and written", PieceSettings(metronome = true), core.shown())
-            assertEquals(PieceSettings(metronome = true), slow.base.load()[piece])
+            val saved = PieceSettings(HandSelection.LEFT, tempoPercent = 70)
+            assertEquals("a change shown over the failed read does not win over the file", saved, core.shown())
+            assertEquals(saved, slow.base.load()[piece])
             core.close()
         }
 
