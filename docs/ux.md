@@ -350,7 +350,8 @@ score practised exactly like a piece (R6, R9, R11, R14 unchanged); only what is 
 - **Acceptance.** Unit tests generating all 24 keys for 1 and 2 octaves: pitches and spelling, rhythm and measures,
   the fingering of every note for both hands, the key signatures; evenness (none, one and several events, rounding);
   the grid marks. An E2E with the fake piano: open Scales, pick D major, play two clean passes so the ladder moves up,
-  stop, and find the evenness in the report, the session in History and a ring on D in the grid.
+  stop, and find the evenness in the report, the session in History and a ring on D in the grid. A stopped ladder run
+  shows no report, so the History entry plus a separate plain-tempo report satisfies the evenness acceptance.
 
 ## Performance
 
@@ -359,7 +360,11 @@ and scored. Grading is R6 tempo mode with stars by R9; only what is listed here 
 
 - **Entry.** **Perform** on a library piece's detail screen, next to **Start** and **Listen** (not on scales). It opens
   the performance screen in its ready state: the score at its first page, one quiet line "Whole piece · both hands ·
-  90 % (♩ = 108)" and **Begin**. Back leaves without anything saved.
+  90 % (♩ = 108)" and **Begin**. Back leaves without anything saved. Begin stays off until the profile's settings of
+  the piece (which hold its target tempo) have been read; if the read fails, the line says "Your settings for this
+  piece could not be read." with **Try again** and **Back**, and it is never taken for no settings. The performance
+  setup (whole piece, both hands, target tempo, no ladder or metronome) is fixed once read: settings read later never
+  change it or a performance under way, and it is never saved as the piece's settings.
 - **What is played.** Every measure in performance order (R8.10), both hands, tempo mode (R6) at the piece's target
   tempo: the ladder's target when the tempo ladder is on, else its tempo percent (100 % for a piece never practised).
   Chunks, hands in turn, rhythm only and the section are not used, and the piece's settings are not changed. The

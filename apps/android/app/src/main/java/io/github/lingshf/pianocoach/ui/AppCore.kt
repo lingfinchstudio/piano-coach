@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -161,6 +162,11 @@ data class AppUiState(
     val repeats: Map<Int, Int> = emptyMap(),
     /** The score has repeats or jumps, so a section may end in a measure numbered before its start (R8.10). */
     val performanceOrder: Boolean = false,
+    /**
+     * The open scale's history or settings could not be read: it is not treated as never practised, Start stays off and
+     * Try again reads them again (#344 R1 on Windows; ux.md "Scales").
+     */
+    val scaleReadFailed: Boolean = false,
     val hands: HandSelection = HandSelection.BOTH,
     val section: Section? = null,
     val goal: Int = PracticeSession.DEFAULT_GOAL,
@@ -237,6 +243,10 @@ data class PerformanceUi(
     val line: String,
     val begun: Boolean = false,
     val stopped: Boolean = false,
+    /** The profile's settings of the piece, which hold its target tempo, are still being read: Begin is off. */
+    val reading: Boolean = false,
+    /** They could not be read: Begin is off and the screen offers Try again and Back. */
+    val readFailed: Boolean = false,
 )
 
 /** A running ladder session's progress text (R11.6): the pass being played, its tempo and step. */
@@ -527,6 +537,9 @@ class AppCore(
     /** Every saved session of the active profile (AN10, D11), newest first; empty while none is active. */
     val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
 
+    /** Completed, and replaced, whenever another profile is chosen: wakes waits on the reads of the one left. */
+    private var profileChanged = CompletableDeferred<Unit>()
+
     /**
      * One profile's history, kept from its first selection until the profile is deleted, so
      * switching away and back never reads the file again over a save still on its way. Only this
@@ -780,6 +793,7 @@ class AppCore(
                 measures = null,
                 repeats = emptyMap(),
                 performanceOrder = false,
+                scaleReadFailed = false,
                 section = null,
                 followMeasure = null,
                 following = true,
@@ -805,10 +819,20 @@ class AppCore(
                 // The active profile's settings of this piece (AN31); another profile chosen meanwhile is waited for too.
                 while (true) {
                     val s = slot ?: break
-                    s.settingsRead.await()
+                    // A read of a profile left meanwhile is not waited for: the one chosen since is.
+                    val left = profileChanged
+                    select {
+                        s.settingsRead.onAwait {}
+                        left.onAwait {}
+                    }
                     // A scale never practised opens with its own defaults (ux.md "Scales"): its history is read first.
-                    if (Scales.isScale(info.asset)) s.loaded.await()
-                    if (slot === s) break
+                    if (slot === s && Scales.isScale(info.asset)) {
+                        select {
+                            s.loaded.onAwait {}
+                            left.onAwait {}
+                        }
+                    }
+                    if (slot === s && s.settingsRead.isCompleted && (!Scales.isScale(info.asset) || s.loaded.isCompleted)) break
                 }
                 if (sel != selection) return@launch
                 loaded = score
@@ -1195,6 +1219,7 @@ class AppCore(
     fun navigate(to: Screen) {
         val from = _ui.value.screen
         if (from == to) return
+        if (to == Screen.PRACTICE && _ui.value.scaleReadFailed) return
         if (from == Screen.PRACTICE) leavePractice()
         drillOn(from)?.stop()
         if (from == Screen.EAR) ear.stop()
@@ -1308,6 +1333,7 @@ class AppCore(
      * cursor following. Tapped while the piece loads, it plays once the piece has loaded.
      */
     fun listen() {
+        if (_ui.value.scaleReadFailed) return
         navigate(Screen.PRACTICE)
         if (!_ui.value.demoPlaying) startListen()
     }
@@ -1362,15 +1388,13 @@ class AppCore(
         if (_ui.value.performance == null) {
             val s = _ui.value
             beforePerformance = s
-            val percent = Performance.tempoPercent(PieceSettings(s.hands, s.section, s.tempoPercent, s.tempoLadder, s.chunks, s.handsInTurn, s.metronome))
-            val bpm = (score.tempoMap.first().bpm * percent / 100).roundToInt()
+            // The setup is fixed for the performance; only its target tempo comes from the piece's settings, once read.
             _ui.update {
                 it.copy(
-                    performance = PerformanceUi("Whole piece · both hands · $percent % (♩ = $bpm)"),
+                    performance = PerformanceUi("", reading = true),
                     mode = PracticeMode.TEMPO,
                     hands = HandSelection.BOTH,
                     section = null,
-                    tempoPercent = percent,
                     tempoLadder = false,
                     chunks = false,
                     handsInTurn = false,
@@ -1379,9 +1403,76 @@ class AppCore(
                     metronome = false,
                 )
             }
+            awaitPerformanceSettings(info, score)
         }
         navigate(Screen.PRACTICE)
         readyPerformance(stopped = false)
+    }
+
+    /**
+     * Sets the performance's target tempo from the active profile's settings of the piece once they are read (#350):
+     * until then Begin is off, and a failed read is never taken for no settings.
+     */
+    private fun awaitPerformanceSettings(
+        info: ScoreInfo,
+        score: LoadedScore,
+    ) {
+        val s = slot
+        val read = s?.settingsRead
+
+        fun stillOpen() = _ui.value.performance != null && slot === s && loaded === score && _ui.value.selected == info
+
+        fun settle(ok: Boolean) {
+            if (!stillOpen()) return
+            val p = _ui.value.performance ?: return
+            if (!ok) {
+                _ui.update { it.copy(performance = p.copy(reading = false, readFailed = true)) }
+                return
+            }
+            val id = historyId(info)
+            val before = beforePerformance
+            val settings =
+                if (s != null && id !in s.settingsEditedEarly) {
+                    s.settings[id] ?: defaultSettings(s, id)
+                } else {
+                    before?.let { PieceSettings(it.hands, it.section, it.tempoPercent, it.tempoLadder, it.chunks, it.handsInTurn, it.metronome) }
+                        ?: PieceSettings()
+                }
+            val percent = Performance.tempoPercent(settings)
+            val bpm = (score.tempoMap.first().bpm * percent / 100).roundToInt()
+            _ui.update {
+                it.copy(
+                    performance = p.copy(line = "Whole piece · both hands · $percent % (♩ = $bpm)", reading = false, readFailed = false),
+                    tempoPercent = percent,
+                )
+            }
+            if (!p.begun) restartPractice()
+        }
+        when {
+            s == null || read == null -> settle(true)
+            s.settingsFailed -> settle(false)
+            read.isCompleted -> settle(read.getCompleted())
+            else -> scope.launch { settle(read.await()) }
+        }
+    }
+
+    /** The performance screen's Try again after its settings could not be read. */
+    fun retryPerformanceSettings() {
+        val p = _ui.value.performance ?: return
+        val info = _ui.value.selected ?: return
+        val score = loaded ?: return
+        val s = slot ?: return
+        if (!p.readFailed) return
+        _ui.update { it.copy(performance = p.copy(reading = true, readFailed = false), historyError = null) }
+        if (s.settingsFailed || !s.settingsRead.isCompleted) {
+            if (s.settingsFailed) {
+                s.settingsFailed = false
+                s.settingsRead = CompletableDeferred()
+                loadSettings(s)
+            }
+            restoreWhenRead(s, s.settingsRead, info, score)
+        }
+        awaitPerformanceSettings(info, score)
     }
 
     /** The performance screen's ready state: a fresh run at the first page, waiting for Begin. */
@@ -1395,7 +1486,7 @@ class AppCore(
     /** Begin: the count-in, then the performance; nothing pauses it. */
     fun beginPerformance() {
         val p = _ui.value.performance ?: return
-        if (p.begun || tempo.view.value == null) return
+        if (p.begun || p.reading || p.readFailed || tempo.view.value == null) return
         performanceTakeId = UUID.randomUUID().toString()
         _ui.update { it.copy(performance = p.copy(begun = true, stopped = false)) }
         startTempo()
@@ -2789,6 +2880,10 @@ class AppCore(
         val next = kept ?: Slot(id, profileStore.history(id)).also { slots[id] = it }
         closeTake()
         slot = next
+        // The new signal is published first: a wait resumed inline by complete() must see an unfinished one (#361 R1).
+        val left = profileChanged
+        profileChanged = CompletableDeferred()
+        left.complete(Unit)
         settingsFor = null
         _history.value = next.entries
         shelf.show(id, _ui.value.selected?.let(::historyId))
@@ -2823,22 +2918,45 @@ class AppCore(
             // Until this profile's settings are read the piece shows the defaults, then its own (AN31).
             restoreSettings(info, score)
             val read = next.settingsRead
-            if (!read.isCompleted) {
-                scope.launch {
-                    read.await()
-                    // A change made meanwhile is kept, not replaced by the file.
-                    if (slot !== next || loaded !== score || historyId(info) in next.settingsEditedEarly) return@launch
-                    if (practice.view.value?.started == true) {
-                        // A run already under way keeps its settings, which become the piece's own.
-                        keepShownSettings(next, historyId(info))
-                        return@launch
-                    }
-                    restoreSettings(info, score)
-                    restartPractice()
-                }
-            }
+            if (!read.isCompleted) restoreWhenRead(next, read, info, score)
         }
         restartPractice()
+    }
+
+    /**
+     * Shows [s]'s settings of [info] once [read] completes, only if that profile and piece are still the ones shown: a
+     * late read for a profile or piece since left changes nothing (#354 R2).
+     */
+    private fun restoreWhenRead(
+        s: Slot,
+        read: kotlinx.coroutines.Deferred<Boolean>,
+        info: ScoreInfo,
+        score: LoadedScore,
+    ) {
+        scope.launch {
+            val scale = Scales.isScale(info.asset)
+            // A scale's first use depends on its history too; a failed read of either is shown (Try again).
+            val ok = read.await() && (!scale || s.loaded.await())
+            if (!ok && !scale) return@launch
+            // A change made meanwhile is kept, not replaced by the file.
+            if (slot !== s || loaded !== score || _ui.value.selected != info || historyId(info) in s.settingsEditedEarly) return@launch
+            if (!ok) {
+                restoreSettings(info, score)
+                return@launch
+            }
+            if (_ui.value.performance != null) {
+                // A performance keeps its own settings; the piece's, now read, are shown when it is left.
+                restoreSettings(info, score)
+                return@launch
+            }
+            if (practice.view.value?.started == true) {
+                // A run already under way keeps its settings, which become the piece's own.
+                keepShownSettings(s, historyId(info))
+                return@launch
+            }
+            restoreSettings(info, score)
+            restartPractice()
+        }
     }
 
     /**
@@ -2852,24 +2970,34 @@ class AppCore(
         val s = slot
         val id = historyId(info)
         val stored = s?.settings?.get(id)
-        val saved = stored ?: defaultSettings(s, id)
+        // A scale never practised starts in tempo mode with the tempo ladder on (ux.md "Scales"): known only once both
+        // its history and its settings were read. One that could not be read is not treated as never practised.
+        val readFailed = Scales.isScale(id) && s != null && (s.unreadable || s.settingsFailed)
+        val saved = stored ?: if (readFailed) PieceSettings() else defaultSettings(s, id)
         val section = saved.section?.takeIf { it.select(score.events(HandSelection.BOTH)).isNotEmpty() }
-        // A scale never practised starts in tempo mode with the tempo ladder on (ux.md "Scales").
-        val firstScale = stored == null && Scales.isScale(id) && s?.entries.orEmpty().none { it.scoreId == id }
-        _ui.update {
-            it.copy(
-                mode = if (firstScale) PracticeMode.TEMPO else it.mode,
+        val firstScale =
+            stored == null &&
+                Scales.isScale(id) &&
+                neverPractised(s, id) &&
+                (s == null || (s.settingsRead.isCompleted && !s.settingsFailed))
+
+        fun AppUiState.restored() =
+            copy(
+                scaleReadFailed = readFailed,
+                mode = if (firstScale) PracticeMode.TEMPO else mode,
                 hands = saved.hands,
                 section = section,
                 tempoPercent = saved.tempoPercent,
                 tempoLadder = saved.tempoLadder,
                 // A piece kept with the tempo ladder on leaves rhythm practice, which never runs a ladder.
-                rhythm = it.rhythm && !saved.tempoLadder,
+                rhythm = rhythm && !saved.tempoLadder,
                 chunks = saved.chunks,
                 handsInTurn = saved.handsInTurn,
                 metronome = saved.metronome,
             )
-        }
+        val before = beforePerformance
+        // During a performance its settings stay as they are; the piece's are those shown again when it is left.
+        if (_ui.value.performance != null && before != null) beforePerformance = before.restored() else _ui.update { it.restored() }
         settingsFor = s?.let { it to id }
         // The first-use defaults are kept as the scale's own: they would turn the ladder off once it has history.
         if (s != null && firstScale && s.settingsRead.isCompleted) keepShownSettings(s, id)
@@ -2893,6 +3021,8 @@ class AppCore(
     ) {
         val u = _ui.value
         val now = PieceSettings(u.hands, u.section, u.tempoPercent, u.tempoLadder, u.chunks, u.handsInTurn, u.metronome)
+        // Nothing is kept for a scale whose history or settings could not be read: they may say otherwise.
+        if (Scales.isScale(id) && (s.unreadable || s.settingsFailed)) return
         val unsavedScale = Scales.isScale(id) && id !in s.settings
         if (!unsavedScale && (s.settings[id] ?: defaultSettings(s, id)) == now) return
         // A scale's settings are always kept: its defaults change once it has been practised.
@@ -2904,8 +3034,23 @@ class AppCore(
     private fun defaultSettings(
         s: Slot?,
         id: String,
-    ): PieceSettings =
-        if (Scales.isScale(id) && s?.entries.orEmpty().none { it.scoreId == id }) PieceSettings(tempoLadder = true) else PieceSettings()
+    ): PieceSettings = if (Scales.isScale(id) && neverPractised(s, id)) PieceSettings(tempoLadder = true) else PieceSettings()
+
+    /** [id] has no session in [s]'s history, as read: not while it is being read or could not be read. */
+    private fun neverPractised(
+        s: Slot?,
+        id: String,
+    ) = s == null || (s.loaded.isCompleted && !s.unreadable && s.entries.none { it.scoreId == id })
+
+    /** The open scale's Try again: reads the active profile's history and settings again, then opens the scale again. */
+    fun retryScaleRead() {
+        val info = _ui.value.selected ?: return
+        val s = slot ?: return
+        if (!_ui.value.scaleReadFailed) return
+        _ui.update { it.copy(scaleReadFailed = false, historyError = null) }
+        selectProfile(s.profileId)
+        selectScore(info)
+    }
 
     private fun loadSettings(slot: Slot) {
         scope.launch {
