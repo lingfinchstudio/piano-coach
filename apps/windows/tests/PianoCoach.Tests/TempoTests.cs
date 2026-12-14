@@ -214,14 +214,8 @@ public class TempoTests
         var delays = 0;
         var ons = 0;
         var played = new List<(int Pitch, long At)>();
-        async Task Gate(CancellationToken token)
-        {
-            if (++ons == 2)
-            {
-                await Task.Yield();
-                now = 1000;
-            }
-        }
+        var release = new TaskCompletionSource();
+        Task Gate(CancellationToken token) => ++ons == 2 ? release.Task : Task.CompletedTask;
 
         FakeStep[] script = [new(100, FakeStepKind.NoteOn, 60, 80), new(50, FakeStepKind.NoteOff, 60), new(0, FakeStepKind.NoteOn, 62, 80), new(200, FakeStepKind.NoteOn, 64, 80)];
         var piano = new FakePiano(new FakePianoScript(script, new FakeOrigin(() => now, 0), Gate), (ms, _) =>
@@ -237,7 +231,10 @@ public class TempoTests
             }
         };
 
-        await piano.PlayAsync(CancellationToken.None);
+        var play = piano.PlayAsync(CancellationToken.None); // returns when it waits at the gate
+        now = 1000;
+        release.SetResult();
+        await play;
 
         Assert.Equal(new[] { (60, 100L), (62, 1000L), (64, 1200L) }, played);
     }
