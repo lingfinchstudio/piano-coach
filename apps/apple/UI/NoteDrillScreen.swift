@@ -32,6 +32,8 @@ struct NoteDrillScreen: View {
     @State private var summary: DrillRecord?
     /// The profile's past sets could not be read: no set starts (its level is unknown) until a read succeeds.
     @State private var historyUnread = false
+    /// Only the latest start (Try again, Again) goes on once its read ends; an earlier one does nothing.
+    @State private var starts = LatestSelection()
     @State private var nowMs: Int64 = 0
     /// Bumped by every prompt, so a late tint reset or engraving of an earlier one changes nothing.
     @State private var promptToken = 0
@@ -360,8 +362,10 @@ struct NoteDrillScreen: View {
         youPlayed = nil
         tint = nil
         historyUnread = false
-        await drills.load(id, quietly: true)
-        guard profiles.current?.id == id else { return }
+        let drills = drills
+        guard await starts.choose({ await drills.load(id, quietly: true) }), profiles.current?.id == id else {
+            return
+        }
         guard let startLevel = drills.startLevel(id) else {
             // Not read is not empty: never start at level 1 as if there were no sets, and say so here, calmly.
             historyUnread = true

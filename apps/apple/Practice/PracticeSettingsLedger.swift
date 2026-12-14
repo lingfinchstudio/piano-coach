@@ -38,6 +38,9 @@ public final class PracticeSettingsLedger {
     private var goal = PracticeSettings().goal
     private var loaded: Set<String> = []
     private var reading: [String: Task<Void, Never>] = [:]
+    /// Each profile's read generation: a read applies only if it is still the profile's latest; deleting a
+    /// profile starts a new one, so a read from before it (even when the deletion fails) is dropped.
+    private var generation: [String: Int] = [:]
     /// Profiles with edits not yet written because their file has not been read.
     private var unsaved: Set<String> = []
     private var forgotten: Set<String> = []
@@ -108,6 +111,7 @@ public final class PracticeSettingsLedger {
         guard !loaded.contains(profileId), !forgotten.contains(profileId) else { return nil }
         if let running = reading[profileId] { return running }
         let read = read
+        let token = generation[profileId, default: 0]
         let task = Task {
             let result: Result<[String: PracticeSettings], Error>
             do {
@@ -115,7 +119,7 @@ public final class PracticeSettingsLedger {
             } catch {
                 result = .failure(error)
             }
-            self.finishRead(profileId, result)
+            self.finishRead(profileId, token, result)
         }
         reading[profileId] = task
         return task
@@ -127,6 +131,8 @@ public final class PracticeSettingsLedger {
     public func deleting<T: Sendable>(profileId: String, _ delete: @MainActor () async throws -> T) async throws -> T {
         let wasRetired = forgotten.contains(profileId)
         forgotten.insert(profileId)
+        generation[profileId, default: 0] += 1
+        reading[profileId] = nil
         await lastWrite?.value
         let result: T
         do {
@@ -165,7 +171,8 @@ public final class PracticeSettingsLedger {
         await lastWrite?.value
     }
 
-    private func finishRead(_ profileId: String, _ result: Result<[String: PracticeSettings], Error>) {
+    private func finishRead(_ profileId: String, _ token: Int, _ result: Result<[String: PracticeSettings], Error>) {
+        guard generation[profileId, default: 0] == token else { return }
         reading[profileId] = nil
         guard !forgotten.contains(profileId) else { return }
         let pieces: [String: PracticeSettings]
