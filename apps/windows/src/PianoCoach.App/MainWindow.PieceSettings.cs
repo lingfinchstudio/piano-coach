@@ -16,6 +16,13 @@ public sealed partial class MainWindow
 
     private string? PieceSettingsKey => _selection.CurrentKey is ScoreEntry entry ? ScoreIdOf(entry) : null;
 
+    // The profile and piece whose saved settings could not be read: no practice starts and nothing is saved for it until
+    // Try again reads them (a failed read is never a first use, #344 R1).
+    private (string Profile, string Key)? _settingsReadFailed;
+
+    private bool SettingsReadFailed =>
+        _settingsReadFailed is { } failed && _profile?.Id == failed.Profile && PieceSettingsKey == failed.Key;
+
     /// <summary>The card's settings now; the defaults for a card that shows something it cannot keep.</summary>
     private PieceSettings CardSettings()
     {
@@ -37,7 +44,7 @@ public sealed partial class MainWindow
     /// <summary>Saves the card for the active profile and the current piece, after the user changed it.</summary>
     private void RememberPieceSettings()
     {
-        if (_profile is not { } p || PieceSettingsKey is not { } key || _score is null || _selection.Loading)
+        if (_profile is not { } p || PieceSettingsKey is not { } key || _score is null || _selection.Loading || SettingsReadFailed)
         {
             return;
         }
@@ -60,10 +67,24 @@ public sealed partial class MainWindow
             return;
         }
 
-        var saved = _profile is { } p && PieceSettingsKey is { } key ? PieceSettingsStore.For(p.Id, key) : null;
+        PieceSettings? saved = null;
+        _settingsReadFailed = null;
+        if (_profile is { } p && PieceSettingsKey is { } key)
+        {
+            saved = PieceSettingsStore.For(p.Id, key);
+            if (PieceSettingsStore.ReadFailed)
+            {
+                _settingsReadFailed = (p.Id, key);
+                _log.Info($"Practice settings could not be read: {PieceSettingsStore.LastError}");
+                ShowReadFailed("Could not read the practice settings", PieceSettingsStore.LastError ?? "", () => RetryPieceSettings(p.Id, key),
+                    "Your settings for this piece are kept; try again in a moment.");
+            }
+        }
+
+        DetailStart.IsEnabled = !SettingsReadFailed && ScoreBox.SelectedItem is not null;
         var first = (int)FromBox.Minimum;
         var last = (int)ToBox.Maximum;
-        var firstScale = FirstScale(saved);
+        var firstScale = !SettingsReadFailed && FirstScale(saved);
         var s = saved ?? new PieceSettings("Both", false, Math.Max(first, 1), 1, last, 100, false, firstScale, false, false);
         var wasBatch = _batchSettings;
         _batchSettings = true;
@@ -98,11 +119,24 @@ public sealed partial class MainWindow
         SyncHandsInTurn();
         SyncTempoBox();
         SyncLadderVisibility();
+        // A read that found no settings for a scale saves its first-use defaults at once (#337 R1); a failed read saves nothing.
         if (firstScale && _profile is { } profile && PieceSettingsKey is { } scaleKey
             && !PieceSettingsStore.Remember(profile.Id, scaleKey, CardSettings()) && PieceSettingsStore.NewSaveFailure)
         {
             Show(InfoBarSeverity.Warning, "Practice settings not saved",
                 $"They apply now but could not be remembered for next time: {PieceSettingsStore.LastError}");
         }
+    }
+
+    /// <summary>Try again on unreadable settings: applies only while the same profile and piece are open.</summary>
+    private void RetryPieceSettings(string profileId, string key)
+    {
+        if (_profile?.Id != profileId || PieceSettingsKey != key || !SettingsReadFailed || _selection.Loading)
+        {
+            return;
+        }
+
+        _log.Info("Practice settings are read again");
+        NewSession();
     }
 }

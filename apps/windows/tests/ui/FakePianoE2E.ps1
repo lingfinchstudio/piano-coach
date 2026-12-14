@@ -1482,9 +1482,37 @@ try {
     Wait-Until { (Text 'ProgressText') -like 'Tempo*ready*' -and (Text 'ProgressText') -notlike '*step*' } 30 "'$current' in tempo mode" | Out-Null
     $scaleLadderRow = Wait-Until { (History-Items) | Where-Object { $_ -like '* · D major scale (*' } } 15 'the stopped scale ladder in the history'
     Check ($scaleLadderRow -match 'evenness ±\d+ ms') "the stopped ladder is saved with its evenness: $scaleLadderRow"
-    $dKey = Wait-Until { $k = Find 'ScaleKey-d-major'; if ($k -and $k.Current.Name -eq 'D major, practised') { $k } } 15 'D major practised in the grid'
-    $dKey.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    # M0 #344 R1: while the settings file cannot be read, opening the scale is no first use: Start stays off, the notice
+    #     offers Try again and nothing is written; once read, the scale opens with its saved ladder. The app reads the
+    #     file once, so it starts again with the file locked.
+    $settingsFile = Join-Path $historyDir 'piece-settings.json'
+    $settingsHash = (Get-FileHash $settingsFile).Hash
+    function Settings-Failures { ([regex]::Matches(((Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n"), 'Practice settings could not be read')).Count }
+    Stop-Process -Id $proc.Id
+    $proc.WaitForExit()
+    $settingsLock = [System.IO.File]::Open($settingsFile, 'Open', 'Read', 'None')
+    try {
+        $proc = Start-Process -FilePath $App -PassThru
+        $script:Window = Wait-Until { App-Window } 60 'the app restarted with the settings locked'
+        Click 'RefreshButton' # the device list is empty after a restart
+        Select-Device 'Fake piano (test)'
+        $dKey = Wait-Until { $k = Find 'ScaleKey-d-major'; if ($k -and $k.Current.Name -eq 'D major, practised') { $k } } 15 'D major practised in the grid'
+        $dKey.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Wait-Until { (Text 'DetailTitle') -eq 'D major scale' -and (Settings-Failures) -ge 1 -and (Find-Once 'NoticeRetry') } 30 'the settings read to fail' | Out-Null
+        Check (-not (Find 'DetailStart').Current.IsEnabled) 'a failed settings read keeps Start off'
+        $failures = Settings-Failures
+        Click 'NoticeRetry'
+        Wait-Until { (Settings-Failures) -gt $failures -and (Find-Once 'NoticeRetry') } 15 'the settings read to fail again' | Out-Null
+        Check (-not (Find 'DetailStart').Current.IsEnabled) 'Try again while the settings still cannot be read keeps Start off'
+    } finally {
+        $settingsLock.Dispose()
+    }
+    Check ((Get-FileHash $settingsFile).Hash -eq $settingsHash) 'piece-settings.json is not written after a failed read (no first-use defaults)'
+    Click 'NoticeRetry'
+    Wait-Until { (Find 'DetailStart').Current.IsEnabled } 15 'Start once the settings are read' | Out-Null
     Click 'DetailStart'
+    Wait-Until { (Text 'ProgressText') -like 'Pass 1*' } 30 'the scale open after the restart' | Out-Null
+    Select-Item 'ModeBox' 'Tempo' # the practice mode is global, not a piece setting, and starts as Wait after a restart
     $scaleBack = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass 1 · * % · step * of 5 · Tempo*ready*') { $t } } 30 'the scale again with its ladder'
     Check ([bool]$scaleBack -and (Find 'LadderCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On') "after a session and another piece the scale keeps its ladder on (#337 R1): $scaleBack"
     (Find 'LadderCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
@@ -1502,6 +1530,12 @@ try {
     Select-Item 'ScoreBox' $current
     Select-Item 'ModeBox' 'Wait'
     Wait-Until { (Text 'ProgressText') -notlike 'Tempo*' } 15 'wait mode again' | Out-Null
+    # M0 #344 R2: a wait report after a scale's tempo report shows no evenness.
+    Click 'ConnectButton'
+    Wait-Until { (Text 'ProgressText') -like 'Finished*' } 180 'a wait session after the scale to finish' | Out-Null
+    $staleEvenness = Find-Once 'ReportEvenness'
+    Check (-not $staleEvenness -or $staleEvenness.Current.Name -eq '') "the wait report shows no evenness after a scale's tempo run: $($staleEvenness.Current.Name)"
+    Click 'DisconnectButton'
     Click 'ClearHistoryButton'
     Click 'PrimaryButton'
     Wait-Until { (History-Items).Count -eq 0 -and (Saved-History).Count -eq 0 } 15 'the history to be cleared after scales' | Out-Null
