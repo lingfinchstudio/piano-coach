@@ -1504,12 +1504,31 @@ try {
         Click 'NoticeRetry'
         Wait-Until { (Settings-Failures) -gt $failures -and (Find-Once 'NoticeRetry') } 15 'the settings read to fail again' | Out-Null
         Check (-not (Find 'DetailStart').Current.IsEnabled) 'Try again while the settings still cannot be read keeps Start off'
+        # M0 #360 R3: after Back, a practice screen without its settings says Restart tries again, and Restart does.
+        Click 'NoticeBack'
+        # Back from the scale's page goes to Scales, then Home (selecting the Home item again would not leave them).
+        foreach ($i in 1..3) {
+            if (Find-Once 'HomeContinue') { break }
+            $back = Find-Once 'PracticeBack'
+            if ($back) { $back.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 400 }
+        }
+        $continue = Wait-Until { $c = Find-Once 'HomeContinue'; if ($c -and $c.Current.IsEnabled) { $c } } 15 'Continue on 首页 after Back'
+        $continue.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Wait-Until { (Text 'ProgressText') -like '*could not be read. Restart tries again.' } 30 "'$current' practised without its settings" | Out-Null
+        $failures = Settings-Failures
+        Click 'RestartButton'
+        Wait-Until { (Settings-Failures) -gt $failures } 15 'Restart to read the settings again' | Out-Null
+        Check ((Text 'ProgressText') -like '*could not be read*') 'Restart while the settings still cannot be read sets up no practice'
     } finally {
         $settingsLock.Dispose()
     }
     Check ((Get-FileHash $settingsFile).Hash -eq $settingsHash) 'piece-settings.json is not written after a failed read (no first-use defaults)'
-    Click 'NoticeRetry'
-    Wait-Until { (Find 'DetailStart').Current.IsEnabled } 15 'Start once the settings are read' | Out-Null
+    Click 'RestartButton'
+    $restarted = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass 1*') { $t } } 15 'Restart to set up the practice once the settings can be read'
+    Check ([bool]$restarted) "once the settings can be read Restart sets up the practice: $restarted"
+    $dKey = Wait-Until { $k = Find 'ScaleKey-d-major'; if ($k -and $k.Current.Name -eq 'D major, practised') { $k } } 15 'D major in the grid'
+    $dKey.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-Until { (Text 'DetailTitle') -eq 'D major scale' -and (Find 'DetailStart').Current.IsEnabled } 15 'Start once the settings are read' | Out-Null
     Click 'DetailStart'
     Wait-Until { (Text 'ProgressText') -like 'Pass 1*' } 30 'the scale open after the restart' | Out-Null
     Select-Item 'ModeBox' 'Tempo' # the practice mode is global, not a piece setting, and starts as Wait after a restart
