@@ -1506,7 +1506,14 @@ try {
         Check (-not (Find 'DetailStart').Current.IsEnabled) 'Try again while the settings still cannot be read keeps Start off'
         # M0 #360 R3: after Back, a practice screen without its settings says Restart tries again, and Restart does.
         Click 'NoticeBack'
-        Go-Page 'Practice'
+        # Back from the scale's page goes to Scales, then Home (selecting the Home item again would not leave them).
+        foreach ($i in 1..3) {
+            if (Find-Once 'HomeContinue') { break }
+            $back = Find-Once 'PracticeBack'
+            if ($back) { $back.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 400 }
+        }
+        $continue = Wait-Until { $c = Find-Once 'HomeContinue'; if ($c -and $c.Current.IsEnabled) { $c } } 15 'Continue on 首页 after Back'
+        $continue.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Until { (Text 'ProgressText') -like '*could not be read. Restart tries again.' } 30 "'$current' practised without its settings" | Out-Null
         $failures = Settings-Failures
         Click 'RestartButton'
