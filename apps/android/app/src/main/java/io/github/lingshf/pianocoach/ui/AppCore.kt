@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -531,6 +532,9 @@ class AppCore(
     /** Every saved session of the active profile (AN10, D11), newest first; empty while none is active. */
     val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
 
+    /** Completed, and replaced, whenever another profile is chosen: wakes waits on the reads of the one left. */
+    private var profileChanged = CompletableDeferred<Unit>()
+
     /**
      * One profile's history, kept from its first selection until the profile is deleted, so
      * switching away and back never reads the file again over a save still on its way. Only this
@@ -809,10 +813,20 @@ class AppCore(
                 // The active profile's settings of this piece (AN31); another profile chosen meanwhile is waited for too.
                 while (true) {
                     val s = slot ?: break
-                    s.settingsRead.await()
+                    // A read of a profile left meanwhile is not waited for: the one chosen since is.
+                    val left = profileChanged
+                    select {
+                        s.settingsRead.onAwait {}
+                        left.onAwait {}
+                    }
                     // A scale never practised opens with its own defaults (ux.md "Scales"): its history is read first.
-                    if (Scales.isScale(info.asset)) s.loaded.await()
-                    if (slot === s) break
+                    if (slot === s && Scales.isScale(info.asset)) {
+                        select {
+                            s.loaded.onAwait {}
+                            left.onAwait {}
+                        }
+                    }
+                    if (slot === s && s.settingsRead.isCompleted && (!Scales.isScale(info.asset) || s.loaded.isCompleted)) break
                 }
                 if (sel != selection) return@launch
                 loaded = score
@@ -2858,6 +2872,8 @@ class AppCore(
         val next = kept ?: Slot(id, profileStore.history(id)).also { slots[id] = it }
         closeTake()
         slot = next
+        profileChanged.complete(Unit)
+        profileChanged = CompletableDeferred()
         settingsFor = null
         _history.value = next.entries
         shelf.show(id, _ui.value.selected?.let(::historyId))
