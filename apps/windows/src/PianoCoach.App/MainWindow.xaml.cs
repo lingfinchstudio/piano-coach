@@ -916,9 +916,11 @@ public sealed partial class MainWindow : Window
 
     private void OnRestart(object sender, RoutedEventArgs e)
     {
-        if (_tempo is not null || _pendingSetup)
+        // A tempo run is played once; restarting sets up a new one. With the settings unread there is no session: restarting
+        // reads them again (M0 #360 R3).
+        if (_tempo is not null || _pendingSetup || SettingsReadFailed)
         {
-            NewSession(); // a tempo run is played once; restarting sets up a new one
+            NewSession();
             return;
         }
 
