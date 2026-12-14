@@ -51,7 +51,7 @@ public sealed partial class MainWindow
                 : e.HandsInTurn is { Completed: false, Stages: [.., var last] }
                 ? $"stopped at the {(last.Hands == HandsInTurn.Both ? "both hands" : $"{last.Hands} hand")} stage after {e.Passes} passes, {e.CleanPasses} clean"
                 : e.GoalReached ? $"goal reached ({e.CleanPasses} of {e.Passes} passes clean)" : $"stopped after {e.Passes} passes, {e.CleanPasses} clean";
-            var mode = e.Ladder is not null ? $"Tempo ladder {e.TempoPercent}%" : e.Rhythm ? $"Rhythm {e.TempoPercent}%" : e.Mode == PracticeMode.Tempo ? $"Tempo {e.TempoPercent}%" : e.Chunks is not null ? "Wait, in chunks" : e.HandsInTurn is not null ? "Wait, hands in turn" : "Wait";
+            var mode = e.Performance ? $"Performance {e.TempoPercent}%" : e.Ladder is not null ? $"Tempo ladder {e.TempoPercent}%" : e.Rhythm ? $"Rhythm {e.TempoPercent}%" : e.Mode == PracticeMode.Tempo ? $"Tempo {e.TempoPercent}%" : e.Chunks is not null ? "Wait, in chunks" : e.HandsInTurn is not null ? "Wait, hands in turn" : "Wait";
             var part = (e.Section is { } s ? $"m{s.From}–{s.To}" : "whole score") + (e.Hands == "Both" ? "" : $", {e.Hands.ToLowerInvariant()} hand");
             var evenness = e.EvennessMs is { } ms ? $" · evenness ±{ms} ms" : "";
             return $"{e.FinishedAt.ToLocalTime():yyyy-MM-dd HH:mm} · {e.ScoreTitle} ({part}) · {mode} · {result}{evenness} · " +
@@ -73,6 +73,12 @@ public sealed partial class MainWindow
     {
         if (_historySaved || _setup is not { } s)
         {
+            return;
+        }
+
+        if (_perf is { } perf)
+        {
+            SavePerformance(perf, s);
             return;
         }
 
@@ -247,10 +253,14 @@ public sealed partial class MainWindow
             : $"{entries.Count} finished session{(entries.Count == 1 ? "" : "s")}, kept on this PC only.";
         ClearHistoryButton.IsEnabled = entries.Count > 0;
         DeleteHistoryButton.IsEnabled = false;
+        HistoryPlayTake.IsEnabled = false;
     }
 
-    private void OnHistorySelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void OnHistorySelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
         DeleteHistoryButton.IsEnabled = HistoryList.SelectedItem is HistoryRow;
+        RefreshHistoryPlay();
+    }
 
     private async void OnDeleteHistory(object sender, RoutedEventArgs e)
     {

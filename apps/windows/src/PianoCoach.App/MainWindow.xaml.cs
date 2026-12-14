@@ -136,6 +136,7 @@ public sealed partial class MainWindow : Window
             OnDrillReleased(pitch);
         };
         _input.FakeScript = FakeScript;
+        _input.FakePerformScript = FakePerformScript;
         InitDrill();
         InitTakes();
         DeviceBox.ItemsSource = new[] { MidiInputService.ComputerKeyboardDevice };
@@ -642,12 +643,15 @@ public sealed partial class MainWindow : Window
                 {
                     OnDemo(DemoListen, new RoutedEventArgs());
                 }
+
+                PlayPendingTake(entry);
             }
         }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException or ObjectDisposedException or ScoreImportException)
         {
             Show(InfoBarSeverity.Error, $"Could not load \"{entry.Title}\"", ex.Message);
             ScoreBox.SelectedItem = _selection.CurrentKey; // back to the score that is still loaded
+            _pendingTake = null;
         }
         finally
         {
@@ -702,6 +706,7 @@ public sealed partial class MainWindow : Window
 
         NewSession();
         RefreshRecordsHotspots();
+        SyncDetailPerform();
     }
 
     /// <summary>In test mode PIANOCOACH_SLOW_LOAD holds the load of a score whose file name contains it for 5 s (E2E: settings during a load).</summary>
@@ -723,6 +728,7 @@ public sealed partial class MainWindow : Window
 
         PauseButton.IsEnabled = !loading && !_demo.Active;
         StartButton.IsEnabled = !loading && !_demo.Active && _tempo is { Started: false };
+        SyncDetailPerform();
         if (loading)
         {
             ProgressText.Text = $"Loading {(_selection.PendingKey as ScoreEntry)?.Title}…";
@@ -830,17 +836,8 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        _tempoTimer.Stop();
-        StopWaitCountIn();
-        Advance(); // input that arrived before the change belongs to the old practice
-        SaveStoppedSession();
-        CloseTakes();
-        _session = null;
-        _tempo = null;
-        ClearLadder();
-        _pendingSetup = false;
-        _drawn.Clear();
-        _takeIndex.Clear();
+        DropPerformance("the practice was set up again");
+        EndPractice();
         if (SettingsReadFailed)
         {
             ApplyPieceSettings(); // Restart and Try again read them again
@@ -914,8 +911,33 @@ public sealed partial class MainWindow : Window
         ResetPracticeView();
     }
 
+    /// <summary>
+    /// Ends the practice shown: input that arrived before belongs to it, a stopped wait-mode practice is saved (R4.4), the
+    /// ended pass's take is kept and a pass not ended is dropped.
+    /// </summary>
+    private void EndPractice()
+    {
+        _tempoTimer.Stop();
+        StopWaitCountIn();
+        Advance(); // input that arrived before the change belongs to the old practice
+        SaveStoppedSession();
+        CloseTakes();
+        _session = null;
+        _tempo = null;
+        ClearLadder();
+        _pendingSetup = false;
+        _drawn.Clear();
+        _takeIndex.Clear();
+    }
+
     private void OnRestart(object sender, RoutedEventArgs e)
     {
+        if (_perf is { } perf)
+        {
+            PerformAgain(perf);
+            return;
+        }
+
         if (_tempo is not null || _pendingSetup)
         {
             NewSession(); // a tempo run is played once; restarting sets up a new one
@@ -1390,7 +1412,7 @@ public sealed partial class MainWindow : Window
     {
         var result = tempo.Play(_rhythmRun ? Rhythm.Pitch : pitch, time); // P6: any key is a tap
         RecordTempoCursor(tempo, time);
-        _lastWrong = result == TempoResult.Wrong && !_rhythmRun ? pitch : null;
+        _lastWrong = result == TempoResult.Wrong && !_rhythmRun && _perf is null ? pitch : null; // a performance shows no marks
         LastResultText.Text = result switch
         {
             TempoResult.Wrong when _rhythmRun => "Extra tap",
@@ -1415,9 +1437,14 @@ public sealed partial class MainWindow : Window
         _tempoTimer.Stop();
         if (!_rhythmRun)
         {
-            EndTakePass(_played.Watermark, SelectedHands, tempo.Section, tempo.TempoPercent, tempo.Report(_played.Watermark).Accuracy);
+            EndTakePass(_played.Watermark, _perf is null ? SelectedHands : Hands.Both, tempo.Section, tempo.TempoPercent, tempo.Report(_played.Watermark).Accuracy);
         }
-        if (_ladder is not null)
+
+        if (_perf is { } perf)
+        {
+            PerformanceFinished(perf);
+        }
+        else if (_ladder is not null)
         {
             if (NextLadderPass(tempo))
             {
@@ -1450,7 +1477,7 @@ public sealed partial class MainWindow : Window
             (next < 0 ? "" : $" · next: {MeasureLabel(tempo.Events[next])}, beat {tempo.Events[next].Beat:0.##}: " +
                 (_rhythmRun ? "tap" : string.Join(" ", tempo.Events[next].Pitches.Select(NoteName)))) +
             (tempo.Paused ? " · paused" : "");
-        TempoInfo.Text = $"Count-in {tempo.CountInBeats} beats · metronome {(MetronomeCheck.IsChecked == true ? "on" : "off")} · " +
+        TempoInfo.Text = $"Count-in {tempo.CountInBeats} beats · metronome {(MetronomeCheck.IsChecked == true && _perf is null ? "on" : "off")} · " +
             $"{_metronome.Clicks} click{(_metronome.Clicks == 1 ? "" : "s")}{(MidiInputService.FakePianoEnabled ? " (silent in test mode)" : "")}";
         var report = tempo.Report(now);
         ReportText.Text = _ladder is { Finished: true } ladder ? FormatLadderReport(ladder)

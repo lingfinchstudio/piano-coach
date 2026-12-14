@@ -16,8 +16,11 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    /// <summary>What a pass was (its own hands and section, so Compare plays the demo of what was practised) and how it went.</summary>
-    private sealed record TakeTag(Profile Profile, string ScoreId, Hands Hands, Section? Section, int? TempoPercent, double Accuracy, int Run);
+    /// <summary>
+    /// What a pass was (its own hands and section, so Compare plays the demo of what was practised) and how it went; a
+    /// performance's take has the id its History entry names (docs/ux.md "Performance").
+    /// </summary>
+    private sealed record TakeTag(Profile Profile, string ScoreId, Hands Hands, Section? Section, int? TempoPercent, double Accuracy, int Run, string? PerformanceId = null);
 
     /// <summary>The velocity of a key of the on-screen keyboard or the computer keyboard, which have none.</summary>
     private const int UntouchedVelocity = 80;
@@ -96,6 +99,11 @@ public sealed partial class MainWindow
         if (!Recording)
         {
             return;
+        }
+
+        if (_perf is { Stage: PerformStage.Running } perf)
+        {
+            perf.Played = true;
         }
 
         if (!_takeOpen && _tempo is null && _session is { } session)
@@ -178,7 +186,7 @@ public sealed partial class MainWindow
     private void EndTakePass(long time, Hands hands, Section? section, int? tempoPercent, double accuracy)
     {
         var tag = _profile is { } p && _setup is { } s
-            ? new TakeTag(p, s.ScoreId, hands, section, tempoPercent, Math.Clamp(accuracy, 0, 1), _takeRun)
+            ? new TakeTag(p, s.ScoreId, hands, section, tempoPercent, Math.Clamp(accuracy, 0, 1), _takeRun, _perf?.TakeId)
             : null;
         _takes.EndPass(time, tag);
         ResetTakePass();
@@ -208,8 +216,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        var take = new Take(Guid.NewGuid().ToString("N"), tag.ScoreId, DateTimeOffset.Now, tag.Hands.ToString(), tag.Section, tag.TempoPercent,
-            tag.Accuracy, false, events);
+        var take = new Take(tag.PerformanceId ?? Guid.NewGuid().ToString("N"), tag.ScoreId, DateTimeOffset.Now, tag.Hands.ToString(), tag.Section, tag.TempoPercent,
+            tag.Accuracy, false, events, Performance: tag.PerformanceId is not null);
         if (!Takes.IsValid(take))
         {
             _log.Error("Take", new InvalidOperationException($"A take of {tag.ScoreId} was not well formed and is not kept."));
@@ -299,12 +307,16 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>"2026-12-09 14:05 · m3–6 · right hand · Tempo 80% · 92% · 0:41", the take's row and its UI Automation name.</summary>
+    /// <summary>
+    /// "2026-12-09 14:05 · m3–6 · right hand · Tempo 80% · 92% · 0:41", the take's row and its UI Automation name; a
+    /// performance's take says "Performance" instead of its mode.
+    /// </summary>
     internal static string TakeText(Take t) =>
         $"{(t.Kept ? "★ " : "")}{t.RecordedAt.ToLocalTime():yyyy-MM-dd HH:mm} · "
         + (t.Section is { } s ? (s.From == s.To ? $"m{s.From}" : $"m{s.From}–{s.To}") : "whole piece") + " · "
         + (HandsOf(t.Hands) switch { Hands.Right => "right hand", Hands.Left => "left hand", _ => "both hands" }) + " · "
-        + (t.TempoPercent is { } p ? $"Tempo {p}%" : "Wait") + $" · {t.Accuracy:P0} · {Durations.Clock(TimeSpan.FromMilliseconds(t.LengthMs))}";
+        + (t.Performance ? "Performance" : t.TempoPercent is { } p ? $"Tempo {p}%" : "Wait")
+        + $" · {t.Accuracy:P0} · {Durations.Clock(TimeSpan.FromMilliseconds(t.LengthMs))}";
 
     private void ShowTakes(IReadOnlyList<Take> takes)
     {

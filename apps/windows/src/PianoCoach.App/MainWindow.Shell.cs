@@ -87,6 +87,11 @@ public sealed partial class MainWindow
             LeaveDrill();
         }
 
+        if (screen != Screen.Practice)
+        {
+            LeavePerformance(); // going back (or anywhere else) leaves a performance; one under way is discarded
+        }
+
         _screen = screen;
         DrillPage.Visibility = Shown(screen == Screen.Drill);
         HomePage.Visibility = Shown(screen == Screen.Home);
@@ -107,6 +112,7 @@ public sealed partial class MainWindow
         if (screen != Screen.Practice)
         {
             _pendingListen = null;
+            _pendingTake = null;
             SettingsFlyout.Hide();
             PracticeMoreMenu.Hide();
             ViewFlyout.Hide();
@@ -155,6 +161,8 @@ public sealed partial class MainWindow
                 SettingsImport.IsEnabled = SettingsOmrImport.IsEnabled = ImportItem.IsEnabled;
                 break;
         }
+
+        RefreshPerformance();
     }
 
     private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;

@@ -283,6 +283,31 @@ public sealed class TakeTests : IDisposable
     }
 
     [Fact]
+    public async Task APerformanceTakeIsKeptAutomaticallyWhileThePieceHasRoom()
+    {
+        using var store = new TakeStore(Path.Combine(_dir, "takes-a"));
+        for (var i = 0; i < 19; i++)
+        {
+            await store.AddAsync(Take($"k{i}", i, kept: true));
+        }
+
+        var first = Take("perf1", 30, tempo: 90) with { Performance = true };
+        var stored = (await store.AddAsync(first)).Takes.Single(t => t.Id == "perf1");
+        Assert.True(stored.Performance);
+        Assert.True(stored.Kept); // the 20th kept take
+
+        var second = Take("perf2", 31, tempo: 90) with { Performance = true };
+        var takes = (await store.AddAsync(second)).Takes;
+        var full = takes.Single(t => t.Id == "perf2");
+        Assert.True(full.Performance);
+        Assert.False(full.Kept); // 20 kept already: saved like a recent take
+        Assert.Equal(20, takes.Count(t => t.Kept));
+
+        var plain = (await store.AddAsync(Take("plain", 32, tempo: 90))).Takes.Single(t => t.Id == "plain");
+        Assert.False(plain.Performance || plain.Kept);
+    }
+
+    [Fact]
     public async Task AnUnreadableFileIsSetAsideNotOverwritten()
     {
         using var store = new TakeStore(Path.Combine(_dir, "takes-a"));

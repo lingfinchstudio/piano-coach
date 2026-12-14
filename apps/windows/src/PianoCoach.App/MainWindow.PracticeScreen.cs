@@ -82,7 +82,8 @@ public sealed partial class MainWindow
         RefreshRhythm(finished);
         if (finished)
         {
-            ReportTitle.Text = _ladder is not null ? "阶梯完成 · Ladder finished"
+            ReportTitle.Text = _perf is not null ? "Performance"
+                : _ladder is not null ? "阶梯完成 · Ladder finished"
                 : _tempo is not null ? (_rhythmRun ? "节奏练习完成 · Rhythm run finished" : "跟拍完成 · Run complete")
                 : "练习完成 · Practice complete";
             var (hotspots, section) = ReportHotspotsAndSection();
@@ -91,6 +92,8 @@ public sealed partial class MainWindow
             ReportMeasures.Visibility = Shown(section is not null);
             TintHotspots(hotspots);
         }
+
+        RefreshPerformance();
     }
 
     // ---- Mistake hotspots (R10) ----
@@ -256,7 +259,9 @@ public sealed partial class MainWindow
     /// <summary>Practises the measures with the most mistakes (R10), keeping the hands, mode and tempo.</summary>
     private void OnReportMeasures(object sender, RoutedEventArgs e)
     {
-        PractiseHotspots(ReportHotspotsAndSection().Section);
+        var section = ReportHotspotsAndSection().Section;
+        LeavePerformance(); // after a performance they are practised with the piece's own settings
+        PractiseHotspots(section);
     }
 
     private void SetSection(int from, int to, Hands? hands = null)
@@ -318,7 +323,11 @@ public sealed partial class MainWindow
     /// <summary>The piano was lost: pause the practice (resumed when a piano connects again) and offer to reconnect it.</summary>
     private void OnPianoLost(MidiDeviceEntry device)
     {
-        if (PracticeRunning)
+        if (_perf is { Stage: PerformStage.Running })
+        {
+            StopPerformance("piano lost", banner: true); // nothing pauses a performance
+        }
+        else if (PracticeRunning)
         {
             PausePractice("piano lost");
             PauseButton.IsChecked = true;
@@ -384,6 +393,19 @@ public sealed partial class MainWindow
         if (e.KeyStatus.WasKeyDown && e.Key is VirtualKey.Space or VirtualKey.R or VirtualKey.D)
         {
             e.Handled = true;
+            return;
+        }
+
+        if (_perf is not null)
+        {
+            // A performance has no pause, restart, demo or settings: Esc asks to end one under way, else goes back.
+            e.Handled = e.Key == VirtualKey.Escape
+                && (_perf.Stage == PerformStage.Running ? Run(PerformEnd, () => OnPerformEnd(this, new RoutedEventArgs())) : Run(PracticeBack, GoBack));
+            if (e.Handled)
+            {
+                _shortcutKey = e.Key;
+            }
+
             return;
         }
 
