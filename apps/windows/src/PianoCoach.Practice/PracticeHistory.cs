@@ -23,6 +23,8 @@ public sealed record TimingCounts(int OnTime, int Early, int Late, int Missed);
 /// <paramref name="MeasureMistakes"/> are the wrong notes per written measure in ascending order (R10.2), empty for a session without one and null in entries saved before they were kept.
 /// <paramref name="EvennessMs"/> is set for a tempo-mode session on a scale (docs/ux.md "Scales", <see cref="Evenness"/>).
 /// <paramref name="Rhythm"/> marks a rhythm practice run (docs/ux.md "Rhythm practice"): a tempo entry that gives no stars and keeps no measure mistakes, since only the timing was graded.
+/// <paramref name="Performance"/> marks a performance (docs/ux.md "Performance"): a tempo entry of the whole piece with both hands, never a ladder record;
+/// <paramref name="TakeId"/> is its take's id (P17), if one was recorded.
 /// </summary>
 public sealed record HistoryEntry(
     string Id,
@@ -49,7 +51,9 @@ public sealed record HistoryEntry(
     ChunksRecord? Chunks = null,
     HandsInTurnRecord? HandsInTurn = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Rhythm = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EvennessMs = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EvennessMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Performance = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TakeId = null);
 
 /// <summary>Practice history rules (R4.4): finished reports only, newest first, at most <see cref="MaxEntries"/>; never uploaded.</summary>
 public static class PracticeHistory
@@ -103,6 +107,17 @@ public static class PracticeHistory
         TempoReport report, DateTimeOffset finishedAt) =>
         FromTempo(id, scoreId, scoreTitle, hands, section, tempoPercent, report, finishedAt) is { } e
             ? e with { MeasureMistakes = [], Rhythm = true }
+            : null;
+
+    /// <summary>
+    /// The entry for a finished performance <paramref name="report"/> (docs/ux.md "Performance"), or null if it has not
+    /// finished: a tempo entry of the whole piece with both hands, marked <see cref="HistoryEntry.Performance"/>, with its
+    /// take's id. It gives stars and measure mistakes like any tempo run.
+    /// </summary>
+    public static HistoryEntry? FromPerformance(string id, string scoreId, string scoreTitle, int tempoPercent, TempoReport report,
+        DateTimeOffset finishedAt, string? takeId) =>
+        FromTempo(id, scoreId, scoreTitle, "Both", null, tempoPercent, report, finishedAt) is { } e
+            ? e with { Performance = true, TakeId = takeId }
             : null;
 
     /// <summary>
@@ -196,7 +211,9 @@ public static class PracticeHistory
         && (e.Chunks is null || IsValidChunks(e.Chunks, e))
         && (e.HandsInTurn is null || (e.Chunks is null && IsValidHandsInTurn(e.HandsInTurn, e)))
         && (!e.Rhythm || (e is { Mode: PracticeMode.Tempo, Ladder: null, Chunks: null, HandsInTurn: null } && e.MeasureMistakes is null or []))
-        && (e.EvennessMs is null || (e.EvennessMs >= 0 && e.Mode == PracticeMode.Tempo && !e.Rhythm));
+        && (e.EvennessMs is null || (e.EvennessMs >= 0 && e.Mode == PracticeMode.Tempo && !e.Rhythm))
+        && (!e.Performance || e is { Mode: PracticeMode.Tempo, Hands: "Both", Section: null, Ladder: null, Chunks: null, HandsInTurn: null, Rhythm: false })
+        && (e.TakeId is null || (e.Performance && !string.IsNullOrWhiteSpace(e.TakeId)));
 
     private static readonly string[] StageHands = [HandsInTurn.Right, HandsInTurn.Left, HandsInTurn.Both];
 

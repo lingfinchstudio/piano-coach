@@ -98,6 +98,26 @@ public sealed class PieceSettingsTests : IDisposable
     }
 
     [Fact]
+    public void AFailedReadIsNotNoSettingsAndWritesNothing()
+    {
+        var kept = new PieceSettings("Left", false, 1, 1, 8, 85, false, false, false, false);
+        new PieceSettingsStore(FilePath).Remember("anna", "scale:d-major", kept);
+        var before = File.ReadAllText(FilePath);
+        var store = new PieceSettingsStore(FilePath);
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Null(store.For("anna", "scale:d-major"));
+            Assert.True(store.ReadFailed); // not a first use: the app saves no defaults
+        }
+
+        Assert.Equal(kept, store.For("anna", "scale:d-major"));
+        Assert.False(store.ReadFailed);
+        Assert.Null(store.For("anna", "scale:a-minor"));
+        Assert.False(store.ReadFailed); // read and absent: a first use
+        Assert.Equal(before, File.ReadAllText(FilePath));
+    }
+
+    [Fact]
     public void AFailedReadIsTriedAgainAndWaitingChangesAreWrittenByTheNextRead()
     {
         new PieceSettingsStore(FilePath).Remember("ben", "a", Defaults with { Hands = "Left" });

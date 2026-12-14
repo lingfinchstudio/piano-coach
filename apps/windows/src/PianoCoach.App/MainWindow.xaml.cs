@@ -619,13 +619,13 @@ public sealed partial class MainWindow : Window
         }
 
         // The current score and its practice stay as they are until the new one has loaded; input and settings wait.
-        _log.Info($"Loading score \"{entry.Title}\" from {entry.Path}");
+        _log.Info($"Loading score \"{entry.Title}\" from {(IsScale(entry) ? "the scale generator" : entry.Path)}");
         try
         {
             var select = _selection.SelectAsync(entry, async () =>
             {
-                var xml = await Task.Run(() => entry.Piece.Source == "private"
-                    ? ScoreImport.MusicXml(File.ReadAllBytes(entry.Path)) : File.ReadAllText(entry.Path));
+                var xml = await Task.Run(() => ScaleXml(entry) ?? (entry.Piece.Source == "private"
+                    ? ScoreImport.MusicXml(File.ReadAllBytes(entry.Path)) : File.ReadAllText(entry.Path)));
                 var doc = await LoadWithFingeringAsync(loader, entry, xml);
                 if (SlowLoad(entry)) { await Task.Delay(5000); }
                 return doc.Timeline.ExpectedEvents(Hands.Both).Any() ? doc : throw new FormatException("The score has no notes to practise.");
@@ -841,6 +841,17 @@ public sealed partial class MainWindow : Window
         _pendingSetup = false;
         _drawn.Clear();
         _takeIndex.Clear();
+        if (SettingsReadFailed)
+        {
+            ApplyPieceSettings(); // Restart and Try again read them again
+        }
+
+        if (SettingsReadFailed)
+        {
+            ResetPracticeView(); // no practice until the piece's settings are read
+            return;
+        }
+
         _rhythmRun = RhythmOn;
         var drawn = _score.Timeline.ExpectedEvents(SelectedHands);
         IReadOnlyList<PracticeEvent> practice = [.. drawn.Select(ToPractice)];
@@ -1154,6 +1165,12 @@ public sealed partial class MainWindow : Window
     {
         UpdateHighlights();
         TempoInfo.Text = "";
+        if (_tempo is null)
+        {
+            ReportEvenness.Text = ""; // a scale's evenness belongs to its tempo report only (#344 R2)
+            ReportEvenness.Visibility = Visibility.Collapsed;
+        }
+
         if (_tempo is { } tempo)
         {
             RefreshTempo(tempo);
@@ -1162,7 +1179,7 @@ public sealed partial class MainWindow : Window
 
         if (_session is null)
         {
-            ProgressText.Text = "";
+            ProgressText.Text = SettingsReadFailed ? "The practice settings for this piece could not be read. Restart tries again." : "";
             ReportText.Text = "";
             return;
         }
@@ -1328,6 +1345,7 @@ public sealed partial class MainWindow : Window
     {
         PlanTempoClicks(tempo);
         tempo.Start(Advance());
+        Interlocked.Exchange(ref _lastTempoStart, tempo.StartedAt!.Value);
         StartTempoTake(tempo);
         StartButton.IsEnabled = false;
         LastResultText.Text = "Count-in…";
@@ -1434,8 +1452,10 @@ public sealed partial class MainWindow : Window
             (tempo.Paused ? " · paused" : "");
         TempoInfo.Text = $"Count-in {tempo.CountInBeats} beats · metronome {(MetronomeCheck.IsChecked == true ? "on" : "off")} · " +
             $"{_metronome.Clicks} click{(_metronome.Clicks == 1 ? "" : "s")}{(MidiInputService.FakePianoEnabled ? " (silent in test mode)" : "")}";
+        var report = tempo.Report(now);
         ReportText.Text = _ladder is { Finished: true } ladder ? FormatLadderReport(ladder)
-            : _rhythmRun ? FormatRhythmReport(tempo.Report(now)) : FormatTempoReport(tempo.Report(now));
+            : _rhythmRun ? FormatRhythmReport(report) : FormatTempoReport(report);
+        RefreshEvenness(tempo, report);
     }
 
     private static string GradeName(TempoGrade grade) => grade switch
@@ -1689,6 +1709,11 @@ public sealed partial class MainWindow : Window
             {
                 StartTempo(tempo);
                 var pitches = tempo.Events.Select(ev => ev.Pitches).ToList();
+                if (_ladder is not null && _selection.CurrentKey is ScoreEntry scale && IsScale(scale))
+                {
+                    return EvenLadderScript(tempo, pitches);
+                }
+
                 var wrongTempo = Enumerable.Range(1, 24).Select(d => pitches[Math.Min(1, pitches.Count - 1)].Max() + d)
                     .FirstOrDefault(p => p <= 108 && !pitches.Any(c => c.Contains(p)), 21);
                 // Due times count from the tempo start, so the piano times its script from that same instant.
@@ -1710,6 +1735,42 @@ public sealed partial class MainWindow : Window
         SyncFakeGate();
         // The dropping fake tests a lost connection, not practice: it plays and drops even while the practice is paused.
         return new FakePianoScript(FakePiano.PlayThrough(events, _session.Goal + 1, wrongAt, wrong, loseAtEnd), Gate: loseAtEnd ? null : FakeGate);
+    }
+
+    /// <summary>When the latest tempo run or ladder pass started (the clock of <see cref="Now"/>); read by the fake piano's worker.</summary>
+    private long _lastTempoStart = -1;
+
+    /// <summary>
+    /// The scales E2E's ladder (W43): two clean, even passes, so the ladder moves up. The second starts when the ladder's
+    /// next pass has counted in: its first note waits for that pass's start, and the rest keep their times after it.
+    /// </summary>
+    private FakePianoScript EvenLadderScript(TempoSession first, List<IReadOnlyList<int>> pitches)
+    {
+        var due = Enumerable.Range(0, pitches.Count).Select(first.Due).ToList();
+        var pass = FakePiano.Even(due, pitches, FakePiano.EvenOffsetMs);
+        var perPass = pass.Count(step => step.Kind == FakeStepKind.NoteOn);
+        var firstStart = first.StartedAt!.Value;
+        var ons = 0;
+        async Task Gate(CancellationToken token)
+        {
+            if (Interlocked.Increment(ref ons) != perPass + 1)
+            {
+                return;
+            }
+
+            while (Interlocked.Read(ref _lastTempoStart) == firstStart)
+            {
+                await Task.Delay(10, token);
+            }
+
+            var wait = Interlocked.Read(ref _lastTempoStart) + pass[0].DelayMs - Now;
+            if (wait > 0)
+            {
+                await Task.Delay((int)wait, token);
+            }
+        }
+
+        return new FakePianoScript([.. pass, pass[0] with { DelayMs = 0 }, .. pass.Skip(1)], new FakeOrigin(() => Now, firstStart), Gate);
     }
 
     // ---- Input devices (D5: explicit choice, lost devices are reported, never swapped) ----
@@ -2051,9 +2112,9 @@ public sealed partial class MainWindow : Window
     /// A file of sets could not be read: the notice offers Try again (reads it again) and Back (closes the notice; the Home
     /// card keeps Try again). A failed read is never taken for no sets, so nothing starts below the level reached.
     /// </summary>
-    private void ShowReadFailed(string title, string why, Action retry)
+    private void ShowReadFailed(string title, string why, Action retry, string kept = "Your sets are kept; try again in a moment.")
     {
-        Show(InfoBarSeverity.Warning, title, $"{why} Your sets are kept; try again in a moment.");
+        Show(InfoBarSeverity.Warning, title, $"{why} {kept}");
         var again = new Button { Content = "Try again" };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
         again.Click += (_, _) =>
