@@ -192,6 +192,58 @@ note reading drill and shares its rules unless stated here; it never touches a p
   on the demo output, plays right and wrong answers, finishes a set and finds it on Home and in History for that
   profile only.
 
+## Intervals and chords
+
+Backlog P15, part 1. An ear drill: the app plays an interval or a triad and the player answers by playing it on the
+piano. It works like Play it back and shares its rules unless stated here; it never touches a piece's history or
+stars. Naming answers, functional degrees in a key, other triads, inversions and seventh chords are later parts.
+
+- **Entry.** An **Intervals and chords** card on Home, under Play it back, shows the last set ("8/10 · Level 3") and
+  **Start a set**.
+- **Saved sets read first.** Start is off until the profile's saved sets have been read. If the read fails, the card
+  shows a calm notice ("Your sets could not be read.") with **Try again**, never an enabled Start, and the screen, if
+  open, shows the same notice with **Try again** and **Back**. A failed read is never treated as no sets, and the file
+  is never written after one. After a successful read the set starts at the saved level.
+- **Screen.** The Play it back screen: "Listen…" while the sound plays, then "Your turn" with the given note under it
+  ("Starts on E4" for an interval or triad played up or down, "Lowest note C4" for one played together) and a quiet
+  "1 of 2" counting the notes played right so far. **Replay** and **Show notes**. The top bar title is "Intervals and
+  chords". Nothing on screen names the interval or chord while it is asked.
+- **The sound.** Through the demo output (D8), as Play it back. Up and down: quarter notes at 90 bpm. Together: all
+  notes struck at once and held for two beats. The given note is any key, black or white: the lowest note of an
+  interval from C3 to C5, of a triad from C3 to G4.
+- **Levels.** Each level adds to the prompts of the levels before it:
+  1. *Up*: major 2nd, major 3rd, perfect 5th, octave, played up.
+  2. *Up and down*: adds minor 3rd, perfect 4th, major 6th; every interval so far also played down.
+  3. *All intervals*: adds minor 2nd, tritone, minor 6th, minor 7th, major 7th, up and down.
+  4. *Together*: every interval also played together.
+  5. *Triads*: major and minor triads in root position, played up, down or together.
+  Half of the prompts, on average, come from the current level's new prompts, the rest from the whole level. A prompt
+  (its interval or triad, direction and given note) is never the same as the one before. A missed prompt comes back
+  once within the next three.
+- **Answering.** Exact pitches, octave included; timing, velocity and releases are not graded. Up and down: each key
+  must be the next note, as in Play it back; a wrong key is a miss and the answer starts again from the first note.
+  Together: right when all the notes are down at the same time, pressed in any order; a key that is not one of them is
+  a miss, and the player lifts and tries again. Keys pressed while the sound plays are ignored. **Replay** plays it
+  again and starts the answer again; it is not a miss. **Show notes** engraves the notes with Verovio on one treble or
+  bass staff (a chord when played together, no time signature) and counts as a miss. Each prompt counts at most one
+  miss. A right answer tints the notes in the accent colour briefly and the next prompt follows. Response time runs
+  from the end of the sound to the answer.
+- **Adapting.** As Play it back: three right at the first try in a row raise the level (up to 5); two misses among
+  the last four lower it (down to 1).
+- **The set.** Ten prompts. Leaving early keeps nothing. The summary shows the prompts right at the first try
+  ("8/10"), replays used, median response time, the level at the start and end, and up to three missed most, named
+  only here ("Minor 6th, down · 2"), with **Again** and **Back**. There are no stars.
+- **Saved per profile.** Kept apart from the other drills: when, right at the first try, replays, median response
+  time, the level at the start and end, and for each interval or triad and direction heard, how often it was heard and
+  how often right at the first try. History lists the sets under **Intervals and chords**, and above them the
+  profile's accuracy per interval or triad over all its sets, for those heard at least three times, lowest first.
+  Deleting a profile deletes them.
+- **Acceptance.** Unit tests for the level contents, prompt choice, the given note's range, answering (up, down,
+  together, wrong key, keys during the sound ignored, replay and show notes), adapting, the summary and per-item
+  accuracy; app tests that a failed read keeps Start off, offers Try again and writes nothing; an E2E with the fake
+  piano that hears the prompt on the demo output, answers right and wrong, finishes a set and finds it on Home and in
+  History for that profile only.
+
 ## Rhythm practice
 
 Backlog P6. Tempo mode with the pitches taken away: the player taps the rhythm of the selected hands on any one key,
@@ -298,7 +350,8 @@ score practised exactly like a piece (R6, R9, R11, R14 unchanged); only what is 
 - **Acceptance.** Unit tests generating all 24 keys for 1 and 2 octaves: pitches and spelling, rhythm and measures,
   the fingering of every note for both hands, the key signatures; evenness (none, one and several events, rounding);
   the grid marks. An E2E with the fake piano: open Scales, pick D major, play two clean passes so the ladder moves up,
-  stop, and find the evenness in the report, the session in History and a ring on D in the grid.
+  stop, and find the evenness in the report, the session in History and a ring on D in the grid. A stopped ladder run
+  shows no report, so the History entry plus a separate plain-tempo report satisfies the evenness acceptance.
 
 ## Performance
 
@@ -307,7 +360,11 @@ and scored. Grading is R6 tempo mode with stars by R9; only what is listed here 
 
 - **Entry.** **Perform** on a library piece's detail screen, next to **Start** and **Listen** (not on scales). It opens
   the performance screen in its ready state: the score at its first page, one quiet line "Whole piece · both hands ·
-  90 % (♩ = 108)" and **Begin**. Back leaves without anything saved.
+  90 % (♩ = 108)" and **Begin**. Back leaves without anything saved. Begin stays off until the profile's settings of
+  the piece (which hold its target tempo) have been read; if the read fails, the line says "Your settings for this
+  piece could not be read." with **Try again** and **Back**, and it is never taken for no settings. The performance
+  setup (whole piece, both hands, target tempo, no ladder or metronome) is fixed once read: settings read later never
+  change it or a performance under way, and it is never saved as the piece's settings.
 - **What is played.** Every measure in performance order (R8.10), both hands, tempo mode (R6) at the piece's target
   tempo: the ladder's target when the tempo ladder is on, else its tempo percent (100 % for a piece never practised).
   Chunks, hands in turn, rhythm only and the section are not used, and the piece's settings are not changed. The

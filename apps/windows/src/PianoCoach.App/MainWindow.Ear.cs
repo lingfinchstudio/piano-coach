@@ -27,6 +27,7 @@ public sealed partial class MainWindow
     // (a set would start below the level reached) and nothing is saved over the file.
     private bool _earReadFailed;
     private bool _earReading;
+    private readonly ReadGate _earGate = new();
 
     // The drill screen runs a Play it back set (else a drill of _findingKeys' kind).
     private bool _playItBack;
@@ -80,11 +81,12 @@ public sealed partial class MainWindow
         _earLoaded = false;
         _earReadFailed = false;
         _earReading = true;
+        var token = _earGate.Begin(p.Id);
         RefreshEarSets();
         try
         {
             var state = await EarStoreOf(p).LoadAsync();
-            if (_closed || _profile?.Id != p.Id)
+            if (_closed || !_earGate.IsCurrent(token, _profile?.Id))
             {
                 return;
             }
@@ -97,7 +99,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            if (_closed || _profile?.Id != p.Id)
+            if (_closed || !_earGate.IsCurrent(token, _profile?.Id))
             {
                 return;
             }

@@ -360,11 +360,10 @@ struct NoteDrillScreen: View {
         youPlayed = nil
         tint = nil
         historyUnread = false
-        await drills.load(id)
+        await drills.load(id, quietly: true)
         guard profiles.current?.id == id else { return }
         guard let startLevel = drills.startLevel(id) else {
             // Not read is not empty: never start at level 1 as if there were no sets, and say so here, calmly.
-            drills.error = nil
             historyUnread = true
             return
         }
