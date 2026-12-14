@@ -16,6 +16,8 @@ final class TakesStore {
     /// Pieces whose takes could not be read: their list shows why instead of an empty one.
     private(set) var unreadable: Set<String> = []
     @ObservationIgnored private let ledger: TakesLedger
+    /// Each piece's latest read or change: an earlier one ending later is not applied.
+    @ObservationIgnored private let requests = LatestByKey()
 
     init(folder: @escaping @Sendable (String) -> TakeFolder) {
         ledger = TakesLedger(folder: folder)
@@ -73,8 +75,11 @@ final class TakesStore {
         _ operation: (TakesLedger) async throws -> TakeState
     ) async {
         let key = Self.key(profileId, scoreId)
+        let token = requests.begin(key)
         do {
             let state = try await operation(ledger)
+            // A later read or change of the piece has brought back newer takes.
+            guard requests.isLatest(token, for: key) else { return }
             takes[key] = state.takes
             unreadable.remove(key)
             if let aside = state.setAsideAs {
@@ -86,7 +91,10 @@ final class TakesStore {
         } catch TakeStoreError.tooManyKept {
             self.error = String(localized: "You can keep up to \(Takes.maxKept) takes of a piece. Let one go first.")
         } catch {
-            if reading || takes[key] == nil { unreadable.insert(key) }
+            let latest = requests.isLatest(token, for: key)
+            // A failed save is still said; a stale failed read is not, as a later one is under way or done.
+            guard latest || !reading else { return }
+            if latest, reading || takes[key] == nil { unreadable.insert(key) }
             self.error =
                 reading
                 ? String(localized: "Your takes could not be read: \(error.localizedDescription)")
