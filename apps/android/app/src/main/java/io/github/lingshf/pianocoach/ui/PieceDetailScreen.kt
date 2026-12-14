@@ -143,7 +143,9 @@ fun PieceDetailScreen(
                 if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
             }
         }
-        val settings = @Composable { m: Modifier -> PracticeSettingsCard(core, state, m) }
+        val settings = @Composable { m: Modifier ->
+            if (state.pieceRead == ReadState.FAILED) PieceReadFailed(core, Scales.isScale(info.asset), m) else PracticeSettingsCard(core, state, m)
+        }
         val takesList = @Composable { m: Modifier ->
             TakesList(
                 takes,
@@ -156,23 +158,24 @@ fun PieceDetailScreen(
                 modifier = m,
             )
         }
+        val ready = !state.loading && state.error == null && state.pieceRead == ReadState.READY
         val actions = @Composable { m: Modifier ->
             Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = { core.navigate(Screen.PRACTICE) },
-                    enabled = !state.loading && state.error == null,
+                    enabled = ready,
                     modifier = Modifier.weight(1f).testTag("detail-start"),
                 ) { Text("Start") }
                 OutlinedButton(
                     onClick = core::listen,
-                    enabled = !state.loading && state.error == null,
+                    enabled = ready,
                     modifier = Modifier.weight(1f).testTag("detail-listen"),
                 ) { Text("Listen") }
                 // A performance plays the whole piece as on stage (ux.md "Performance"); scales are not performed.
                 if (!Scales.isScale(info.asset)) {
                     OutlinedButton(
                         onClick = core::perform,
-                        enabled = !state.loading && state.error == null,
+                        enabled = ready,
                         modifier = Modifier.weight(1f).testTag("detail-perform"),
                     ) { Text("Perform") }
                 }
@@ -354,6 +357,28 @@ fun PracticeSettingsCard(
                         Switch(checked = state.tempoLadder, onCheckedChange = core::setTempoLadder, modifier = Modifier.testTag("$tagPrefix-ladder"))
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The open piece's history or settings could not be read: nothing is assumed about it until they are. */
+@Composable
+private fun PieceReadFailed(
+    core: AppCore,
+    scale: Boolean,
+    modifier: Modifier,
+) {
+    Card(modifier.testTag("pieceReadFailed")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "Your practice history or settings for this ${if (scale) "scale" else "piece"} could not be read.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = core::back, modifier = Modifier.testTag("pieceReadBack")) { Text("Back") }
+                Button(onClick = core::retryPieceRead, modifier = Modifier.testTag("pieceReadRetry")) { Text("Try again") }
             }
         }
     }

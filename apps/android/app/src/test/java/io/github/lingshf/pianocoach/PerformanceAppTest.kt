@@ -228,7 +228,7 @@ class PerformanceAppTest {
         }
 
     @Test
-    fun aPerformanceIsNotSavedWhenTheHistoryCouldNotBeRead() =
+    fun aPieceWhoseHistoryCouldNotBeReadIsNotPerformed() =
         runTest {
             val unreadable =
                 object : HistoryStore {
@@ -245,13 +245,10 @@ class PerformanceAppTest {
             r.core.perform()
             runCurrent()
             r.core.beginPerformance()
-            playDue(r, events.size)
-            advance(r, 2_000 + AppCore.TAKE_SEAL_MS + 500)
-
-            assertTrue(
-                r.core.ui.value.tempoReport!!
-                    .finished,
-            )
+            runCurrent()
+            // Its read failed (#363): nothing is started, so nothing is saved over the history.
+            assertNull(r.core.ui.value.performance)
+            assertNull(r.core.ui.value.tempoReport)
             assertEquals(0, unreadable.saves)
             assertTrue(
                 store
