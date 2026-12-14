@@ -1593,6 +1593,59 @@ try {
     Click 'ClearHistoryButton'
     Click 'PrimaryButton'
     Wait-Until { (History-Items).Count -eq 0 -and (Saved-History).Count -eq 0 } 15 'the history to be cleared after the performance' | Out-Null
+    # 8e. One read state (Android #368): the open piece is Ready only once its settings and the profile's history are
+    #     read. While the history cannot be read, Start, Listen, a practice and Begin stay off, Perform offers Try again /
+    #     Back, an edit is not kept and Restart tries again; once read, the file wins over the edit. The app reads the
+    #     history when it starts, so it starts again with the history file locked.
+    $historyFile = Join-Path $historyDir 'history-default.json'
+    Check (Test-Path $historyFile) 'the history file exists before the read-state check'
+    $settingsHash = (Get-FileHash $settingsFile).Hash
+    function History-Failures { ([regex]::Matches(((Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n"), 'Practice history could not be read')).Count }
+    function Hands-Shown { (Find 'HandsBox').GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection() | Select-Object -First 1 | ForEach-Object { $_.Current.Name } }
+    Stop-Process -Id $proc.Id
+    $proc.WaitForExit()
+    $historyLock = [System.IO.File]::Open($historyFile, 'Open', 'Read', 'None')
+    try {
+        $proc = Start-Process -FilePath $App -PassThru
+        $script:Window = Wait-Until { App-Window } 60 'the app restarted with the history locked'
+        Wait-Until { (History-Failures) -ge 1 -and (Find-Once 'NoticeRetry') } 30 'the history read to fail' | Out-Null
+        Check ((Text 'HistoryStatus') -like '*could not be read*') "Records says the history could not be read: $(Text 'HistoryStatus')"
+        Go-Page 'Practice'
+        Select-Item 'ScoreBox' $current
+        Wait-Until { (Text 'ProgressText') -like '*history could not be read*Restart tries again*' } 30 'no practice while the history cannot be read' | Out-Null
+        $failures = History-Failures
+        Click 'RestartButton'
+        Wait-Until { (History-Failures) -gt $failures } 15 'Restart to read the history again' | Out-Null
+        Check ((Text 'ProgressText') -like '*history could not be read*') 'Restart while the history is still locked keeps the practice off'
+        $handsBefore = Hands-Shown
+        $edited = if ($handsBefore -eq 'Left') { 'Right' } else { 'Left' }
+        Select-Item 'HandsBox' $edited
+        Close-Settings
+        Check ((Get-FileHash $settingsFile).Hash -eq $settingsHash) "an edit made while the history cannot be read is not kept ($handsBefore -> $edited)"
+        Click 'PracticeBack'
+        Wait-Until { (Text 'DetailTitle') -eq $current } 15 "the page of '$current'" | Out-Null
+        Check (-not (Find 'DetailStart').Current.IsEnabled -and -not (Find 'DetailListen').Current.IsEnabled) 'Start and Listen stay off while the history cannot be read'
+        (Find 'DetailPerform').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Wait-Until { $r = Find-Once 'PerformRetry'; $r -and $r.Current.IsEnabled -and (Find-Once 'PerformBack') } 30 'Perform to offer Try again / Back' | Out-Null
+        $begin = Find-Once 'PerformBegin'
+        Check (-not $begin -or -not $begin.Current.IsEnabled) "Perform cannot begin while the history cannot be read: $(Text 'PerformLine')"
+        $failures = History-Failures
+        Click 'PerformRetry'
+        Wait-Until { (History-Failures) -gt $failures -and (Find-Once 'PerformRetry') } 15 'Try again on Perform to fail again' | Out-Null
+        $begin = Find-Once 'PerformBegin'
+        Check (-not $begin -or -not $begin.Current.IsEnabled) 'Try again while the history is still locked keeps Begin off'
+        Shot 'w44-perform-read-failed' 800
+    } finally {
+        $historyLock.Dispose()
+    }
+    Click 'PerformRetry'
+    Wait-Until { $b = Find-Once 'PerformBegin'; $b -and $b.Current.IsEnabled } 30 'Begin once the history is read' | Out-Null
+    Check ((Get-FileHash $settingsFile).Hash -eq $settingsHash) 'the settings file is unchanged by the failed reads'
+    Click 'PerformBack'
+    Wait-Until { (Find 'DetailStart').Current.IsEnabled -and (Find 'DetailListen').Current.IsEnabled } 15 'Start and Listen once the history is read' | Out-Null
+    Check ((Hands-Shown) -eq $handsBefore) "the file wins over the edit made while the read failed: $(Hands-Shown)"
+    Close-Settings
+    Check ((Saved-History).Count -eq 0) 'the failed reads wrote no history'
     # 9. Profiles (W16, W23): plain named profiles, each with its own history and stars; everyone sees the same app.
     Click 'ManageProfilesButton'
     Set-Text 'ProfileName' 'Mia'

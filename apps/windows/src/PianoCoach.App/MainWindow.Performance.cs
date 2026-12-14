@@ -117,6 +117,25 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (!_historyLoaded || _historyReadFailed)
+        {
+            // Both reads make the piece Ready: a failed history is read again, one still loading is waited for.
+            await (_historyReadFailed ? LoadHistoryAsync() : _historyRead);
+            if (_closed || !_perfGate.IsCurrent(token, _profile?.Id, PieceSettingsKey) || !ReferenceEquals(_perf, perf) || perf.Stage != PerformStage.Reading)
+            {
+                _log.Info("Performance history read dropped: no longer current");
+                return;
+            }
+
+            if (!_historyLoaded || _historyReadFailed)
+            {
+                _log.Info("Performance cannot begin: the practice history could not be read");
+                perf.Stage = PerformStage.ReadFailed;
+                RefreshPerformance();
+                return;
+            }
+        }
+
         var settings = PieceSettingsStore.For(p.Id, key);
         if (PieceSettingsStore.ReadFailed)
         {
@@ -124,6 +143,11 @@ public sealed partial class MainWindow
             perf.Stage = PerformStage.ReadFailed;
             RefreshPerformance();
             return;
+        }
+
+        if (SettingsReadFailed)
+        {
+            ApplyPieceSettings(); // read now: the file wins over the card
         }
 
         SetUpPerformance(perf, Performance.TempoPercent(settings));
@@ -181,7 +205,7 @@ public sealed partial class MainWindow
 
     private async void OnPerformBegin(object sender, RoutedEventArgs e)
     {
-        if (_perf is not { Stage: PerformStage.Ready } perf || _tempo is not { Started: false } tempo || _demo.Active || _selection.Loading)
+        if (_perf is not { Stage: PerformStage.Ready } perf || PieceReadState != ReadState.Ready || _tempo is not { Started: false } tempo || _demo.Active || _selection.Loading)
         {
             return;
         }
@@ -410,11 +434,11 @@ public sealed partial class MainWindow
         PerformLine.Text = stage switch
         {
             PerformStage.Reading => "Reading your settings for this piece…",
-            PerformStage.ReadFailed => "Your settings for this piece could not be read.",
+            PerformStage.ReadFailed => _historyReadFailed ? "Your practice history could not be read." : "Your settings for this piece could not be read.",
             _ => PerformSetupText(),
         };
         PerformBegin.Visibility = Shown(stage is PerformStage.Reading or PerformStage.Ready);
-        PerformBegin.IsEnabled = stage == PerformStage.Ready && _tempo is { Started: false } && !_demo.Active && !_selection.Loading;
+        PerformBegin.IsEnabled = stage == PerformStage.Ready && PieceReadState == ReadState.Ready && _tempo is { Started: false } && !_demo.Active && !_selection.Loading;
         PerformRetry.Visibility = PerformBack.Visibility = Shown(stage == PerformStage.ReadFailed);
     }
 

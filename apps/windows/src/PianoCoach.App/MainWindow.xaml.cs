@@ -639,7 +639,7 @@ public sealed partial class MainWindow : Window
                 WatchSelected();
                 var listen = Equals(_pendingListen, entry);
                 _pendingListen = null;
-                if (listen && _screen == Screen.Practice && !_demo.Active)
+                if (listen && _screen == Screen.Practice && !_demo.Active && PieceReadState == ReadState.Ready)
                 {
                     OnDemo(DemoListen, new RoutedEventArgs());
                 }
@@ -843,9 +843,9 @@ public sealed partial class MainWindow : Window
             ApplyPieceSettings(); // Restart and Try again read them again
         }
 
-        if (SettingsReadFailed)
+        if (PieceReadState != ReadState.Ready)
         {
-            ResetPracticeView(); // no practice until the piece's settings are read
+            ResetPracticeView(); // no practice until the piece's settings and the history are read
             return;
         }
 
@@ -938,9 +938,15 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (_tempo is not null || _pendingSetup)
+        if (_historyReadFailed)
         {
-            NewSession(); // a tempo run is played once; restarting sets up a new one
+            RetryReads(); // no practice until the history is read: Restart tries again
+            return;
+        }
+
+        if (_tempo is not null || _pendingSetup || PieceReadState != ReadState.Ready)
+        {
+            NewSession(); // a tempo run is played once; restarting sets up a new one (and reads failed settings again)
             return;
         }
 
@@ -1201,7 +1207,13 @@ public sealed partial class MainWindow : Window
 
         if (_session is null)
         {
-            ProgressText.Text = SettingsReadFailed ? "The practice settings for this piece could not be read. Restart tries again." : "";
+            ProgressText.Text = _score is null ? "" : PieceReadState switch
+            {
+                ReadState.Failed when SettingsReadFailed => "The practice settings for this piece could not be read. Restart tries again.",
+                ReadState.Failed => "Your practice history could not be read. Restart tries again.",
+                ReadState.Loading => "Reading your practice history…",
+                _ => "",
+            };
             ReportText.Text = "";
             return;
         }
