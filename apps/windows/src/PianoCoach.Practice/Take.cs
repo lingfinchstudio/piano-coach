@@ -26,7 +26,7 @@ public readonly record struct TakeEvent(long TimeMs, TakeEventKind Kind, int Val
 /// <paramref name="Section"/> are the pass's own (a hands-in-turn stage, a chunk), so Compare plays the demo of what was
 /// practised; <paramref name="TempoPercent"/> is null for a wait-mode take. <paramref name="Events"/> are in time order
 /// from 0, every <see cref="TakeEventKind.On"/> closed by a later <see cref="TakeEventKind.Off"/> and the pedal up at the
-/// end (<see cref="Takes.IsWellFormed"/>).
+/// end (<see cref="Takes.IsWellFormed"/>). <paramref name="Performance"/> marks the take of a performance (docs/ux.md "Performance").
 /// </summary>
 public sealed record Take(
     string Id,
@@ -37,7 +37,8 @@ public sealed record Take(
     int? TempoPercent,
     double Accuracy,
     bool Kept,
-    IReadOnlyList<TakeEvent> Events)
+    IReadOnlyList<TakeEvent> Events,
+    bool Performance = false)
 {
     public long LengthMs => Events.Count > 0 ? Events[^1].TimeMs : 0;
 
@@ -71,6 +72,17 @@ public static class Takes
     }
 
     public static bool CanKeep(IReadOnlyList<Take> takes) => takes.Count(t => t.Kept) < MaxKept;
+
+    /// <summary>
+    /// <paramref name="take"/> marked as a performance, kept automatically while the piece's other <paramref name="takes"/>
+    /// leave room for one more kept take, else a recent one (docs/ux.md "Performance").
+    /// </summary>
+    public static Take AsPerformance(Take take, IReadOnlyList<Take> takes)
+    {
+        ArgumentNullException.ThrowIfNull(take);
+        ArgumentNullException.ThrowIfNull(takes);
+        return take with { Performance = true, Kept = CanKeep([.. takes.Where(t => t.Id != take.Id)]) };
+    }
 
     /// <summary>
     /// <paramref name="take"/>'s events as played back. In a wait-mode take each silence with no key down, from a release to
