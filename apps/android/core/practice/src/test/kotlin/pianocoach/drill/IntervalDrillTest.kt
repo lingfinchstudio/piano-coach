@@ -177,9 +177,15 @@ class IntervalDrillTest {
         val (d, p) = togetherDrill()
         d.listened(0)
         d.onPlayed(p.pitches[0], 10)
-        assertIs<IntervalAnswer.Wrong>(d.onPlayed(p.pitches[0] + 1, 20))
+        val wrong = p.pitches[0] + 1
+        assertIs<IntervalAnswer.Wrong>(d.onPlayed(wrong, 20))
         assertEquals(0, d.count)
         p.pitches.forEach(d::onReleased)
+        // While the wrong key is still down the answer does not count (#353 R1).
+        p.pitches.forEach { assertEquals(IntervalAnswer.Progress(0), d.onPlayed(it, 30)) }
+        assertEquals(0, d.count)
+        p.pitches.forEach(d::onReleased)
+        d.onReleased(wrong)
         val right = assertIs<IntervalAnswer.Right>(d.answer(p, 100))
         assertFalse(right.firstTry)
     }
