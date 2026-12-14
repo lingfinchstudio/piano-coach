@@ -1483,12 +1483,19 @@ try {
     $scaleLadderRow = Wait-Until { (History-Items) | Where-Object { $_ -like '* · D major scale (*' } } 15 'the stopped scale ladder in the history'
     Check ($scaleLadderRow -match 'evenness ±\d+ ms') "the stopped ladder is saved with its evenness: $scaleLadderRow"
     # M0 #344 R1: while the settings file cannot be read, opening the scale is no first use: Start stays off, the notice
-    #     offers Try again and nothing is written; once read, the scale opens with its saved ladder.
+    #     offers Try again and nothing is written; once read, the scale opens with its saved ladder. The app reads the
+    #     file once, so it starts again with the file locked.
     $settingsFile = Join-Path $historyDir 'piece-settings.json'
     $settingsHash = (Get-FileHash $settingsFile).Hash
     function Settings-Failures { ([regex]::Matches(((Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n"), 'Practice settings could not be read')).Count }
+    Stop-Process -Id $proc.Id
+    $proc.WaitForExit()
     $settingsLock = [System.IO.File]::Open($settingsFile, 'Open', 'Read', 'None')
     try {
+        $proc = Start-Process -FilePath $App -PassThru
+        $script:Window = Wait-Until { App-Window } 60 'the app restarted with the settings locked'
+        Click 'RefreshButton' # the device list is empty after a restart
+        Select-Device 'Fake piano (test)'
         $dKey = Wait-Until { $k = Find 'ScaleKey-d-major'; if ($k -and $k.Current.Name -eq 'D major, practised') { $k } } 15 'D major practised in the grid'
         $dKey.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Until { (Text 'DetailTitle') -eq 'D major scale' -and (Settings-Failures) -ge 1 -and (Find-Once 'NoticeRetry') } 30 'the settings read to fail' | Out-Null
