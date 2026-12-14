@@ -71,6 +71,9 @@ public sealed partial class MainWindow
 
         public bool Reading { get; set; }
 
+        /// <summary>Only the newest read for the current profile is applied.</summary>
+        public ReadGate Gate { get; } = new();
+
         public DrillStore StoreOf(ProfileStore profiles, Profile p)
         {
             if (!Stores.TryGetValue(p.Id, out var store))
@@ -119,11 +122,12 @@ public sealed partial class MainWindow
         track.Loaded = false;
         track.ReadFailed = false;
         track.Reading = true;
+        var token = track.Gate.Begin(p.Id);
         RefreshDrillSets();
         try
         {
             var state = await track.StoreOf(_profiles, p).LoadAsync();
-            if (_closed || _profile?.Id != p.Id)
+            if (_closed || !track.Gate.IsCurrent(token, _profile?.Id))
             {
                 return;
             }
@@ -136,7 +140,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            if (_closed || _profile?.Id != p.Id)
+            if (_closed || !track.Gate.IsCurrent(token, _profile?.Id))
             {
                 return;
             }

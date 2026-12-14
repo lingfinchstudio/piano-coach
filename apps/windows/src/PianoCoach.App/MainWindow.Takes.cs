@@ -39,6 +39,7 @@ public sealed partial class MainWindow
     private Take? _reportTake;
 
     private string? _takesScoreId;
+    private readonly ReadGate _takesGate = new();
     private IReadOnlyList<Take> _pieceTakes = [];
 
     private Take? _demoTake;
@@ -266,16 +267,18 @@ public sealed partial class MainWindow
     {
         var scoreId = entry is null ? null : ScoreIdOf(entry);
         _takesScoreId = scoreId;
-        if (scoreId is null || CurrentTakeStore is not { } store)
+        if (scoreId is null || _profile is not { } p || CurrentTakeStore is not { } store)
         {
+            _takesGate.Invalidate();
             ShowTakes([]);
             return;
         }
 
+        var token = _takesGate.Begin(p.Id, scoreId);
         try
         {
             var state = await store.LoadAsync(scoreId);
-            if (_closed || _takesScoreId != scoreId || store != CurrentTakeStore)
+            if (_closed || !_takesGate.IsCurrent(token, _profile?.Id, _takesScoreId) || store != CurrentTakeStore)
             {
                 return;
             }
@@ -289,7 +292,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (!_closed)
+            if (!_closed && _takesGate.IsCurrent(token, _profile?.Id, _takesScoreId))
             {
                 Show(InfoBarSeverity.Error, "Could not read the takes", ex.Message);
             }
