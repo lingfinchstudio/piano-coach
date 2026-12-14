@@ -1511,6 +1511,8 @@ try {
     Click 'NoticeRetry'
     Wait-Until { (Find 'DetailStart').Current.IsEnabled } 15 'Start once the settings are read' | Out-Null
     Click 'DetailStart'
+    Wait-Until { (Text 'ProgressText') -like 'Pass 1*' } 30 'the scale open after the restart' | Out-Null
+    Select-Item 'ModeBox' 'Tempo' # the practice mode is global, not a piece setting, and starts as Wait after a restart
     $scaleBack = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass 1 · * % · step * of 5 · Tempo*ready*') { $t } } 30 'the scale again with its ladder'
     Check ([bool]$scaleBack -and (Find 'LadderCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On') "after a session and another piece the scale keeps its ladder on (#337 R1): $scaleBack"
     (Find 'LadderCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
