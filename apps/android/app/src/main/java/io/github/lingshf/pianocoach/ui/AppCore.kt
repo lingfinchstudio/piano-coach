@@ -1448,10 +1448,7 @@ class AppCore(
                 s.settingsRead = CompletableDeferred()
                 loadSettings(s)
             }
-            val read = s.settingsRead
-            scope.launch {
-                if (read.await()) restoreSettings(info, score)
-            }
+            restoreWhenRead(s, s.settingsRead, info, score)
         }
         awaitPerformanceSettings(info, score)
     }
@@ -2895,27 +2892,38 @@ class AppCore(
             // Until this profile's settings are read the piece shows the defaults, then its own (AN31).
             restoreSettings(info, score)
             val read = next.settingsRead
-            if (!read.isCompleted) {
-                scope.launch {
-                    read.await()
-                    // A change made meanwhile is kept, not replaced by the file.
-                    if (slot !== next || loaded !== score || historyId(info) in next.settingsEditedEarly) return@launch
-                    if (_ui.value.performance != null) {
-                        // A performance keeps its own settings; the piece's, now read, are shown when it is left.
-                        restoreSettings(info, score)
-                        return@launch
-                    }
-                    if (practice.view.value?.started == true) {
-                        // A run already under way keeps its settings, which become the piece's own.
-                        keepShownSettings(next, historyId(info))
-                        return@launch
-                    }
-                    restoreSettings(info, score)
-                    restartPractice()
-                }
-            }
+            if (!read.isCompleted) restoreWhenRead(next, read, info, score)
         }
         restartPractice()
+    }
+
+    /**
+     * Shows [s]'s settings of [info] once [read] completes, only if that profile and piece are still the ones shown: a
+     * late read for a profile or piece since left changes nothing (#354 R2).
+     */
+    private fun restoreWhenRead(
+        s: Slot,
+        read: kotlinx.coroutines.Deferred<Boolean>,
+        info: ScoreInfo,
+        score: LoadedScore,
+    ) {
+        scope.launch {
+            if (!read.await()) return@launch
+            // A change made meanwhile is kept, not replaced by the file.
+            if (slot !== s || loaded !== score || _ui.value.selected != info || historyId(info) in s.settingsEditedEarly) return@launch
+            if (_ui.value.performance != null) {
+                // A performance keeps its own settings; the piece's, now read, are shown when it is left.
+                restoreSettings(info, score)
+                return@launch
+            }
+            if (practice.view.value?.started == true) {
+                // A run already under way keeps its settings, which become the piece's own.
+                keepShownSettings(s, historyId(info))
+                return@launch
+            }
+            restoreSettings(info, score)
+            restartPractice()
+        }
     }
 
     /**

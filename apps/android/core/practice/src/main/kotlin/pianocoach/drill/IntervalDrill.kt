@@ -241,6 +241,9 @@ class IntervalDrill(
 
     private var played = 0
     private val held = mutableSetOf<Int>()
+
+    /** Keys outside a prompt played together that are still down: until they are lifted no answer counts. */
+    private val stray = mutableSetOf<Int>()
     private var shown = 0
     private var previous: String? = null
     private var missedThis = false
@@ -326,8 +329,11 @@ class IntervalDrill(
                 // The keys still down do not count again: the player lifts and plays it again.
                 missedThis = true
                 held.clear()
+                stray += pitch
                 return IntervalAnswer.Wrong(pitch)
             }
+            // A wrong key still down: the player lifts it and plays the answer again.
+            if (stray.isNotEmpty()) return IntervalAnswer.Progress(0)
             held += pitch
             return if (held.size < p.pitches.size) IntervalAnswer.Progress(held.size) else answer(p, nowMs)
         }
@@ -342,6 +348,7 @@ class IntervalDrill(
 
     /** A key came up: it no longer counts toward a prompt played together. */
     fun onReleased(pitch: Int) {
+        stray -= pitch
         if (prompt?.together == true) held -= pitch
     }
 

@@ -42,6 +42,10 @@ public static class TakeFile
                 ["kept"] = t.Kept,
                 ["events"] = events,
             });
+            if (t.Performance)
+            {
+                ((JsonObject)list[^1]!)["performance"] = true;
+            }
         }
 
         return new JsonObject { ["version"] = Version, ["takes"] = list }.ToJsonString();
@@ -96,7 +100,8 @@ public static class TakeFile
             || !TryString(o["recordedAt"], out var at)
             || !DateTimeOffset.TryParseExact(at, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var recordedAt)
             || !TryDouble(o["accuracy"], out var accuracy) || o["kept"] is not JsonValue keptValue || !keptValue.TryGetValue<bool>(out var kept)
-            || o["events"] is not JsonArray items)
+            || o["events"] is not JsonArray items
+            || (o["performance"] is { } p && (p is not JsonValue pv || !pv.TryGetValue<bool>(out _))))
         {
             return false;
         }
@@ -158,7 +163,7 @@ public static class TakeFile
             events.Add(new TakeEvent(time, kind, value, velocity));
         }
 
-        take = new Take(id, scoreId, recordedAt, hands, section, tempo, accuracy, kept, events);
+        take = new Take(id, scoreId, recordedAt, hands, section, tempo, accuracy, kept, events, o["performance"]?.GetValue<bool>() ?? false);
         return true;
     }
 
