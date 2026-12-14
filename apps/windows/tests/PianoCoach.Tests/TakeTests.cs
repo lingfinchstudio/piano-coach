@@ -268,6 +268,26 @@ public sealed class TakeTests : IDisposable
     }
 
     [Fact]
+    public async Task APerformanceTakeIsWrittenOnlyAfterItsHistoryEntry()
+    {
+        var historyPath = Path.Combine(_dir, "history.json");
+        Directory.CreateDirectory(historyPath); // every write to the history fails
+        using var history = new HistoryStore(historyPath);
+        using var takes = new TakeStore(Path.Combine(_dir, "takes-a"));
+        var entry = new HistoryEntry("p", "bundled:a.musicxml", "A", PracticeMode.Wait, "Both", null, 3, null, 3, 3, true, 1, 0, null, 60_000,
+            DateTimeOffset.Now);
+        var save = new PendingTakeSave(takes, Take("p", 0) with { Performance = true }, new PendingSave(history, entry));
+
+        Assert.Equal(SaveOutcome.Failed, await save.TryAsync(TimeSpan.FromSeconds(10)));
+        Assert.Empty((await takes.LoadAsync("bundled:a.musicxml")).Takes);
+
+        Directory.Delete(historyPath);
+        Assert.Equal(SaveOutcome.Saved, await save.TryAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(["p"], PracticeHistory.Decode(File.ReadAllText(historyPath)).Select(e => e.Id));
+        Assert.Equal(["p"], (await takes.LoadAsync("bundled:a.musicxml")).Takes.Select(t => t.Id));
+    }
+
+    [Fact]
     public async Task NoMoreThanTwentyTakesOfAPieceCanBeKept()
     {
         using var store = new TakeStore(Path.Combine(_dir, "takes-a"));

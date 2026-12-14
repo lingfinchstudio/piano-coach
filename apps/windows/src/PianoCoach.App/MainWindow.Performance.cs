@@ -237,7 +237,37 @@ public sealed partial class MainWindow
 
         if (s.Store is { } store)
         {
-            _ = LeaveSaveAsync(_pendingSaves.Add(new PendingSave(store, entry))); // the store reads the history before it writes
+            var save = _pendingSaves.Add(new PendingSave(store, entry)); // the store reads the history before it writes
+            _ = LeaveSaveAsync(save);
+            if (entry.TakeId is { } id)
+            {
+                // The take seals when every key is up, before or after this: it is written only after this entry.
+                if (_performanceTakes.Remove(id, out var sealedTake))
+                {
+                    _ = TakeSaveAsync(_pendingSaves.Add(new PendingTakeSave(sealedTake.Store, sealedTake.Take, save)), sealedTake.Run);
+                }
+                else
+                {
+                    _performanceSaves[id] = save;
+                }
+            }
+        }
+    }
+
+    // A performance's take and its History entry, whichever comes first, wait here for the other.
+    private readonly Dictionary<string, (TakeStore Store, Take Take, int Run)> _performanceTakes = [];
+    private readonly Dictionary<string, PendingSave> _performanceSaves = [];
+
+    /// <summary>A performance's take is written after its History entry, never without one (docs/ux.md "Performance").</summary>
+    private void PerformanceTake(string id, TakeStore store, Take take, int run)
+    {
+        if (_performanceSaves.Remove(id, out var save))
+        {
+            _ = TakeSaveAsync(_pendingSaves.Add(new PendingTakeSave(store, take, save)), run);
+        }
+        else
+        {
+            _performanceTakes[id] = (store, take, run);
         }
     }
 

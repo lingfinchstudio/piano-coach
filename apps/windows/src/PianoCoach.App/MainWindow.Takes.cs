@@ -224,6 +224,12 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (tag.PerformanceId is { } id)
+        {
+            PerformanceTake(id, TakeStoreOf(tag.Profile), take, tag.Run);
+            return;
+        }
+
         _ = TakeSaveAsync(_pendingSaves.Add(new PendingTakeSave(TakeStoreOf(tag.Profile), take)), tag.Run);
     }
 
