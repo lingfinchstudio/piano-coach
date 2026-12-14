@@ -143,7 +143,9 @@ fun PieceDetailScreen(
                 if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
             }
         }
-        val settings = @Composable { m: Modifier -> PracticeSettingsCard(core, state, m) }
+        val settings = @Composable { m: Modifier ->
+            if (state.scaleReadFailed) ScaleReadFailed(core, m) else PracticeSettingsCard(core, state, m)
+        }
         val takesList = @Composable { m: Modifier ->
             TakesList(
                 takes,
@@ -156,23 +158,24 @@ fun PieceDetailScreen(
                 modifier = m,
             )
         }
+        val ready = !state.loading && state.error == null && !state.scaleReadFailed
         val actions = @Composable { m: Modifier ->
             Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = { core.navigate(Screen.PRACTICE) },
-                    enabled = !state.loading && state.error == null,
+                    enabled = ready,
                     modifier = Modifier.weight(1f).testTag("detail-start"),
                 ) { Text("Start") }
                 OutlinedButton(
                     onClick = core::listen,
-                    enabled = !state.loading && state.error == null,
+                    enabled = ready,
                     modifier = Modifier.weight(1f).testTag("detail-listen"),
                 ) { Text("Listen") }
                 // A performance plays the whole piece as on stage (ux.md "Performance"); scales are not performed.
                 if (!Scales.isScale(info.asset)) {
                     OutlinedButton(
                         onClick = core::perform,
-                        enabled = !state.loading && state.error == null,
+                        enabled = ready,
                         modifier = Modifier.weight(1f).testTag("detail-perform"),
                     ) { Text("Perform") }
                 }
@@ -354,6 +357,27 @@ fun PracticeSettingsCard(
                         Switch(checked = state.tempoLadder, onCheckedChange = core::setTempoLadder, modifier = Modifier.testTag("$tagPrefix-ladder"))
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The open scale's history or settings could not be read: nothing is assumed about it until they are. */
+@Composable
+private fun ScaleReadFailed(
+    core: AppCore,
+    modifier: Modifier,
+) {
+    Card(modifier.testTag("scaleReadFailed")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "Your practice history or settings for this scale could not be read.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = core::back, modifier = Modifier.testTag("scaleReadBack")) { Text("Back") }
+                Button(onClick = core::retryScaleRead, modifier = Modifier.testTag("scaleReadRetry")) { Text("Try again") }
             }
         }
     }
