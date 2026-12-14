@@ -404,23 +404,24 @@ internal fun PracticeScreen(
                     .testTag("performanceReady"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val readFailed = performance.readFailed || state.pieceRead == ReadState.FAILED
                 Text(
                     when {
-                        performance.readFailed -> "Your settings for this piece could not be read."
-                        performance.reading -> "Reading your settings…"
+                        readFailed -> "Your settings for this piece could not be read."
+                        performance.reading || state.pieceRead == ReadState.LOADING -> "Reading your settings…"
                         else -> performance.line
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f).testTag("performanceLine"),
                 )
-                if (performance.readFailed) {
+                if (readFailed) {
                     TextButton(onClick = core::back, modifier = Modifier.testTag("performanceReadBack")) { Text("Back") }
                     Button(onClick = core::retryPerformanceSettings, modifier = Modifier.testTag("performanceRetry")) { Text("Try again") }
                 } else {
                     Button(
                         onClick = core::beginPerformance,
-                        enabled = tempoView != null && !state.loading && !performance.reading,
+                        enabled = tempoView != null && !state.loading && !performance.reading && state.pieceRead == ReadState.READY,
                         modifier = Modifier.testTag("performanceBegin"),
                     ) { Text("Begin") }
                 }
