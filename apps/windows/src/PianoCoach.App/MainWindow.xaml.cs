@@ -841,6 +841,17 @@ public sealed partial class MainWindow : Window
         _pendingSetup = false;
         _drawn.Clear();
         _takeIndex.Clear();
+        if (SettingsReadFailed)
+        {
+            ApplyPieceSettings(); // Restart and Try again read them again
+        }
+
+        if (SettingsReadFailed)
+        {
+            ResetPracticeView(); // no practice until the piece's settings are read
+            return;
+        }
+
         _rhythmRun = RhythmOn;
         var drawn = _score.Timeline.ExpectedEvents(SelectedHands);
         IReadOnlyList<PracticeEvent> practice = [.. drawn.Select(ToPractice)];
@@ -1154,6 +1165,12 @@ public sealed partial class MainWindow : Window
     {
         UpdateHighlights();
         TempoInfo.Text = "";
+        if (_tempo is null)
+        {
+            ReportEvenness.Text = ""; // a scale's evenness belongs to its tempo report only (#344 R2)
+            ReportEvenness.Visibility = Visibility.Collapsed;
+        }
+
         if (_tempo is { } tempo)
         {
             RefreshTempo(tempo);
@@ -1162,7 +1179,7 @@ public sealed partial class MainWindow : Window
 
         if (_session is null)
         {
-            ProgressText.Text = "";
+            ProgressText.Text = SettingsReadFailed ? "The practice settings for this piece could not be read. Restart tries again." : "";
             ReportText.Text = "";
             return;
         }
@@ -2095,9 +2112,9 @@ public sealed partial class MainWindow : Window
     /// A file of sets could not be read: the notice offers Try again (reads it again) and Back (closes the notice; the Home
     /// card keeps Try again). A failed read is never taken for no sets, so nothing starts below the level reached.
     /// </summary>
-    private void ShowReadFailed(string title, string why, Action retry)
+    private void ShowReadFailed(string title, string why, Action retry, string kept = "Your sets are kept; try again in a moment.")
     {
-        Show(InfoBarSeverity.Warning, title, $"{why} Your sets are kept; try again in a moment.");
+        Show(InfoBarSeverity.Warning, title, $"{why} {kept}");
         var again = new Button { Content = "Try again" };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
         again.Click += (_, _) =>

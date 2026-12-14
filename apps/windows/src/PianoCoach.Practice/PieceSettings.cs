@@ -63,6 +63,12 @@ public sealed class PieceSettingsStore(string path)
     /// <summary>True if the last <see cref="Remember"/> failed and the one before it did not: worth one notice.</summary>
     public bool NewSaveFailure { get; private set; }
 
+    /// <summary>
+    /// True if the last <see cref="For"/> could not read the file: its null is not "no settings", so the piece is not
+    /// new and nothing may be saved for it as if it were.
+    /// </summary>
+    public bool ReadFailed { get; private set; }
+
     /// <summary>The settings <paramref name="profileId"/> last used on <paramref name="scoreId"/>, or null if there are none.</summary>
     public PieceSettings? For(string profileId, string scoreId)
     {
@@ -79,14 +85,17 @@ public sealed class PieceSettingsStore(string path)
 
         if (_pending.TryGetValue((profileId, scoreId), out var s))
         {
+            ReadFailed = false;
             return s;
         }
 
         if (_forgotten.Contains(profileId))
         {
+            ReadFailed = false;
             return null;
         }
 
+        ReadFailed = _saved is null;
         return _saved?.GetValueOrDefault(profileId)?.GetValueOrDefault(scoreId);
     }
 

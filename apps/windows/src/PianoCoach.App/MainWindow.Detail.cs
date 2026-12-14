@@ -67,7 +67,8 @@ public sealed partial class MainWindow
         }
 
         var piece = entry.Piece;
-        DetailStart.IsEnabled = DetailListen.IsEnabled = true;
+        DetailStart.IsEnabled = !(SettingsReadFailed && Equals(_selection.CurrentKey, entry)); // #344 R1
+        DetailListen.IsEnabled = true;
         var zh = !entry.Imported && piece.Title.Zh is { Length: > 0 } z ? z : "";
         DetailTitle.Text = zh.Length > 0 ? zh : entry.Title;
         DetailSubtitle.Text = zh.Length > 0 && zh != entry.Title ? entry.Title : "";

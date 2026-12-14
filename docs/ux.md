@@ -350,7 +350,8 @@ score practised exactly like a piece (R6, R9, R11, R14 unchanged); only what is 
 - **Acceptance.** Unit tests generating all 24 keys for 1 and 2 octaves: pitches and spelling, rhythm and measures,
   the fingering of every note for both hands, the key signatures; evenness (none, one and several events, rounding);
   the grid marks. An E2E with the fake piano: open Scales, pick D major, play two clean passes so the ladder moves up,
-  stop, and find the evenness in the report, the session in History and a ring on D in the grid.
+  stop, and find the evenness in the report, the session in History and a ring on D in the grid. A stopped ladder run
+  shows no report, so the History entry plus a separate plain-tempo report satisfies the evenness acceptance.
 
 ## Performance
 
