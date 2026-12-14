@@ -360,8 +360,10 @@ and scored. Grading is R6 tempo mode with stars by R9; only what is listed here 
 
 - **Entry.** **Perform** on a library piece's detail screen, next to **Start** and **Listen** (not on scales). It opens
   the performance screen in its ready state: the score at its first page, one quiet line "Whole piece · both hands ·
-  90 % (♩ = 108)" and **Begin**. Back leaves without anything saved. Begin stays off until the profile's settings of
-  the piece (which hold its target tempo) have been read; if the read fails, the line says "Your settings for this
+  90 % (♩ = 108)" and **Begin**. Back leaves without anything saved. Perform, like Start and Listen, is off while the
+  profile's history or settings of the piece could not be read: the detail screen shows the calm notice "Your practice
+  history or settings for this piece could not be read." with **Try again** and **Back** instead. Begin stays off until
+  both have been read (the settings hold its target tempo); if either read fails, the line says "Your settings for this
   piece could not be read." with **Try again** and **Back**, and it is never taken for no settings. The performance
   setup (whole piece, both hands, target tempo, no ladder or metronome) is fixed once read: settings read later never
   change it or a performance under way, and it is never saved as the piece's settings.
@@ -382,7 +384,8 @@ and scored. Grading is R6 tempo mode with stars by R9; only what is listed here 
   Buttons: **Perform again**, **Practise these measures** (only when there are mistakes) and **Back**.
 - **Saved.** A History entry marked "Performance", with its tempo, stars, timing and measure mistakes. It counts
   toward best stars, Most mistakes (R10), practice time and the daily goal, and is never a ladder record. Nothing is
-  saved when the profile's history could not be read (the existing notice applies); the file is not overwritten.
+  saved when the profile's history could not be read: no performance begins then (see Entry), and the file is not
+  overwritten.
 - **Take.** The performance is recorded as one take (P17, the whole piece from the first event) labelled
   "Performance" in Takes, and kept automatically (★) when the piece has fewer than 20 kept takes, else saved like any
   recent take. The History entry shows **Play** for its take while that take exists.
