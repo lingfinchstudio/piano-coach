@@ -1660,7 +1660,7 @@ try {
     Click 'PerformRetry'
     Wait-Until { $b = Find-Once 'PerformBegin'; $b -and $b.Current.IsEnabled } 30 'Begin once the history is read' | Out-Null
     Check ((Get-FileHash $settingsFile).Hash -eq $settingsHash) 'the settings file is unchanged by the failed reads'
-    Click 'PerformBack'
+    Click 'PracticeBack' # ready: Try again / Back are gone, the top bar's Back leaves
     Wait-Until { (Find 'DetailStart').Current.IsEnabled -and (Find 'DetailListen').Current.IsEnabled } 15 'Start and Listen once the history is read' | Out-Null
     Check ((Hands-Shown) -eq $handsBefore) "the file wins over the edit made while the read failed: $(Hands-Shown)"
     Close-Settings
