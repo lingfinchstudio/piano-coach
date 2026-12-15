@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
 import io.github.lingshf.pianocoach.score.ScorePage
+import io.github.lingshf.pianocoach.score.StageTimes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -308,7 +309,7 @@ private fun SvgPage(
     LaunchedEffect(page.svg, engraving) {
         PageRenderer.pending.incrementAndGet()
         try {
-            svg = PageRenderer.offMain { SVG.getFromString(page.svg) }
+            svg = PageRenderer.offMain { StageTimes.time("svgParse") { SVG.getFromString(page.svg) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -322,7 +323,7 @@ private fun SvgPage(
         PageRenderer.pending.incrementAndGet()
         try {
             // A newer highlight cancels this one; a cancelled render is never shown.
-            picture = PageRenderer.offMain { render(doc, css) }
+            picture = PageRenderer.offMain { StageTimes.time("picture") { render(doc, css) } }
             PageRenderer.onPicture?.invoke(page, css)
         } catch (e: CancellationException) {
             throw e

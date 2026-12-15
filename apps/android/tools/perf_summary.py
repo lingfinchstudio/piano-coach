@@ -3,41 +3,91 @@
 Usage: perf_summary.py PERF_DIR [--enforce]
 
 Reads PERF_DIR/perf.json and PERF_DIR/coldstart.txt and prints the table, each value checked
-against its budget. With --enforce a value over its budget fails (exit 1).
+against its budget. Exit codes:
+  2  the data is invalid or incomplete (no perf.json, empty corpus, a budgeted metric missing or
+     not a finite number, fewer samples than requested). Always, with or without --enforce.
+  1  a value is over its budget, only with --enforce.
+  0  otherwise; without --enforce an over-budget value is reported but does not fail.
+
+The endpoints are what the benchmark can observe, not the photons or the sound: "picture ready"
+is when the page's Picture (with the highlight) is recorded and handed to Compose, before the
+Canvas draws it; "highlight set" is the UI state with the first demo note, before any audio
+output is confirmed.
 """
 
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
 
-# (key, label, budget in ms or None, only for the heaviest pieces)
+# (key, label, budget in ms or None). A metric with a budget is required for every score.
 METRICS = [
     ("openLoadMs", "Open: read + Verovio layout (ms)", None),
-    ("openFirstPageMs", "Open → first page drawn (ms)", 1000),
-    ("openAllPagesMs", "Open → every page drawn (ms)", None),
+    ("openFirstPageMs", "Open → first page picture ready (ms)", 1000),
+    ("openAllPagesMs", "Open → every page picture ready (ms)", None),
     ("openMainBlockMs", "Open: longest UI-thread block (ms)", 100),
     ("pageTurnMs", "Page turn (ms)", 100),
     ("pageTurnMainBlockMs", "Page turn: longest UI-thread block (ms)", 100),
-    ("zoomFirstPageMs", "Zoom → first page drawn (ms)", 100),
-    ("zoomAllPagesMs", "Zoom → every page drawn (ms)", None),
+    ("zoomFirstPageMs", "Zoom → first page picture ready (ms)", 100),
+    ("zoomAllPagesMs", "Zoom → every page picture ready (ms)", None),
     ("zoomMainBlockMs", "Zoom: longest UI-thread block (ms)", 100),
-    ("demoStartMs", "Demo start → first note (ms)", None),
+    ("demoStartMs", "Demo: tap → first note highlight set (ms)", None),
     ("demoMainBlockMs", "Demo: longest UI-thread block (ms)", 100),
     ("feedbackStateMedianMs", "Note → cursor moves, median (ms)", 20),
     ("feedbackStateMaxMs", "Note → cursor moves, max (ms)", None),
-    ("feedbackScreenMedianMs", "Note → highlight ready, median (ms)", 20),
-    ("feedbackScreenMaxMs", "Note → highlight ready, max (ms)", None),
+    ("feedbackScreenMedianMs", "Note → next highlight picture ready, median (ms)", 20),
+    ("feedbackScreenMaxMs", "Note → next highlight picture ready, max (ms)", None),
     ("feedbackMainBlockMs", "Playing: longest UI-thread block (ms)", 100),
     ("peakPssMb", "Peak PSS (MB)", None),
     ("peakNativeHeapMb", "Peak native heap (MB)", None),
     ("peakJavaHeapMb", "Peak Java heap (MB)", None),
 ]
 
+# (samples taken, samples expected): every requested sample must have been observed.
+SAMPLES = [
+    ("feedbackEvents", "feedbackRequested"),
+    ("feedbackScreenSamples", "feedbackScreenExpected"),
+]
+
+
+def finite(value):
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def problems(report):
+    """Why the data cannot be trusted; empty when it is complete."""
+    scores = report.get("scores") if isinstance(report, dict) else None
+    if not isinstance(scores, list) or not scores:
+        return ["no scores measured (empty corpus)"]
+    found = []
+    for i, s in enumerate(scores):
+        if not isinstance(s, dict):
+            found.append(f"score {i}: not an object")
+            continue
+        name = s.get("id", f"score {i}")
+        for key, label, budget in METRICS:
+            if key not in s:
+                if budget is not None:
+                    found.append(f"{name}: {label} missing")
+            elif not finite(s[key]):
+                found.append(f"{name}: {label} is not a finite number ({s[key]!r})")
+        for taken, expected in SAMPLES:
+            got, want = s.get(taken), s.get(expected)
+            if not (finite(got) and finite(want)) or want < 1 or got < want:
+                found.append(f"{name}: {taken} = {got!r} of {expected} = {want!r}")
+    return found
+
 
 def cell(value, budget):
     if value is None:
         return "–", False
+    if not finite(value):
+        return "invalid", False
     text = f"{value:.0f}" if value >= 10 else f"{value:.1f}"
     if budget is None:
         return text, False
@@ -45,18 +95,49 @@ def cell(value, budget):
     return (f"**{text}** ❌" if over else f"{text} ✅"), over
 
 
+def stage_table(scores):
+    """Where an open and a zoom went: ms summed per stage (stages overlap across threads)."""
+    lines = []
+    for key, title in (("openStages", "Open"), ("zoomStages", "Zoom in and back")):
+        names = sorted({n for s in scores for n in s.get(key, {})})
+        if not names:
+            continue
+        lines += [
+            "",
+            f"{title}, time per stage (ms, summed; stages overlap across threads):",
+            "",
+            "| Stage | " + " | ".join(s["id"] for s in scores) + " |",
+            "|---|" + "---|" * len(scores),
+        ]
+        for n in names:
+            row = [cell(s.get(key, {}).get(n), None)[0] for s in scores]
+            lines.append(f"| {n} | " + " | ".join(row) + " |")
+    return lines
+
+
 def main(argv):
     folder = Path(argv[1])
     enforce = "--enforce" in argv
-    report = json.loads((folder / "perf.json").read_text())
-    scores = report["scores"]
+    try:
+        report = json.loads((folder / "perf.json").read_text())
+    except (OSError, ValueError) as e:
+        print(
+            f"## Android performance\n\n**Incomplete data:** cannot read perf.json ({e})."
+        )
+        return 2
+    invalid = problems(report)
+    scores = (
+        [s for s in report.get("scores") or [] if isinstance(s, dict)]
+        if isinstance(report, dict)
+        else []
+    )
     lines = [
         "## Android performance",
         "",
-        f"Device: {report['device']}",
+        f"Device: {report.get('device', '?') if isinstance(report, dict) else '?'}",
         "",
         "| Metric | Budget | "
-        + " | ".join(f"{s['id']} ({s['size']})" for s in scores)
+        + " | ".join(f"{s.get('id', '?')} ({s.get('size', '?')})" for s in scores)
         + " |",
         "|---|---|" + "---|" * len(scores),
         "| Pages | | " + " | ".join(str(s.get("pages", "–")) for s in scores) + " |",
@@ -68,9 +149,16 @@ def main(argv):
             text, over = cell(s.get(key), budget)
             row.append(text)
             if over:
-                failures.append(f"{s['id']}: {label} = {s[key]:.0f} > {budget}")
+                failures.append(
+                    f"{s.get('id', '?')}: {label} = {s[key]:.0f} > {budget}"
+                )
         limit = f"< {budget}" if budget else ""
         lines.append(f"| {label} | {limit} | " + " | ".join(row) + " |")
+    lines += [
+        "",
+        "Picture ready: the page's Picture with the highlight is recorded, before the Canvas draws it. "
+        "Highlight set: the UI state, before any audio output is confirmed.",
+    ]
     cold = folder / "coldstart.txt"
     if cold.exists():
         times = [int(x) for x in cold.read_text().split() if x.strip().isdigit()]
@@ -81,9 +169,17 @@ def main(argv):
                 f"Cold start (`am start -W` TotalTime): first launch {times[0]} ms, "
                 f"then median {statistics.median(rest):.0f} ms of {len(rest)}.",
             ]
+    lines += stage_table(scores)
     print("\n".join(lines))
+    if invalid:
+        print(
+            "\n**Incomplete data** (the run is not a valid measurement):\n"
+            + "\n".join(f"- {p}" for p in invalid)
+        )
     if failures:
         print("\nOver budget:\n" + "\n".join(f"- {f}" for f in failures))
+    if invalid:
+        return 2
     return 1 if enforce and failures else 0
 
 
