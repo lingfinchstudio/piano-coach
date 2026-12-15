@@ -46,7 +46,7 @@ final class PerfBenchmarkUITests: XCTestCase {
 
     private func measure(path: String, search: String, title: String) {
         app = XCUIApplication()
-        app.launchArguments = ["-fakePiano", "YES", "-uiTestFreshData", "YES"]
+        app.launchArguments = ["-fakePiano", "YES", "-uiTestFreshData", "YES", "-fakePianoChordLimit", "40"]
         app.launchEnvironment["PERF_PROBE_OUT"] = "\(path).jsonl"
         app.launch()
         let records = Records(path: path)
@@ -74,12 +74,13 @@ final class PerfBenchmarkUITests: XCTestCase {
         score.swipeDown()
         records.quiet(seconds: 1)
 
-        // The fake piano plays the piece in wait mode: every note's feedback is timed.
+        // The fake piano plays the piece's first 40 chords in wait mode: every note's feedback is timed while the
+        // test only waits (XCTest's queries run on the app's main thread and would be timed with it).
         tap(app.buttons["fakePianoMenu"])
         tap(app.buttons["Play this piece"])
-        XCTAssertTrue(
-            records.wait(for: "noteFeedback", count: 20, timeout: 30), "\(title): fewer than 20 notes answered")
-        // A short piece may have ended already, and with it the script.
+        XCTAssertTrue(records.waitForAnswers(timeout: 90), "\(title): the notes played were not all answered")
+        XCTAssertGreaterThanOrEqual(records.count("noteFeedback"), 20, "\(title): fewer than 20 notes answered")
+        // The script has ended; close the menu if it is still up.
         tap(app.buttons["fakePianoMenu"])
         let stop = app.buttons["Stop script"]
         if stop.waitForExistence(timeout: 2) {
@@ -140,6 +141,28 @@ private struct Records {
         let done = count(metric) >= wanted
         // A timed-out wait is written down, so the report shows that measurement as invalid, not as missing.
         noteQuiet(from: from, timedOut: done ? nil : metric)
+        return done
+    }
+
+    /// Waits, without touching the app, until notes have arrived, each has its answer (timed, missing or
+    /// excluded) and none has arrived for two seconds (the script plays one every 350 ms): the script has ended.
+    func waitForAnswers(timeout: TimeInterval) -> Bool {
+        let from = Date()
+        let deadline = from.addingTimeInterval(timeout)
+        var arrived = 0
+        var lastArrival = from
+        var done = false
+        while !done, Date() < deadline {
+            usleep(100_000)
+            let now = count("noteArrived")
+            if now != arrived {
+                arrived = now
+                lastArrival = Date()
+            }
+            let answered = count("noteFeedback") + count("noteFeedbackMissing") + count("noteFeedbackExcluded")
+            done = arrived > 0 && answered >= arrived && Date().timeIntervalSince(lastArrival) > 2
+        }
+        noteQuiet(from: from, timedOut: done ? nil : "noteFeedback")
         return done
     }
 

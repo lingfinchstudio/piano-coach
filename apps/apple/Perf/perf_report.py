@@ -37,6 +37,8 @@ BUDGETS = {
     "noteP95Ms": 20,
     "maxStallMs": 100,
 }
+# Fewer notes timed while the test only waited make the note percentiles invalid.
+MIN_QUIET_NOTES = 20
 
 
 def percentile(values: list[float], fraction: float) -> float | None:
@@ -163,10 +165,24 @@ def summarise(path: Path) -> dict:
         invalid.append(
             f"note feedback: {repeated} of {len(arrived)} notes with more than one outcome"
         )
-    feedback = times("noteFeedback", rows=timed)
+    # Like stalls, a note is held to the budget only if it arrived and was shown in one span in which the test
+    # merely waited; the others are counted apart, never in the percentiles.
+    arrived_at = {note_id(r): r.get("t") for r in arrivals}
+
+    def undisturbed(record: dict) -> bool:
+        start, end = arrived_at.get(note_id(record)), record.get("t")
+        return (
+            is_time(start)
+            and is_time(end)
+            and any(q["from"] <= start and end <= q["to"] for q in quiet)
+        )
+
+    all_feedback = times("noteFeedback", rows=timed)
+    feedback = times("noteFeedback", rows=[r for r in timed if undisturbed(r)])
     accounted = set(outcomes)
     out.update(
         notes=len(feedback),
+        notesDisturbed=len(all_feedback) - len(feedback),
         notesCoalesced=sum(1 for r in timed if r.get("coalesced") is True),
         notesMissing=len(missing),
         notesExcluded=len(excluded),
@@ -174,8 +190,10 @@ def summarise(path: Path) -> dict:
         noteP95Ms=percentile(feedback, 0.95),
         noteMaxMs=max(feedback, default=None),
     )
-    if not feedback:
-        invalid.append("note feedback: no note timed")
+    if len(feedback) < MIN_QUIET_NOTES:
+        invalid.append(
+            f"note feedback: {len(feedback)} notes timed while the test only waited, fewer than {MIN_QUIET_NOTES}"
+        )
     if missing:
         reasons = sorted({r.get("reason", "?") for r in missing})
         invalid.append(
@@ -232,7 +250,7 @@ def table(
         "",
         (
             "| Score | Cold start (to first appear) | Open | read / parse / layout / index / render (pages) | Zoom (engine) | "
-            "Page turn (longest main-thread stall while scrolling) | Demo start | Note→feedback p50 / p95 / max (timed, missing, excluded) | Peak MB | "
+            "Page turn (longest main-thread stall while scrolling) | Demo start | Note→feedback p50 / p95 / max (timed undisturbed, timed while the test acted, missing, excluded) | Peak MB | "
             "Max stall (any) |"
         ),
         "|---|---|---|---|---|---|---|---|---|---|",
@@ -251,7 +269,7 @@ def table(
         parts += f" ({fmt(e.get('pages'))})"
         notes = (
             f"{fmt(s['noteP50Ms'])} / {fmt(s['noteP95Ms'], BUDGETS['noteP95Ms'])} / {fmt(s['noteMaxMs'])} "
-            f"({s['notes']}, {s['notesMissing']}, {s['notesExcluded']})"
+            f"({s['notes']}, {s['notesDisturbed']}, {s['notesMissing']}, {s['notesExcluded']})"
         )
         lines.append(
             f"| {score} | {fmt(s['coldStartMs'])} | {fmt(s['openMs'], BUDGETS['openMs'])} | {parts} | "

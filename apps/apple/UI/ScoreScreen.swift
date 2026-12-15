@@ -1106,7 +1106,10 @@ struct ScoreScreen: View {
         } else {
             return
         }
-        let chords = (events + Array(repeating: pass, count: max(0, repeats - 1)).joined()).map(\.pitches)
+        let all = (events + Array(repeating: pass, count: max(0, repeats - 1)).joined()).map(\.pitches)
+        // The benchmark plays a fixed number of chords and waits, untouched, until each is answered.
+        let limit = UserDefaults.standard.integer(forKey: "fakePianoChordLimit")
+        let chords = limit > 0 ? Array(all.prefix(limit)) : all
         fakePiano.play(
             .playAlong(
                 name: "this piece", chords: chords, gapMs: gapMs,

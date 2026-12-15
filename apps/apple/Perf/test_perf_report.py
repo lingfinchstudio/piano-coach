@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from perf_report import summarise
+from perf_report import MIN_QUIET_NOTES, summarise
+
+TIMED = MIN_QUIET_NOTES
 
 ENGINE = {
     "readMs": 1,
@@ -20,7 +22,7 @@ ENGINE = {
 
 
 def complete() -> list[dict]:
-    """A score's records with every measurement valid: three notes, timed, missing-free and one excluded."""
+    """A score's records with every measurement valid: TIMED notes timed in the quiet span, one excluded."""
     return [
         {"metric": "coldStart", "ms": 900},
         {"metric": "open", "ms": 300},
@@ -31,12 +33,22 @@ def complete() -> list[dict]:
         {"metric": "engine", "kind": "relayout", "layoutMs": 10, "renderMs": 10},
         {"metric": "phase", "phase": "scroll", "maxStallMs": 20, "peakMB": 150},
         {"metric": "demoStart", "ms": 2},
-        {"metric": "noteArrived", "note": 0},
-        {"metric": "noteArrived", "note": 1},
-        {"metric": "noteArrived", "note": 2},
-        {"metric": "noteFeedback", "note": 0, "ms": 12},
-        {"metric": "noteFeedback", "note": 1, "ms": 14, "coalesced": True},
-        {"metric": "noteFeedbackExcluded", "note": 2, "reason": "chord"},
+        *[
+            {"metric": "noteArrived", "note": n, "t": 0.1 + n / 100}
+            for n in range(TIMED + 1)
+        ],
+        *[
+            {"metric": "noteFeedback", "note": n, "ms": 12, "t": 0.11 + n / 100}
+            for n in range(TIMED - 1)
+        ],
+        {
+            "metric": "noteFeedback",
+            "note": TIMED - 1,
+            "ms": 14,
+            "coalesced": True,
+            "t": 0.5,
+        },
+        {"metric": "noteFeedbackExcluded", "note": TIMED, "reason": "chord", "t": 0.5},
     ]
 
 
@@ -58,7 +70,7 @@ class NoteAccounting(unittest.TestCase):
         self.assertEqual(summary["invalid"], [])
         self.assertEqual(
             (summary["notes"], summary["notesExcluded"], summary["notesCoalesced"]),
-            (2, 1, 1),
+            (TIMED, 1, 1),
         )
 
     def test_outcomes_without_arrivals_are_invalid(self):
@@ -88,6 +100,32 @@ class NoteAccounting(unittest.TestCase):
             self.invalid(complete() + [{"metric": "noteArrived", "note": 0}])
         )
         self.assertTrue(self.invalid(complete() + [{"metric": "noteArrived"}]))
+
+    def test_notes_timed_while_the_test_acted_are_counted_apart(self):
+        late = [
+            {"metric": "noteArrived", "note": 99, "t": 1.5},
+            {"metric": "noteFeedback", "note": 99, "ms": 900, "t": 2.4},
+        ]
+        summary = self.summary(complete() + late)
+        self.assertEqual(self.invalid(complete() + late), [])
+        self.assertEqual((summary["notes"], summary["notesDisturbed"]), (TIMED, 1))
+        self.assertEqual(summary["noteMaxMs"], 14)
+
+    def test_a_note_shown_after_the_quiet_span_is_disturbed(self):
+        records = complete() + [
+            {"metric": "noteArrived", "note": 99, "t": 0.9},
+            {"metric": "noteFeedback", "note": 99, "ms": 300, "t": 1.2},
+        ]
+        self.assertEqual(self.summary(records)["notesDisturbed"], 1)
+
+    def test_too_few_undisturbed_notes_are_invalid(self):
+        records = [
+            {**r, "t": r["t"] + 5}
+            if r["metric"] == "noteFeedback" and r["note"] == 0
+            else r
+            for r in complete()
+        ]
+        self.assertTrue(self.invalid(records))
 
 
 if __name__ == "__main__":
