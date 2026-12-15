@@ -669,6 +669,7 @@ public sealed partial class MainWindow : Window
         _perfCommittedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         UseFingeringOf(score);
         Score.SetPages(_score.Pages, width => loader.RenderAsync(score.MusicXml, width, score.Timeline.MeasureIds));
+        _perfCommittedGeneration = Score.Generation;
         RefreshPreview();
         var attribution = (_selection.CurrentKey as ScoreEntry)?.Attribution;
         ScoreAttribution.Text = attribution ?? "";

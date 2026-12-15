@@ -13,6 +13,8 @@ namespace PianoCoach.App;
 /// the numbers there (tests/ui/PerfE2E.ps1). Each score is opened, its pages followed, zoomed in and back, its demo
 /// started and notes played into the practice, through the same methods the buttons and the piano use. A watchdog
 /// thread posts to the UI thread every 10 ms; the longest wait for such a post is the longest the UI thread was blocked.
+/// <para>Each time is to the first drawing pass that drew the content change being timed (<see cref="ScoreView.Generation"/>),
+/// not just any later pass. A missing score, change or drawing pass fails the run rather than leaving a gap.</para>
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -22,8 +24,9 @@ public sealed partial class MainWindow
 
     private double _perfLoadMs;
     private long _perfCommittedAt;
+    private long _perfCommittedGeneration;
     private readonly List<ScoreDrawn> _perfDraws = [];
-    private readonly List<(long Started, long At)> _perfLayouts = [];
+    private readonly List<(long Started, long At, long Generation)> _perfLayouts = [];
     private long _perfMaxLag;
 
     private static string? PerfRunPath =>
@@ -51,7 +54,7 @@ public sealed partial class MainWindow
     private async Task PerfRunAsync(string path, double coldMs)
     {
         Score.Drawn += d => _perfDraws.Add(d);
-        Score.LaidOut += started => _perfLayouts.Add((started, Stopwatch.GetTimestamp()));
+        Score.LaidOut += started => _perfLayouts.Add((started, Stopwatch.GetTimestamp(), Score.Generation));
         using var stop = new CancellationTokenSource();
         var queue = DispatcherQueue;
         var watchdog = new Thread(() =>
@@ -77,8 +80,9 @@ public sealed partial class MainWindow
         try
         {
             await PerfWait(() => Scores.Any() && _score is not null && !_selection.Loading, 120_000);
-            var corpus = PerfCorpus.Select(n => Scores.FirstOrDefault(s => Path.GetFileNameWithoutExtension(s.Path) == n)).OfType<ScoreEntry>().ToList();
-            if (corpus.Count > 0 && corpus.Any(e => Equals(e, _selection.CurrentKey)))
+            var corpus = PerfCorpus.Select(n => Scores.FirstOrDefault(s => Path.GetFileNameWithoutExtension(s.Path) == n)
+                ?? throw new InvalidOperationException($"Perf run: corpus score {n} is missing")).ToList();
+            if (corpus.Any(e => Equals(e, _selection.CurrentKey)))
             {
                 // Start from a score outside the corpus, so every corpus score really loads.
                 var other = Scores.First(s => !corpus.Contains(s));
@@ -128,20 +132,24 @@ public sealed partial class MainWindow
         }
     }
 
-    // The first drawing pass that ended after the timestamp, waiting for it up to timeoutMs (null if none).
-    private async Task<ScoreDrawn?> PerfDrawAfter(long after, int timeoutMs = 10_000)
+    // The first drawing pass that drew content generation `generation` (or later); none within timeoutMs fails the run.
+    private async Task<ScoreDrawn> PerfDrawOf(long generation, string what, int timeoutMs = 10_000)
     {
         try
         {
-            await PerfWait(() => _perfDraws.Any(d => d.At > after), timeoutMs);
+            await PerfWait(() => _perfDraws.Any(d => d.Generation >= generation), timeoutMs);
         }
         catch (TimeoutException)
         {
-            return null;
+            throw new TimeoutException($"Perf run: {what} was never drawn");
         }
 
-        return _perfDraws.First(d => d.At > after);
+        return _perfDraws.First(d => d.Generation >= generation);
     }
+
+    // The score's content generation after a change made since `before`; no change fails the run.
+    private long PerfChanged(long before, string what) =>
+        Score.Generation > before ? Score.Generation : throw new InvalidOperationException($"Perf run: {what} changed nothing on screen");
 
     private double PerfLag()
     {
@@ -160,9 +168,14 @@ public sealed partial class MainWindow
         PerfLag();
         var t0 = Stopwatch.GetTimestamp();
         OpenPractice(entry);
-        await PerfWait(() => Equals(_selection.CurrentKey, entry) && !_selection.Loading, 60_000);
+        await PerfWait(() => Equals(_selection.CurrentKey, entry) && !_selection.Loading, 180_000);
         var committed = _perfCommittedAt;
-        var first = await PerfDrawAfter(committed) ?? throw new TimeoutException("Perf run: no first page");
+        if (committed < t0)
+        {
+            throw new InvalidOperationException($"Perf run: {r["score"]} was not committed");
+        }
+
+        var first = await PerfDrawOf(_perfCommittedGeneration, "the first page");
         r["openMs"] = Ms(t0, first.At);
         r["verovioLoadMs"] = Math.Round(_perfLoadMs, 1);
         r["commitMs"] = Ms(t0, committed);
@@ -179,22 +192,18 @@ public sealed partial class MainWindow
         var notes = _score.Timeline.PlaybackNotes().SelectMany(n => n.NoteIds).ToList();
         for (var page = 1; page < Math.Min(_score.Pages.Count, 4); page++)
         {
-            if (notes.FirstOrDefault(id => _score.PageOf(id) == page) is not { } id)
-            {
-                continue;
-            }
-
+            var id = notes.FirstOrDefault(id => _score.PageOf(id) == page)
+                ?? throw new InvalidOperationException($"Perf run: no note on page {page + 1}");
             var t = Stopwatch.GetTimestamp();
+            var before = Score.Generation;
             Score.Follow(id);
-            if (await PerfDrawAfter(t, 2000) is { } d)
-            {
-                turns.Add(Ms(t, d.At));
-            }
-
+            var d = await PerfDrawOf(PerfChanged(before, $"turning to page {page + 1}"), $"page {page + 1}", 2000);
+            turns.Add(Ms(t, d.At));
             await Task.Delay(400);
         }
         Score.Follow(null);
-        r["pageTurnMs"] = turns.Count > 0 ? turns.Max() : null;
+        // One page has no page turn; every other score must have timed one.
+        r["pageTurnMs"] = turns.Count > 0 ? turns.Max() : _score.Pages.Count > 1 ? throw new InvalidOperationException("Perf run: no page turn") : null;
         r["pageTurnUiBlockMs"] = PerfLag();
 
         // Zoom in one step and back: the first (scaled) frame, then Verovio's new layout until it is drawn.
@@ -203,19 +212,15 @@ public sealed partial class MainWindow
         {
             var t = Stopwatch.GetTimestamp();
             var layouts = _perfLayouts.Count;
+            var before = Score.Generation;
             Score.SetZoom(percent);
-            if (await PerfDrawAfter(t, 2000) is { } d)
-            {
-                zoomFirst = Math.Max(zoomFirst, Ms(t, d.At));
-            }
-
+            var d = await PerfDrawOf(PerfChanged(before, $"zoom to {percent}%"), $"zoom to {percent}%", 2000);
+            zoomFirst = Math.Max(zoomFirst, Ms(t, d.At));
             await PerfWait(() => _perfLayouts.Count > layouts, 30_000);
             var layout = _perfLayouts[layouts];
-            if (await PerfDrawAfter(layout.At, 2000) is { } laid)
-            {
-                relayout = Math.Max(relayout, Ms(layout.Started, laid.At));
-                zoomTotal = Math.Max(zoomTotal, Ms(t, laid.At));
-            }
+            var laid = await PerfDrawOf(layout.Generation, $"the {percent}% layout", 2000);
+            relayout = Math.Max(relayout, Ms(layout.Started, laid.At));
+            zoomTotal = Math.Max(zoomTotal, Ms(t, laid.At));
 
             await Task.Delay(300);
         }
@@ -225,12 +230,14 @@ public sealed partial class MainWindow
         r["zoomUiBlockMs"] = PerfLag();
 
         // Demo: Listen to the first highlighted note drawn.
-        long noteOn = 0;
+        long noteOn = 0, highlighted = 0;
         void OnAction(DemoAction a)
         {
+            // Raised on the UI thread after the window's own handler has highlighted the note.
             if (a.Kind == DemoActionKind.NoteOn && noteOn == 0)
             {
                 noteOn = Stopwatch.GetTimestamp();
+                highlighted = Score.Generation;
             }
         }
         _demo.ActionPlayed += OnAction;
@@ -239,7 +246,7 @@ public sealed partial class MainWindow
         await PerfWait(() => noteOn != 0, 10_000);
         _demo.ActionPlayed -= OnAction;
         r["demoFirstNoteMs"] = Ms(demoAt, noteOn);
-        r["demoStartMs"] = await PerfDrawAfter(noteOn, 2000) is { } shown ? Ms(demoAt, shown.At) : null;
+        r["demoStartMs"] = Ms(demoAt, (await PerfDrawOf(highlighted, "the demo's first note", 2000)).At);
         await Task.Delay(300);
         _demo.Stop();
         await PerfWait(() => !_demo.Active && _session is { Finished: false }, 10_000);
@@ -248,34 +255,43 @@ public sealed partial class MainWindow
         // Note in → feedback drawn: a note arrives off the UI thread like a piano's and is handled through the inbox.
         var feedback = new List<double>();
         var handle = new List<double>();
-        for (var i = 0; i < 20 && _session is { Finished: false } s; i++)
+        const int PerfNotes = 20;
+        for (var i = 0; i < PerfNotes; i++)
         {
+            var s = _session is { Finished: false } open ? open : throw new InvalidOperationException($"Perf run: practice ended after {i} notes");
+            var index = s.CurrentIndex;
             var ev = s.CurrentEvent;
             var pitch = ev.GraceNotes.Concat(ev.Pitches).FirstOrDefault(p => !s.MatchedPitches.Contains(p), 60);
             var t = Stopwatch.GetTimestamp();
-            long handled = 0;
+            long handled = 0, shown = 0;
             await Task.Run(() =>
             {
                 _played.Add(new QueuedInput(-1, null, pitch));
                 OnUi("Perf note", () =>
                 {
+                    var before = Score.Generation;
                     var h = Stopwatch.GetTimestamp();
                     Advance();
                     handled = Stopwatch.GetTimestamp() - h;
+                    // This note was handled here (not by an earlier drain) only if practice moved on or matched it.
+                    var took = s.Finished || s.CurrentIndex != index || s.MatchedPitches.Contains(pitch);
+                    shown = took && Score.Generation > before ? Score.Generation : -1;
                 });
             });
-            if (await PerfDrawAfter(t, 1000) is { } d)
+            await PerfWait(() => shown != 0, 2000);
+            if (shown < 0)
             {
-                feedback.Add(Ms(t, d.At));
+                throw new InvalidOperationException($"Perf run: note {i + 1} ({pitch}) was not handled with an on-screen change");
             }
 
+            feedback.Add(Ms(t, (await PerfDrawOf(shown, $"note {i + 1}'s feedback", 1000)).At));
             handle.Add(Math.Round(handled * 1000.0 / Stopwatch.Frequency, 2));
             await Task.Delay(50);
         }
         feedback.Sort();
-        r["noteFeedbackMedianMs"] = feedback.Count > 0 ? feedback[feedback.Count / 2] : null;
-        r["noteFeedbackMaxMs"] = feedback.Count > 0 ? feedback[^1] : null;
-        r["noteHandleMaxMs"] = handle.Count > 0 ? handle.Max() : null;
+        r["noteFeedbackMedianMs"] = feedback[feedback.Count / 2];
+        r["noteFeedbackMaxMs"] = feedback[^1];
+        r["noteHandleMaxMs"] = handle.Max();
         r["noteUiBlockMs"] = PerfLag();
         _log.Info($"Perf {r["score"]}: {JsonSerializer.Serialize(r)}");
         return r;
