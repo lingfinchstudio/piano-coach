@@ -175,7 +175,8 @@ fun PieceDetailScreen(
                 if (!Scales.isScale(info.asset)) {
                     OutlinedButton(
                         onClick = core::perform,
-                        enabled = ready,
+                        // A performance opens while the reads are still under way, with Begin off until they finish.
+                        enabled = !state.loading && state.error == null && state.pieceRead != ReadState.FAILED,
                         modifier = Modifier.weight(1f).testTag("detail-perform"),
                     ) { Text("Perform") }
                 }
