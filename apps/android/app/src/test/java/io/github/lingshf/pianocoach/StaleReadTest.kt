@@ -3,6 +3,7 @@ package io.github.lingshf.pianocoach
 import io.github.lingshf.pianocoach.history.DrillStore
 import io.github.lingshf.pianocoach.history.EarStore
 import io.github.lingshf.pianocoach.history.HistoryStore
+import io.github.lingshf.pianocoach.history.IntervalStore
 import io.github.lingshf.pianocoach.history.MemoryProfileStore
 import io.github.lingshf.pianocoach.history.PieceSettingsStore
 import io.github.lingshf.pianocoach.history.ProfileStore
@@ -24,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import pianocoach.drill.DrillRecord
 import pianocoach.drill.EarRecord
+import pianocoach.drill.IntervalRecord
 import pianocoach.practice.HistoryEntry
 import pianocoach.practice.PieceSettings
 import pianocoach.practice.Section
@@ -191,6 +193,48 @@ class StaleReadTest {
             core.startEar()
             runCurrent()
             assertEquals(2, core.ear.ui.value.level)
+            assertEquals(0, slow.saves)
+        }
+
+    @Test
+    fun anIntervalsRetryFinishedAfterAnotherProfileChangesNothing() =
+        runTest {
+            val mine = IntervalRecord(9, 10, 8, 1, 1200, 2, 2)
+            val base = base()
+            base.intervals(Profiles.DEFAULT_ID).save(listOf(mine))
+            val slow = Slow(listOf(IntervalRecord(5, 10, 9, 0, 900, 4, 4)), failFirst = true)
+            val core =
+                core(
+                    object : ProfileStore by base {
+                        override fun intervals(id: String) =
+                            if (id == "k1") {
+                                object : IntervalStore {
+                                    override suspend fun load() = slow.load()
+
+                                    override suspend fun save(sets: List<IntervalRecord>) {
+                                        slow.saves++
+                                    }
+                                }
+                            } else {
+                                base.intervals(id)
+                            }
+                    },
+                )
+            core.selectProfile("k1")
+            runCurrent()
+            assertEquals(HistoryRead.FAILED, core.intervals.historyRead.value)
+            core.intervals.retryRead()
+            runCurrent()
+            core.selectProfile(Profiles.DEFAULT_ID)
+            runCurrent()
+            slow.gate.complete(Unit)
+            runCurrent()
+            assertFalse(core.intervals.ui.value.running)
+            assertEquals(listOf(mine), core.intervals.sets.value)
+            assertEquals(HistoryRead.READY, core.intervals.historyRead.value)
+            core.startIntervals()
+            runCurrent()
+            assertEquals(2, core.intervals.ui.value.level)
             assertEquals(0, slow.saves)
         }
 

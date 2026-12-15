@@ -209,6 +209,30 @@ struct TakeTests {
         }
     }
 
+    /// `TakesStore.apply`: a piece's read that ends after a later change is stale and not shown; another piece's
+    /// requests are not affected.
+    @MainActor @Test func aReadEndingAfterALaterChangeIsNotApplied() async throws {
+        let dir = ProfileTests.directory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ledger = TakesLedger { _ in TakeFolder(directory: dir) }
+        let requests = LatestByKey()
+        var shown: [String: [Take]] = [:]
+        func apply(_ state: TakeState, _ token: Int, _ key: String) {
+            if requests.isLatest(token, for: key) { shown[key] = state.takes }
+        }
+        let readToken = requests.begin("p\npiece")
+        let read = try await ledger.load(profileId: "p", scoreId: "piece")
+        let otherToken = requests.begin("p\nother")
+        let addToken = requests.begin("p\npiece")
+        let added = try await ledger.add(Self.take(Self.simple, id: "a"), profileId: "p")
+        // The change's result arrives first, the read's after it.
+        apply(added, addToken, "p\npiece")
+        apply(read, readToken, "p\npiece")
+        apply(TakeState(takes: []), otherToken, "p\nother")
+        #expect(shown["p\npiece"]?.map(\.id) == ["a"], "the stale read replaced the newer takes")
+        #expect(shown["p\nother"] == [])
+    }
+
     @MainActor @Test func aDeletedProfilesTakesNeverComeBack() async throws {
         let dir = ProfileTests.directory()
         defer { try? FileManager.default.removeItem(at: dir) }

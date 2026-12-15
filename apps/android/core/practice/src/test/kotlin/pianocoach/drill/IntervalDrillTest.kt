@@ -333,4 +333,51 @@ class IntervalDrillTest {
         val bad = """{"version":1,"sets":[{"finishedAt":1,"answered":1,"rightFirstTry":2,"replays":0,"startLevel":1,"endLevel":1}]}"""
         assertEquals(emptyList<IntervalRecord>(), IntervalFile.decode(bad))
     }
+
+    @Test
+    fun countsBeyondWhatASetCanHoldAreLeftOutSoTotalsCannotOverflow() {
+        fun set(
+            at: Int,
+            answered: Int,
+            right: Int,
+            heard: String,
+            rightBy: String,
+        ) = """{"finishedAt":$at,"answered":$answered,"rightFirstTry":$right,"replays":0,"startLevel":1,"endLevel":1,""" +
+            """"heard":{$heard},"right":{$rightBy}}"""
+        val good = set(1, 10, 9, "\"P5:up\":10", "\"P5:up\":9")
+        val huge = set(2, 10, 10, "\"P5:up\":2000000000", "\"P5:up\":2000000000")
+        val tooMany = set(3, 2000000000, 2000000000, "\"P5:up\":2000000000", "\"P5:up\":2000000000")
+        val split = set(4, 10, 10, "\"P5:up\":8,\"M3:up\":8", "")
+        val rightOver = set(5, 10, 1, "\"P5:up\":10", "\"P5:up\":5")
+        val sets = IntervalFile.decode("""{"version":1,"sets":[$good,$huge,$tooMany,$huge,$tooMany,$split,$rightOver]}""")
+        assertEquals(listOf(1L), sets.map { it.finishedAtMs })
+        assertEquals(listOf(KindAccuracy("P5:up", 10, 9)), IntervalAccuracy.of(sets))
+        // Even if over-large counts reach it, accuracy sums without wrapping negative.
+        val big = IntervalRecord(1, 10, 10, 0, null, 1, 1, mapOf("P5:up" to Int.MAX_VALUE), mapOf("P5:up" to Int.MAX_VALUE))
+        assertEquals(listOf(KindAccuracy("P5:up", Int.MAX_VALUE, Int.MAX_VALUE)), IntervalAccuracy.of(listOf(big, big)))
+    }
+
+    @Test
+    fun meiWritesTheNotesInSoundingOrderOrOneChordOnTheirClef() {
+        val down = DrillNotation.mei(IntervalPrompt(EarKind(EarItem.MAJOR_3RD, EarDirection.DOWN), 60))
+        assertTrue(down.contains("""clef.shape="G" clef.line="2""""))
+        assertTrue(
+            down.contains("""<note xml:id="interval-n1" pname="e" oct="4" dur="4"/><note xml:id="interval-n0" pname="c" oct="4" dur="4"/>"""),
+            down,
+        )
+        assertFalse(down.contains("chord") || down.contains("meter"))
+
+        val up = DrillNotation.mei(IntervalPrompt(EarKind(EarItem.MAJOR_3RD, EarDirection.UP), 62))
+        assertTrue(up.contains("""<note xml:id="interval-n1" pname="f" oct="4" accid="s" dur="4"/>"""), up)
+
+        val chord = DrillNotation.mei(IntervalPrompt(EarKind(EarItem.MINOR_TRIAD, EarDirection.TOGETHER), 50))
+        assertTrue(chord.contains("""clef.shape="F" clef.line="4""""))
+        assertTrue(
+            chord.contains(
+                """<chord xml:id="interval-chord" dur="2"><note xml:id="interval-n0" pname="d" oct="3"/>""" +
+                    """<note xml:id="interval-n1" pname="f" oct="3"/><note xml:id="interval-n2" pname="a" oct="3"/></chord>""",
+            ),
+            chord,
+        )
+    }
 }

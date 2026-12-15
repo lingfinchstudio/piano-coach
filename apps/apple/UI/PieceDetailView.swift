@@ -59,6 +59,7 @@ struct PieceDetailView: View {
                 }
             }
             PracticeSettingsCard(settings: settings, score: preview, showMore: $showMore)
+            TakesSection(file: file)
         }
         .practiceMoreSheet(isPresented: $showMore, settings: settings, score: preview)
         .navigationTitle(file.title)
