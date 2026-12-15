@@ -93,11 +93,14 @@ public sealed class ScoreLoader : IDisposable
 {
     private readonly Lock _lock = new();
     private readonly VerovioToolkit _toolkit;
+    private readonly LayoutCache? _cache;
     private bool _disposed;
 
-    public ScoreLoader(VerovioToolkit toolkit)
+    /// <param name="cache">Where Verovio's layouts are kept between loads (see <see cref="ScoreDocument.Load"/>), if anywhere.</param>
+    public ScoreLoader(VerovioToolkit toolkit, LayoutCache? cache = null)
     {
         _toolkit = toolkit;
+        _cache = cache;
     }
 
     public Task<ScoreDocument> LoadAsync(string musicXml, int pageWidth = 2100) => Task.Run(() =>
@@ -105,7 +108,7 @@ public sealed class ScoreLoader : IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return ScoreDocument.Load(_toolkit, musicXml, pageWidth);
+            return ScoreDocument.Load(_toolkit, musicXml, pageWidth, cache: _cache);
         }
     });
 
@@ -115,7 +118,7 @@ public sealed class ScoreLoader : IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return ScoreDocument.Render(_toolkit, musicXml, pageWidth, measureIds: measureIds);
+            return ScoreDocument.Render(_toolkit, musicXml, pageWidth, measureIds: measureIds, cache: _cache);
         }
     });
 

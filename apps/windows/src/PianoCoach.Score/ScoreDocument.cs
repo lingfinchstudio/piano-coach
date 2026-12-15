@@ -33,13 +33,67 @@ public sealed class ScoreDocument
     public static int PageWidthFor(double pixels) => (int)Math.Clamp(Math.Round(pixels * 100 / Scale), 500, 60000);
 
     /// <param name="pageWidth">Verovio page width in its units (default page is 2100).</param>
-    public static ScoreDocument Load(VerovioToolkit toolkit, string musicXml, int pageWidth = 2100, int scale = Scale)
+    /// <param name="cache">
+    /// Where Verovio's output for this score and layout is kept: when it is there, Verovio is not asked at all (unless the
+    /// score needs a pitch only Verovio knows); otherwise it is put there.
+    /// </param>
+    public static ScoreDocument Load(VerovioToolkit toolkit, string musicXml, int pageWidth = 2100, int scale = Scale, LayoutCache? cache = null)
     {
+        var key = cache is null ? null : LayoutCache.KeyFor(musicXml, LayoutOptions(pageWidth, scale).ToJsonString(), toolkit.Version);
+        if (key is not null && cache!.TryRead(key) is { } layout && FromLayout(toolkit.ResourcePath, musicXml, layout) is { } cached)
+        {
+            return cached;
+        }
+
         SetLayout(toolkit, pageWidth, scale);
-        var timeline = toolkit.LoadTimeline(musicXml);
-        var pages = RenderPages(toolkit, musicXml);
-        // The drawn pages already name their notes. Verovio's repeat copies (id-rendN) are on no page, as it says itself.
-        // Verovio is asked only for any other id (one call per note was most of the load time of a long score).
+        toolkit.LoadData(VerovioToolkit.StaffCountsUpFront(musicXml));
+        var timemap = toolkit.RenderToTimemap();
+        var mei = toolkit.GetMei();
+        var pitches = new Dictionary<string, int>(StringComparer.Ordinal);
+        var timeline = ScoreTimeline.Parse(timemap, mei, id => pitches[id] = toolkit.GetMidiPitch(id), musicXml);
+        var svgs = Enumerable.Range(1, toolkit.PageCount).Select(toolkit.RenderToSvg).ToList();
+        var pages = Normalize(toolkit.ResourcePath, musicXml, svgs);
+        var undrawn = new Dictionary<string, int>(StringComparer.Ordinal);
+        var map = PageMap(timeline, pages, id => undrawn[id] = toolkit.GetPageWithElement(id) - 1);
+        if (key is not null)
+        {
+            cache!.Write(key, new VerovioLayout(timemap, mei, svgs, undrawn, pitches));
+        }
+
+        return new ScoreDocument(musicXml, timeline, pages, map);
+    }
+
+    // The score from a kept layout, with no Verovio call; null when it would need one (the layout lacks an answer).
+    private static ScoreDocument? FromLayout(string resourcePath, string musicXml, VerovioLayout layout)
+    {
+        var normalizing = Task.Run(() => Normalize(resourcePath, musicXml, layout.PageSvgs));
+        ScoreTimeline timeline;
+        try
+        {
+            timeline = ScoreTimeline.Parse(layout.Timemap, layout.Mei,
+                id => layout.Pitches.TryGetValue(id, out var pitch) ? pitch : throw new NeedsVerovioException(), musicXml);
+        }
+        catch (NeedsVerovioException)
+        {
+            return null;
+        }
+
+        var pages = normalizing.GetAwaiter().GetResult();
+        try
+        {
+            return new ScoreDocument(musicXml, timeline, pages,
+                PageMap(timeline, pages, id => layout.UndrawnPages.TryGetValue(id, out var page) ? page : throw new NeedsVerovioException()));
+        }
+        catch (NeedsVerovioException)
+        {
+            return null;
+        }
+    }
+
+    // The drawn pages already name their notes. Verovio's repeat copies (id-rendN) are on no page, as it says itself.
+    // Only any other id goes to undrawnPage (one Verovio call per note was most of the load time of a long score).
+    private static Dictionary<string, int> PageMap(ScoreTimeline timeline, List<SvgForDirect2D.Page> pages, Func<string, int> undrawnPage)
+    {
         var drawn = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = pages.Count - 1; i >= 0; i--)
         {
@@ -54,11 +108,13 @@ public sealed class ScoreDocument
         {
             map[id] = drawn.TryGetValue(id, out var page) ? page
                 : ScoreTimeline.WrittenNoteOf(id) is not null ? -1
-                : toolkit.GetPageWithElement(id) - 1;
+                : undrawnPage(id);
         }
 
-        return new ScoreDocument(musicXml, timeline, pages, map);
+        return map;
     }
+
+    private sealed class NeedsVerovioException : Exception;
 
     /// <summary>
     /// Lays <paramref name="musicXml"/> out again <paramref name="pageWidth"/> units wide: the systems reflow, note ids
@@ -66,11 +122,29 @@ public sealed class ScoreDocument
     /// Verovio's generated ids (measures) are seeded per thread, so another load may name the measures afresh: given the
     /// timeline's <paramref name="measureIds"/>, the drawn measures (one box per measure, in document order) take them back.
     /// </summary>
-    public static IReadOnlyList<SvgForDirect2D.Page> Render(VerovioToolkit toolkit, string musicXml, int pageWidth, int scale = Scale, IReadOnlyList<string>? measureIds = null)
+    /// <param name="cache">Where the pages of this layout are kept: read from there when they are, else put there.</param>
+    public static IReadOnlyList<SvgForDirect2D.Page> Render(VerovioToolkit toolkit, string musicXml, int pageWidth, int scale = Scale, IReadOnlyList<string>? measureIds = null, LayoutCache? cache = null)
     {
-        SetLayout(toolkit, pageWidth, scale);
-        toolkit.LoadData(VerovioToolkit.StaffCountsUpFront(musicXml));
-        var pages = RenderPages(toolkit, musicXml);
+        // Pages only: its own key, so a full load never reads it. A full load's layout at this width has the same pages.
+        var options = LayoutOptions(pageWidth, scale).ToJsonString();
+        var key = cache is null ? null : LayoutCache.KeyFor(musicXml, options + "\npages", toolkit.Version);
+        List<SvgForDirect2D.Page> pages;
+        if (key is not null && (cache!.TryRead(key) ?? cache.TryRead(LayoutCache.KeyFor(musicXml, options, toolkit.Version))) is { } layout)
+        {
+            pages = Normalize(toolkit.ResourcePath, musicXml, layout.PageSvgs);
+        }
+        else
+        {
+            SetLayout(toolkit, pageWidth, scale);
+            toolkit.LoadData(VerovioToolkit.StaffCountsUpFront(musicXml));
+            var svgs = Enumerable.Range(1, toolkit.PageCount).Select(toolkit.RenderToSvg).ToList();
+            pages = Normalize(toolkit.ResourcePath, musicXml, svgs);
+            if (key is not null)
+            {
+                cache!.Write(key, new VerovioLayout("", "", svgs, new Dictionary<string, int>(), new Dictionary<string, int>()));
+            }
+        }
+
         return measureIds is null ? pages : WithMeasureIds(pages, measureIds);
     }
 
@@ -86,12 +160,14 @@ public sealed class ScoreDocument
         return [.. pages.Select(p => p.Measures is not { } boxes ? p : p with { Measures = [.. boxes.Select(b => b with { Id = measureIds[next++] })] })];
     }
 
-    private static List<SvgForDirect2D.Page> RenderPages(VerovioToolkit toolkit, string musicXml)
+
+    // Pages are normalized side by side (no Verovio call), kept in order.
+    private static List<SvgForDirect2D.Page> Normalize(string resourcePath, string musicXml, IReadOnlyList<string> svgs)
     {
         var fingers = musicXml.Contains("<fingering", StringComparison.Ordinal)
-            ? FingerGlyphs.Load(toolkit.ResourcePath)?.WithColors(FingerColors(musicXml))
+            ? FingerGlyphs.Load(resourcePath)?.WithColors(FingerColors(musicXml))
             : null;
-        return [.. Enumerable.Range(1, toolkit.PageCount).Select(p => SvgForDirect2D.Normalize(toolkit.RenderToSvg(p), fingers))];
+        return [.. svgs.AsParallel().AsOrdered().Select(svg => SvgForDirect2D.Normalize(svg, fingers))];
     }
 
     // The colour of each note's fingering that has one (see Fingering.Decorate), by note id.
@@ -109,8 +185,10 @@ public sealed class ScoreDocument
         return colors;
     }
 
-    private static void SetLayout(VerovioToolkit toolkit, int pageWidth, int scale) =>
-        toolkit.SetOptions(new JsonObject
+    private static void SetLayout(VerovioToolkit toolkit, int pageWidth, int scale) => toolkit.SetOptions(LayoutOptions(pageWidth, scale));
+
+    private static JsonObject LayoutOptions(int pageWidth, int scale) =>
+        new()
         {
             ["xmlIdSeed"] = 1,
             ["pageWidth"] = pageWidth,
@@ -120,5 +198,5 @@ public sealed class ScoreDocument
             ["footer"] = "none",
             ["header"] = "none",
             ["svgAdditionalAttribute"] = new JsonArray("fing@startid"),
-        });
+        };
 }

@@ -82,10 +82,10 @@ public sealed partial class MainWindow
             await PerfWait(() => Scores.Any() && _score is not null && !_selection.Loading, 120_000);
             var corpus = PerfCorpus.Select(n => Scores.FirstOrDefault(s => Path.GetFileNameWithoutExtension(s.Path) == n)
                 ?? throw new InvalidOperationException($"Perf run: corpus score {n} is missing")).ToList();
+            // Start from a score outside the corpus, so every corpus score really loads.
+            var other = Scores.First(s => !corpus.Contains(s));
             if (corpus.Any(e => Equals(e, _selection.CurrentKey)))
             {
-                // Start from a score outside the corpus, so every corpus score really loads.
-                var other = Scores.First(s => !corpus.Contains(s));
                 OpenPractice(other);
                 await PerfWait(() => Equals(_selection.CurrentKey, other) && !_selection.Loading, 60_000);
             }
@@ -93,6 +93,17 @@ public sealed partial class MainWindow
             foreach (var entry in corpus)
             {
                 results.Add(await PerfScoreAsync(entry));
+            }
+
+            // Opened again (from another score): its layout is kept now.
+            for (var i = 0; i < corpus.Count; i++)
+            {
+                OpenPractice(other);
+                await PerfWait(() => Equals(_selection.CurrentKey, other) && !_selection.Loading, 60_000);
+                await Task.Delay(500);
+                var (t0, first) = await PerfOpenAsync(corpus[i]);
+                results[i]["reopenMs"] = Ms(t0, first.At);
+                results[i]["reopenUiBlockMs"] = PerfLag();
             }
         }
         catch (Exception ex)
@@ -158,24 +169,30 @@ public sealed partial class MainWindow
         return lag;
     }
 
+    // Selects the piece and waits for its first drawn page: when it was asked for and that drawing pass.
+    private async Task<(long Asked, ScoreDrawn First)> PerfOpenAsync(ScoreEntry entry)
+    {
+        _perfDraws.Clear();
+        PerfLag();
+        var t0 = Stopwatch.GetTimestamp();
+        OpenPractice(entry);
+        await PerfWait(() => Equals(_selection.CurrentKey, entry) && !_selection.Loading, 180_000);
+        if (_perfCommittedAt < t0)
+        {
+            throw new InvalidOperationException($"Perf run: {Path.GetFileNameWithoutExtension(entry.Path)} was not committed");
+        }
+
+        return (t0, await PerfDrawOf(_perfCommittedGeneration, "the first page"));
+    }
+
     private async Task<Dictionary<string, object?>> PerfScoreAsync(ScoreEntry entry)
     {
         var r = new Dictionary<string, object?> { ["score"] = Path.GetFileNameWithoutExtension(entry.Path) };
         await Task.Delay(500);
 
         // Open: selecting the piece to its first drawn page.
-        _perfDraws.Clear();
-        PerfLag();
-        var t0 = Stopwatch.GetTimestamp();
-        OpenPractice(entry);
-        await PerfWait(() => Equals(_selection.CurrentKey, entry) && !_selection.Loading, 180_000);
+        var (t0, first) = await PerfOpenAsync(entry);
         var committed = _perfCommittedAt;
-        if (committed < t0)
-        {
-            throw new InvalidOperationException($"Perf run: {r["score"]} was not committed");
-        }
-
-        var first = await PerfDrawOf(_perfCommittedGeneration, "the first page");
         r["openMs"] = Ms(t0, first.At);
         r["verovioLoadMs"] = Math.Round(_perfLoadMs, 1);
         r["commitMs"] = Ms(t0, committed);
