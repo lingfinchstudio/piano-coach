@@ -425,6 +425,7 @@ class PerfBenchmarkTest {
         val report =
             JSONObject()
                 .put("device", "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} ${Build.SUPPORTED_ABIS.first()}")
+                .put("build", BuildConfig.BUILD_TYPE)
                 .put("scores", JSONArray(CORPUS.map { results.getValue(it) }))
         val dir =
             InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File)
