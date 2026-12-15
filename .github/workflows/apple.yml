@@ -39,8 +39,8 @@ jobs:
         run: |
           apt-get update -qq && apt-get install -y -qq python3-venv >/dev/null
           python3 -m venv /tmp/ruff && /tmp/ruff/bin/pip install -q ruff==0.17.*
-          /tmp/ruff/bin/ruff format --check fixtures/tools apps/apple/SoundFont
-          /tmp/ruff/bin/ruff check fixtures/tools apps/apple/SoundFont
+          /tmp/ruff/bin/ruff format --check fixtures/tools apps/apple/SoundFont apps/apple/Perf
+          /tmp/ruff/bin/ruff check fixtures/tools apps/apple/SoundFont apps/apple/Perf
 
   core-tests:
     name: Core tests (Linux)
@@ -362,3 +362,107 @@ jobs:
           path: |
             apps/apple/screenshots
           retention-days: 14
+  perf:
+    name: Performance benchmark (iOS Simulator, Release)
+    needs: core-tests
+    # Push runs only. The app times itself (App/PerfProbe.swift) on a fixed corpus of scores, smallest to heaviest;
+    # Perf/perf_report.py puts the table in the run summary.
+    if: github.event_name != 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      XCODEGEN_VERSION: "2.44.1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app && xcodebuild -version
+      - name: Cache Verovio framework (Simulator)
+        id: verovio-cache
+        uses: actions/cache@v4
+        with:
+          path: apps/apple/Verovio/build
+          key: verovio-iossim-6.4.1-xcode16.4-${{ hashFiles('apps/apple/Verovio/build-framework.sh', 'apps/apple/Verovio/Verovio.h', 'apps/apple/Verovio/module.modulemap', 'apps/apple/Verovio/Info.plist.in') }}
+      - name: Build Verovio framework (Simulator)
+        if: steps.verovio-cache.outputs.cache-hit != 'true'
+        working-directory: apps/apple
+        run: PLATFORM=iossim Verovio/build-framework.sh Verovio/build
+      - name: Cache piano SoundFont
+        id: soundfont-cache
+        uses: actions/cache@v4
+        with:
+          path: apps/apple/SoundFont/build
+          key: soundfont-${{ hashFiles('apps/apple/SoundFont/fetch-soundfont.sh') }}
+      - name: Fetch piano SoundFont (CC0, SHA-256 pinned)
+        if: steps.soundfont-cache.outputs.cache-hit != 'true'
+        working-directory: apps/apple
+        run: SoundFont/fetch-soundfont.sh SoundFont/build
+      - name: Cache grand piano SoundFont
+        id: grand-cache
+        uses: actions/cache@v4
+        with:
+          path: apps/apple/SoundFont/grand
+          key: grand-piano-${{ hashFiles('apps/apple/SoundFont/salamander_sf2.py', 'apps/apple/SoundFont/SalamanderGrandPiano-*.txt') }}
+      - name: Build grand piano SoundFont (Salamander Grand Piano V3, CC BY 3.0)
+        if: steps.grand-cache.outputs.cache-hit != 'true'
+        working-directory: apps/apple
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sf2"
+          "$RUNNER_TEMP/sf2/bin/pip" install -q 'numpy==2.*' 'scipy==1.*' 'soundfile==0.13.*'
+          "$RUNNER_TEMP/sf2/bin/python" SoundFont/salamander_sf2.py "$RUNNER_TEMP/salamander" SoundFont/grand
+      - name: Cache XcodeGen
+        id: xcodegen-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/xcodegen
+          key: xcodegen-${{ env.XCODEGEN_VERSION }}
+      - name: Install XcodeGen
+        if: steps.xcodegen-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o /tmp/xcodegen.zip "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q /tmp/xcodegen.zip -d ~/xcodegen
+      - name: Generate project
+        working-directory: apps/apple
+        run: ~/xcodegen/xcodegen/bin/xcodegen generate
+      - name: Benchmark (iPhone)
+        working-directory: apps/apple
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/perf"
+          UDID=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          echo "Simulator $UDID"
+          # Release, as installed; testability only so the unit-test bundle in the scheme still builds.
+          TEST_RUNNER_PERF_DIR="$RUNNER_TEMP/perf" xcodebuild -project PianoCoach.xcodeproj -scheme PianoCoach \
+            -configuration Release -destination "id=$UDID" -derivedDataPath DerivedData \
+            -resultBundlePath Perf.xcresult -only-testing:PianoCoachUITests/PerfBenchmarkUITests \
+            ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            test > perf.log 2>&1 || { grep -E 'error:|with failure' perf.log | head -n 50; tail -n 100 perf.log; exit 1; }
+          grep -E 'Executed|TEST SUCCEEDED' perf.log | tail -n 5
+      - name: Benchmark (iPad)
+        working-directory: apps/apple
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPad"))][0].udid')
+          echo "Simulator $UDID"
+          TEST_RUNNER_PERF_DIR="$RUNNER_TEMP/perf" xcodebuild -project PianoCoach.xcodeproj -scheme PianoCoach \
+            -configuration Release -destination "id=$UDID" -derivedDataPath DerivedData \
+            -resultBundlePath Perf-iPad.xcresult -only-testing:PianoCoachUITests/PerfBenchmarkUITests \
+            ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            test-without-building > perf-ipad.log 2>&1 || { grep -E 'error:|with failure' perf-ipad.log | head -n 50; tail -n 100 perf-ipad.log; exit 1; }
+          grep -E 'Executed|TEST SUCCEEDED' perf-ipad.log | tail -n 5
+      - name: Report
+        if: always()
+        working-directory: apps/apple
+        run: |
+          cp -R "$RUNNER_TEMP/perf" perf-results 2>/dev/null || mkdir -p perf-results
+          python3 Perf/perf_report.py perf-results --json perf-results/summary.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PianoCoach-perf-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            apps/apple/perf-results
+            apps/apple/perf.log
+            apps/apple/perf-ipad.log
+          retention-days: 30

@@ -166,6 +166,7 @@ struct ScoreScreen: View {
                 zoom = ScoreZoomPreference.zoom(for: id)
             }
             .onDisappear {
+                PerfProbe.enter("browse")
                 fakePiano.stop()
                 demo.stop()
                 saveRunningLadder()
@@ -1284,6 +1285,7 @@ struct ScoreScreen: View {
 
     /// A connected piano plays the demo itself (no sound here); with no piano it plays on this device.
     private func playDemo() {
+        PerfProbe.demoRequested()
         // A chosen section that is never played in that order plays nothing, rather than the whole piece.
         if demoLoaded?.range == .unplayable, let section = practice.section {
             demo.stop()
@@ -1651,6 +1653,7 @@ struct ScoreScreen: View {
     private func load(viewWidth: Double) async {
         let width = ScoreZoom.layoutWidth(forViewWidth: viewWidth, percent: zoom)
         guard viewWidth > 0, width != layoutWidth else { return }
+        PerfProbe.layoutStarted(score == nil ? "open" : "zoom", score: file.id)
         do {
             // UI tests pass `-uiTestScoreLoadDelay` (seconds) to hold the first layout, so taps really land
             // while the score loads.
@@ -1668,6 +1671,7 @@ struct ScoreScreen: View {
             let firstLayout = score == nil
             let sessionRunning = practice.session != nil
             score = loaded
+            PerfProbe.layoutShown()
             layoutWidth = width
             loadError = nil
             renderError = nil

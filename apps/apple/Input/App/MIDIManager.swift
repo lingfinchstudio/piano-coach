@@ -94,6 +94,9 @@ final class MIDIManager {
             let messages = MIDIDecoder.decode(words: words)
             let pedals = MIDIDecoder.sustain(words: words)
             let source = Int(bitPattern: refCon)
+            if PerfProbe.enabled, messages.contains(where: { if case .on = $0 { true } else { false } }) {
+                PerfProbe.noteArrived()
+            }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     // The whole batch is queued before the receipt is released, then graded once.
