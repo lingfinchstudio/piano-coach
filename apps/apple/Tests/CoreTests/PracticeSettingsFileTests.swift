@@ -253,6 +253,44 @@ struct PracticeSettingsLedgerTests {
         #expect(await disk.reads == 1)
     }
 
+    /// A read started before a deletion attempt is stale even when the deletion fails: a fresh read brings the
+    /// settings back, and the stale one, ending late, changes and writes nothing.
+    @Test func aReadFromBeforeAFailedDeletionIsDroppedForAFreshOne() async {
+        let disk = Disk(["twinkle": saved])
+        let gate = Gate()
+        let calls = Calls()
+        let ledger = PracticeSettingsLedger(
+            read: { _ in
+                let call = await calls.next()
+                let pieces = try await disk.read()
+                if call == 1 { await gate.wait() }
+                return pieces
+            },
+            write: { _, pieces in await disk.write(pieces) })
+        let stale = Task { await ledger.load("mia") }
+        while await disk.reads == 0 { await Task.yield() }
+        await disk.write(["twinkle": edit])
+        await #expect(throws: DeleteFailed.self) {
+            try await ledger.deleting(profileId: "mia") { throw DeleteFailed() }
+        }
+        await ledger.load("mia")
+        #expect(ledger.settings(profileId: "mia", scoreId: "twinkle") == edit)
+        await gate.release()
+        await stale.value
+        await ledger.settle()
+        #expect(ledger.settings(profileId: "mia", scoreId: "twinkle") == edit, "the stale read was applied")
+        let after = (await disk.reads, await disk.writes.count)
+        #expect(after.0 == 2 && after.1 == 1, "the stale read wrote or was not replaced")
+    }
+
+    actor Calls {
+        private var count = 0
+        func next() -> Int {
+            count += 1
+            return count
+        }
+    }
+
     @Test func aSlowerEarlierChoiceOfProfileDoesNotReplaceALaterOne() async {
         let selection = LatestSelection()
         let gate = Gate()
