@@ -431,11 +431,12 @@ jobs:
           UDID=$(xcrun simctl list devices available -j \
             | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
           echo "Simulator $UDID"
-          # Release, as installed; testability only so the unit-test bundle in the scheme still builds.
+          # Release, as installed; testability so the scheme's unit-test bundle still builds, and the active
+          # architecture only, as the Simulator Verovio framework is arm64.
           TEST_RUNNER_PERF_DIR="$RUNNER_TEMP/perf" xcodebuild -project PianoCoach.xcodeproj -scheme PianoCoach \
             -configuration Release -destination "id=$UDID" -derivedDataPath DerivedData \
             -resultBundlePath Perf.xcresult -only-testing:PianoCoachUITests/PerfBenchmarkUITests \
-            ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             test > perf.log 2>&1 || { grep -E 'error:|with failure' perf.log | head -n 50; tail -n 100 perf.log; exit 1; }
           grep -E 'Executed|TEST SUCCEEDED' perf.log | tail -n 5
       - name: Benchmark (iPad)
@@ -448,7 +449,7 @@ jobs:
           TEST_RUNNER_PERF_DIR="$RUNNER_TEMP/perf" xcodebuild -project PianoCoach.xcodeproj -scheme PianoCoach \
             -configuration Release -destination "id=$UDID" -derivedDataPath DerivedData \
             -resultBundlePath Perf-iPad.xcresult -only-testing:PianoCoachUITests/PerfBenchmarkUITests \
-            ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            ENABLE_TESTABILITY=YES ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             test-without-building > perf-ipad.log 2>&1 || { grep -E 'error:|with failure' perf-ipad.log | head -n 50; tail -n 100 perf-ipad.log; exit 1; }
           grep -E 'Executed|TEST SUCCEEDED' perf-ipad.log | tail -n 5
       - name: Report
