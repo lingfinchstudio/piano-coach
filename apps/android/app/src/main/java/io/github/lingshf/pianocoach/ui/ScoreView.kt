@@ -262,6 +262,9 @@ object PageRenderer {
     @OptIn(ExperimentalCoroutinesApi::class)
     val dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
     val pending = AtomicInteger(0)
+
+    /** Told on the main thread each time a page's picture is ready to draw, with its CSS; the benchmark times by it. */
+    @Volatile var onPicture: ((page: ScorePage, css: String) -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
 
     /**
@@ -320,6 +323,7 @@ private fun SvgPage(
         try {
             // A newer highlight cancels this one; a cancelled render is never shown.
             picture = PageRenderer.offMain { render(doc, css) }
+            PageRenderer.onPicture?.invoke(page, css)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
