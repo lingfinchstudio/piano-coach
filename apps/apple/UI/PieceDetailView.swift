@@ -23,6 +23,7 @@ struct PieceDetailView: View {
     @State private var deleted = false
     /// "Most mistakes" over this profile's saved sessions of the piece (R10.3), once the preview has its events.
     @State private var hotspots: ReportFocus?
+    @State private var showMore = false
 
     /// The preview is laid out for a view this wide and scaled to the width it gets.
     private static let previewViewWidth = 560.0
@@ -57,8 +58,9 @@ struct PieceDetailView: View {
                     .frame(minHeight: 44)
                 }
             }
-            PracticeSettingsCard(settings: settings, score: preview)
+            PracticeSettingsCard(settings: settings, score: preview, showMore: $showMore)
         }
+        .practiceMoreSheet(isPresented: $showMore, settings: settings, score: preview)
         .navigationTitle(file.title)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {

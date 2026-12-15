@@ -23,7 +23,7 @@ final class MetronomeUITests: XCTestCase {
         XCTAssertTrue(more.label.contains("Metronome off"), more.label)
 
         // More holds the one Metronome switch, off by default.
-        tap(more)
+        openMore(more)
         let metronome = app.switches["metronomeToggle"]
         XCTAssertTrue(metronome.waitForExistence(timeout: 10), "no Metronome switch under More")
         let sheetBar = app.navigationBars["More settings"]
@@ -36,7 +36,7 @@ final class MetronomeUITests: XCTestCase {
         let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: metronome)
         XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 5), .completed, "the metronome did not switch on")
         snapshot("70-metronome-setting")
-        tap(app.buttons["practiceMoreDone"])
+        closeMore()
         app.reveal(more)
         XCTAssertTrue(more.label.contains("Metronome on"), more.label)
 
@@ -182,7 +182,7 @@ final class MetronomeUITests: XCTestCase {
     private func setMetronome(on: Bool) {
         let more = app.buttons["practiceMore"]
         app.reveal(more)
-        tap(more)
+        openMore(more)
         let metronome = app.switches["metronomeToggle"]
         XCTAssertTrue(metronome.waitForExistence(timeout: 10), "no Metronome switch under More")
         let sheetBar = app.navigationBars["More settings"]
@@ -196,7 +196,26 @@ final class MetronomeUITests: XCTestCase {
         }
         let set = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: metronome)
         XCTAssertEqual(XCTWaiter.wait(for: [set], timeout: 5), .completed, "the metronome did not switch")
-        tap(app.buttons["practiceMoreDone"])
+        closeMore()
+    }
+
+    /// Taps More and waits for its sheet: a tap must not land while the detail is still settling (the second
+    /// More after a practice screen opened no sheet in run 49405897934).
+    private func openMore(_ more: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "no More on the detail", file: file, line: line)
+        tap(more, file: file, line: line)
+        XCTAssertTrue(
+            app.navigationBars["More settings"].waitForExistence(timeout: 10), "More did not open", file: file,
+            line: line)
+    }
+
+    /// Closes More and waits until its sheet has gone, so the next tap reaches the detail.
+    private func closeMore(file: StaticString = #filePath, line: UInt = #line) {
+        tap(app.buttons["practiceMoreDone"], file: file, line: line)
+        let gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"), object: app.navigationBars["More settings"])
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [gone], timeout: 10), .completed, "More did not close", file: file, line: line)
     }
 
     private func tapOnDetail(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {

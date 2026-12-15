@@ -3,13 +3,15 @@ import ScoreCore
 import SwiftUI
 
 /// The practice settings card (docs/ux.md "Practice settings"): hands, section, wait or tempo mode, the tempo
-/// presets and More (custom tempo, goal and the metronome, R14). Changes apply to the next pass.
+/// presets and More (custom tempo, goal and the metronome, R14). Changes apply to the next pass. The container
+/// presents More with `practiceMoreSheet(isPresented:settings:score:)`.
 struct PracticeSettingsCard: View {
     @Binding var settings: PracticeSettings
     /// The laid-out score, for the section's measures and the tempo in beats per minute; `nil` while loading.
     let score: LoadedScore?
+    /// More is up; the container owns the sheet.
+    @Binding var showMore: Bool
     @State private var showSection = false
-    @State private var showMore = false
 
     var body: some View {
         SwiftUI.Section {
@@ -74,10 +76,6 @@ struct PracticeSettingsCard: View {
             }
             .foregroundStyle(.primary)
             .accessibilityIdentifier("practiceMore")
-            // On the row, not the Section: a Section hands its modifiers to every row.
-            .sheet(isPresented: $showMore) {
-                PracticeMoreSettings(settings: $settings, score: score)
-            }
         } header: {
             Text("Practice settings")
         } footer: {
@@ -259,5 +257,17 @@ extension TempoController {
         // Parsed tempos are bounded (R8); still never convert a non-finite or huge value.
         let beat = bpm.flatMap { Int(exactly: $0.rounded()) }.map { " · ♩=\($0)" } ?? ""
         return String(localized: "Tempo \(percent)%\(beat)")
+    }
+}
+
+extension View {
+    /// Presents the card's More sheet from the container (the List or Form), not from the card's row: a lazy row's
+    /// cell can be out of the window after a push and back, and a sheet asked of it then never shows (A39).
+    func practiceMoreSheet(isPresented: Binding<Bool>, settings: Binding<PracticeSettings>, score: LoadedScore?)
+        -> some View
+    {
+        sheet(isPresented: isPresented) {
+            PracticeMoreSettings(settings: settings, score: score)
+        }
     }
 }

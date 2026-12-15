@@ -165,28 +165,52 @@ struct FakeScriptRunnerTests {
         let log = Log()
         let runner = FakeScriptRunner()
         let begin = ContinuousClock.now
-        let task = Task.detached {
-            await runner.run(Self.notes, clock: ContinuousClock(), send: log.add) { _ in }
-        }
+        let done = Done()
+        runner.start(Self.notes, send: log.add, control: { _ in }, finished: done.set)
         // Hold the main thread until both notes are sent (or 30 s pass): a runner that needs the main actor
         // cannot send while it is held (checked by starting it on the main actor: fails at the deadline).
-        // Short budgets failed from task-pool stalls, not the main thread: 450 ms on Windows (sends at
-        // 0.6-1.2 s) and 5 s on the Linux runner with parallel suites (sends at 6.7-8.4 s).
         let sentWhileHeld = Self.hold { log.all.count == Self.notes.steps.count }
-        await task.value
+        _ = Self.hold { done.value }
         let sent = log.all.map { $0.1 - begin }
         #expect(log.all.map(\.0) == Self.notes.steps.map(\.action))
         #expect(sentWhileHeld, "sent at \(sent), after the main thread was let go")
     }
 
-    /// Holds the main thread, like a UI-test snapshot, until `done` or 30 s; whether `done` became true while it was held.
-    @MainActor static func hold(_ done: () -> Bool) -> Bool {
+    /// A39: notes keep their times while every thread of the shared task pool is blocked. A script on the
+    /// pool sent one tempo note after its window on the CI runner, so the report graded it against the next
+    /// note (checked by running the script in a detached task: nothing is sent until the pool is let go).
+    @Test func notesAreNotDelayedByABusyTaskPool() async {
+        let log = Log()
+        let runner = FakeScriptRunner()
+        let release = Done()
+        let blockers = (0..<ProcessInfo.processInfo.activeProcessorCount).map { _ in
+            Task.detached { _ = Self.hold { release.value } }
+        }
+        runner.start(Self.notes, send: log.add, control: { _ in })
+        // This test's own pool thread waits too, so no pool thread is free while the notes are due.
+        let sentWhileBlocked = Self.hold { log.all.count == Self.notes.steps.count }
+        release.set()
+        for blocker in blockers { await blocker.value }
+        #expect(log.all.map(\.0) == Self.notes.steps.map(\.action))
+        #expect(sentWhileBlocked, "the notes waited for the task pool")
+    }
+
+    /// Blocks the calling thread, like a UI-test snapshot holding the main thread, until `done` or 30 s;
+    /// whether `done` became true while it was held.
+    static func hold(_ done: () -> Bool) -> Bool {
         let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         while !done() {
             guard ContinuousClock.now < deadline else { return false }
             Thread.sleep(forTimeInterval: 0.005)
         }
         return true
+    }
+
+    final class Done: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        @Sendable func set() { lock.withLock { done = true } }
+        var value: Bool { lock.withLock { done } }
     }
 
     @Test func nothingIsSentOrControlledAfterCancel() async throws {
@@ -196,28 +220,27 @@ struct FakeScriptRunnerTests {
             name: "long",
             steps: (0..<20).map { .init(atMs: Int64($0) * 20, action: .noteOn(pitch: 60, velocity: 80)) }
                 + [.init(atMs: 400, action: .pause)])
-        let task = Task.detached {
-            await runner.run(script, clock: ContinuousClock(), send: log.add) { log.add($0) }
-        }
+        let done = Done()
+        runner.start(script, send: log.add, control: { log.add($0) }, finished: done.set)
         try await Task.sleep(for: .milliseconds(100))
         runner.cancel()
         let count = log.all.count
         try await Task.sleep(for: .milliseconds(500))
-        await task.value
+        #expect(done.value)
         #expect(log.all.count == count)
         #expect(count < 20)
     }
 
     /// Steps after `start` follow the moment the app actually started.
-    @Test func stepsFollowTheEndOfStart() async {
+    @Test func stepsFollowTheEndOfStart() {
         let log = Log()
         let runner = FakeScriptRunner()
         let script = FakePianoScript(
             name: "tempo",
             steps: [.init(atMs: 0, action: .start), .init(atMs: 100, action: .noteOn(pitch: 60, velocity: 80))])
         let begin = ContinuousClock.now
-        await runner.run(script, clock: ContinuousClock(), send: log.add) { _ in
-            try? await Task.sleep(for: .milliseconds(200))
+        runner.run(script, send: log.add) { _ in
+            Thread.sleep(forTimeInterval: 0.2)
         }
         #expect(log.all.map(\.0) == [.noteOn(pitch: 60, velocity: 80)])
         #expect((log.all.first?.1 ?? begin) - begin >= .milliseconds(300))
