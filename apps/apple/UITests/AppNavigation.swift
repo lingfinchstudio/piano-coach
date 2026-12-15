@@ -67,6 +67,18 @@ extension XCUIApplication {
         }
     }
 
+    /// Whether `element` stops moving: its frame is the same in two reads 0.3 s apart (at most 10 s).
+    func waitUntilSettled(_ element: XCUIElement) -> Bool {
+        var last = element.frame
+        for _ in 0..<33 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let frame = element.frame
+            if frame == last { return true }
+            last = frame
+        }
+        return false
+    }
+
     /// Opens a piece's detail screen from the Library row whose label contains `title`.
     func openPiece(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
         openLibrary(file: file, line: line)
@@ -76,6 +88,9 @@ extension XCUIApplication {
         XCTAssertEqual(
             XCTWaiter.wait(for: [hittable], timeout: 10), .completed, "the Library row \(title) cannot be tapped",
             file: file, line: line)
+        // A tap on a list that is still moving only stops it: the row was hittable, the tap synthesized and the
+        // app idle, yet no detail opened (run 49490343542, right after the Library column was pushed).
+        XCTAssertTrue(waitUntilSettled(row), "the Library row \(title) kept moving", file: file, line: line)
         row.tap()
         XCTAssertTrue(
             buttons["detailStart"].waitForExistence(timeout: 30), "the detail of \(title) did not open", file: file,
