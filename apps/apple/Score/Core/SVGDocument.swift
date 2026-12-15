@@ -37,7 +37,9 @@ public struct ScorePage: Sendable {
     /// page whose id and marks have not changed.
     public private(set) var id = UUID()
     public var viewBox: Rect
-    public var items: [DisplayItem]
+    public private(set) var items: [DisplayItem]
+    /// Indexes into `items` of what is drawn for each note, so a highlight draws only its notes.
+    public private(set) var itemsOfNote: [String: [Int]] = [:]
     /// Bounding box of every engraved note, for scrolling to the cursor.
     public var noteBounds: [String: Rect]
     /// Bounding box of every engraved measure (`g.measure`), by its id.
@@ -64,6 +66,14 @@ public struct ScorePage: Sendable {
         self.viewBox = viewBox
         self.items = items
         self.noteBounds = noteBounds
+        for (index, item) in items.enumerated() {
+            if let id = item.noteID { itemsOfNote[id, default: []].append(index) }
+        }
+    }
+
+    /// What is drawn for `notes`, in drawing order.
+    public func items(of notes: Set<String>) -> [DisplayItem] {
+        notes.flatMap { itemsOfNote[$0] ?? [] }.sorted().map { items[$0] }
     }
 
     /// Where the score follows `notes`: the measures they are in (highlighted), their whole system and

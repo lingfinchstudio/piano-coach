@@ -76,6 +76,16 @@ struct SVGTests {
         #expect(texts.contains("Piano"))
     }
 
+    @Test func drawsANotesItemsOnlyInPageOrder() throws {
+        let page = try ScorePage(svg: Fixtures.data("verovio/fur-elise.page1.svg"))
+        let (timemap, _, _) = try Fixtures.verovio("fur-elise")
+        let chord = Set(try #require(timemap.compactMap { $0.on }.first { $0.count > 1 }))
+        let expected = page.items.filter { $0.noteID.map(chord.contains) ?? false }
+        #expect(!expected.isEmpty)
+        #expect(page.items(of: chord) == expected)
+        #expect(page.items(of: ["not-a-note"]).isEmpty)
+    }
+
     @Test func followsMeasuresAndKeepsTheNextSystemInView() throws {
         let page = try ScorePage(svg: Fixtures.data("verovio/fur-elise.page1.svg"))
         let (timemap, mei, _) = try Fixtures.verovio("fur-elise")
