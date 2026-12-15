@@ -592,12 +592,12 @@ class ScoreEngine(
     ): LoadedScore =
         withContext(thread) {
             rawCache = null
-            val raw = raw(info)
+            val raw = StageTimes.time("read") { raw(info) }
             // One parse gives the drawn score, the performance and the engraver's copy (AN35).
             // R8: performance order, tempo map and piano part; a score it cannot expand is not loaded.
             val prepared =
                 try {
-                    PreparedScore.of(raw, fingering.marks, fingering.display)
+                    StageTimes.time("prepare") { PreparedScore.of(raw, fingering.marks, fingering.display) }
                 } catch (e: ScoreRejectedException) {
                     throw practiseError(e)
                 }
@@ -605,12 +605,13 @@ class ScoreEngine(
             val xml = prepared.drawn
             // The performance is read while Verovio engraves (AN35); a rejected score still fails the load.
             val (engraved, performance) =
-                readWhile({ prepared.performance }) {
+                readWhile({ StageTimes.time("performance") { prepared.performance } }) {
                     val tk = loadInto(info, xml, prepared.engraved)
-                    Triple(tk, ExpectedEventBuilder.parseTimemap(tk.renderToTimemap(TIMEMAP_OPTIONS)), tk.getMei())
+                    val timemap = StageTimes.time("timemap") { ExpectedEventBuilder.parseTimemap(tk.renderToTimemap(TIMEMAP_OPTIONS)) }
+                    Triple(tk, timemap, StageTimes.time("getMei") { tk.getMei() })
                 }
             val (tk, timemap, meiXml) = engraved
-            val mei = ExpectedEventBuilder.parseMei(meiXml, performance?.pianoPartId)
+            val mei = StageTimes.time("parseMei") { ExpectedEventBuilder.parseMei(meiXml, performance?.pianoPartId) }
             // Read from the MEI in one pass (AN35); Verovio's own lookup searches the whole score per note.
             val pitches =
                 timemap.asSequence().flatMap { it.on }.distinct().associateWith { id ->
@@ -657,7 +658,7 @@ class ScoreEngine(
         heldXml = null
         tk.setOptions("""{"xmlIdSeed": 1}""")
         // The engraver gets consistent staff counts (R8 reads the original).
-        check(tk.loadData(engraved)) { "Verovio could not load ${info.asset}" }
+        check(StageTimes.time("loadData") { tk.loadData(engraved) }) { "Verovio could not load ${info.asset}" }
         heldXml = xml
         return tk
     }
@@ -686,15 +687,17 @@ class ScoreEngine(
             |"pageMarginLeft": 20, "pageMarginRight": 20, "pageMarginTop": 20, "pageMarginBottom": 20,
             |"svgAdditionalAttribute": ["fing@startid"]}
                 """.trimMargin()
-            tk.setOptions(options)
-            tk.redoLayout("{}")
+            StageTimes.time("layout") {
+                tk.setOptions(options)
+                tk.redoLayout("{}")
+            }
             val colors = if (fingering.show) Fingering.colors(xml) else emptyMap()
             // Only Verovio's thread draws; each page is coloured and laid out on another while it draws the next (AN35).
             supervisorScope {
                 (1..tk.pageCount)
                     .map { n ->
-                        val svg = tk.renderToSvg(n)
-                        async(Dispatchers.Default) { ScorePage.of(n, Fingering.colorSvg(svg, colors)) }
+                        val svg = StageTimes.time("toSvg") { tk.renderToSvg(n) }
+                        async(Dispatchers.Default) { StageTimes.time("pageLayout") { ScorePage.of(n, Fingering.colorSvg(svg, colors)) } }
                     }.map { it.await() }
             }
         }
@@ -720,7 +723,8 @@ class ScoreEngine(
             tk.renderToSvg(1)
         }
 
-    private fun toolkit(): VerovioToolkit = toolkit ?: VerovioToolkit(unpackResources().absolutePath).also { toolkit = it }
+    private fun toolkit(): VerovioToolkit =
+        toolkit ?: StageTimes.time("toolkit") { VerovioToolkit(StageTimes.time("unpack") { unpackResources() }.absolutePath) }.also { toolkit = it }
 
     /** Verovio reads its fonts from a directory, so the bundled data is copied out of the APK once. */
     private fun unpackResources(): File {

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
 import io.github.lingshf.pianocoach.score.ScorePage
+import io.github.lingshf.pianocoach.score.StageTimes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -262,6 +263,9 @@ object PageRenderer {
     @OptIn(ExperimentalCoroutinesApi::class)
     val dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
     val pending = AtomicInteger(0)
+
+    /** Told on the main thread each time a page's picture is ready to draw, with its CSS; the benchmark times by it. */
+    @Volatile var onPicture: ((page: ScorePage, css: String) -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
 
     /**
@@ -305,7 +309,7 @@ private fun SvgPage(
     LaunchedEffect(page.svg, engraving) {
         PageRenderer.pending.incrementAndGet()
         try {
-            svg = PageRenderer.offMain { SVG.getFromString(page.svg) }
+            svg = PageRenderer.offMain { StageTimes.time("svgParse") { SVG.getFromString(page.svg) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -319,7 +323,8 @@ private fun SvgPage(
         PageRenderer.pending.incrementAndGet()
         try {
             // A newer highlight cancels this one; a cancelled render is never shown.
-            picture = PageRenderer.offMain { render(doc, css) }
+            picture = PageRenderer.offMain { StageTimes.time("picture") { render(doc, css) } }
+            PageRenderer.onPicture?.invoke(page, css)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

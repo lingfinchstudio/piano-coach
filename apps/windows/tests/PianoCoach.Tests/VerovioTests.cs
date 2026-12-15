@@ -210,6 +210,64 @@ public class VerovioTests
         Assert.All(marks, mark => Assert.Contains(mark.MeasureId, drawn));
     }
 
+    [Theory]
+    [MemberData(nameof(ComplexFixtureTests.Scores), MemberType = typeof(ComplexFixtureTests))]
+    public void PageOfEveryPlayedNoteIsVerovios(string name)
+    {
+        if (!Init.Value)
+        {
+            return;
+        }
+
+        // The page map comes from the drawn pages; it must be the page Verovio itself puts each played note on.
+        using var tk = new VerovioToolkit(Path.Combine(Dir!, "data"));
+        var doc = ScoreDocument.Load(tk, File.ReadAllText(Path.Combine(FixtureTests.FixturesDir, "complex", "scores", name + ".musicxml")));
+        foreach (var id in doc.Timeline.PlaybackNotes().SelectMany(n => n.NoteIds).Distinct())
+        {
+            Assert.Equal(tk.GetPageWithElement(id) - 1, doc.PageOf(id));
+        }
+    }
+
+    public static TheoryData<string> AllScores()
+    {
+        var data = new TheoryData<string>();
+        foreach (var dir in new[] { "scores", Path.Combine("complex", "scores"), Path.Combine("library", "scores"), Path.Combine("fingering", "scores") })
+        {
+            foreach (var f in Directory.EnumerateFiles(Path.Combine(FixtureTests.FixturesDir, dir), "*.musicxml").Order(StringComparer.Ordinal))
+            {
+                data.Add(Path.GetRelativePath(FixtureTests.FixturesDir, f));
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(AllScores))]
+    public void SpelledPitchesAreVeroviosOwn(string score)
+    {
+        if (!Init.Value)
+        {
+            return;
+        }
+
+        // The timeline reads pitches from the MEI instead of asking Verovio note by note; they must be Verovio's.
+        // Up to 400 notes spread over the score keep the (slow) per-note check bounded.
+        using var tk = new VerovioToolkit(Path.Combine(Dir!, "data"));
+        tk.LoadData(VerovioToolkit.StaffCountsUpFront(File.ReadAllText(Path.Combine(FixtureTests.FixturesDir, score))));
+        var spelled = ScoreTimeline.MeiPitches(XDocument.Parse(tk.GetMei()));
+        using var timemap = System.Text.Json.JsonDocument.Parse(tk.RenderToTimemap());
+        var ids = timemap.RootElement.EnumerateArray()
+            .SelectMany(e => e.TryGetProperty("on", out var on) ? on.EnumerateArray().Select(x => x.GetString()!) : [])
+            .Distinct().ToList();
+        var step = Math.Max(1, ids.Count / 400);
+        for (var i = 0; i < ids.Count; i += step)
+        {
+            var mine = ScoreTimeline.OfNote(spelled, ids[i]);
+            Assert.True(mine == tk.GetMidiPitch(ids[i]), $"{score} {ids[i]}: spelled {mine}, Verovio {tk.GetMidiPitch(ids[i])}");
+        }
+    }
+
     [Fact]
     public void DemoFollowsAMeasureOfRests()
     {

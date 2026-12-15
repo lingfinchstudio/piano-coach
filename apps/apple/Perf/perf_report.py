@@ -141,6 +141,7 @@ def summarise(path: Path) -> dict:
     accounted = {r.get("note") for r in timed + missing + excluded}
     out.update(
         notes=len(feedback),
+        notesCoalesced=sum(1 for r in timed if r.get("coalesced") is True),
         notesMissing=len(missing),
         notesExcluded=len(excluded),
         noteP50Ms=percentile(feedback, 0.5),

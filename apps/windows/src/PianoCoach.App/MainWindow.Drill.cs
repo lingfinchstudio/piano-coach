@@ -211,6 +211,8 @@ public sealed partial class MainWindow
             _hearIntervals = b == IntervalsStart;
         }
 
+        RefreshIntervalScreenRead(); // the shared end of the screen follows the kind now played (M0 #385 R1)
+
         if (_hearIntervals)
         {
             StartIntervals();

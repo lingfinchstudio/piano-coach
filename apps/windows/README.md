@@ -269,6 +269,14 @@ pressed note by note; the metronome only counts its clicks.
   The demo is retried once, with a printed note, only when test mode reports it was stopped by a Stop demo click the
   script did not send (seen rarely locally, never in CI); it must then play to its end with the exact message count.
   Locally: `pwsh tests/ui/FakePianoE2E.ps1 -App <publish dir>\PianoCoach.exe -Shots <dir>`.
+- **Performance.** `tests/ui/PerfE2E.ps1` (also in CI) starts the published app in test mode with
+  `PIANOCOACH_PERF_RUN=<json>`; the app (`MainWindow.Perf.cs`) opens a fixed corpus (twinkle, Clair de lune, Nocturne
+  Op. 9 No. 2, Moonlight 3rd mvt.) and times, through its own methods: cold start to first frame, open to the first drawn
+  page (Verovio load, first draw, SVG documents), page turn (following a note on the next page), zoom in and back (first
+  frame, Verovio re-layout to drawn), Listen to the first highlighted note, a note arriving off the UI thread to its
+  feedback drawn, peak memory, and per scenario the longest UI-thread block (a watchdog thread posts every 10 ms). The
+  script writes the table to the run summary and keeps the JSON as the `windows-perf` artifact; `-Budgets` fails a run
+  over the targets (open < 1 s, page turn and zoom < 100 ms, note → feedback < 20 ms, UI block < 100 ms).
 
 ## Design notes
 

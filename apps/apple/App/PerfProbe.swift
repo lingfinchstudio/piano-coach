@@ -183,27 +183,32 @@ final class PerfProbe: @unchecked Sendable {
     }
 
     /// The practice overlay of one page was drawn (in its canvas's renderer) with these notes green and these
-    /// highlighted: it ends every note whose change it shows.
+    /// highlighted: it ends every note whose change it shows. Notes graded before such a note end with it too
+    /// (`coalesced`): a chord's last note moves the cursor on before a frame shows its first notes turning green,
+    /// and this frame is the first to show their effect. Their time still runs from their own arrival.
     static func feedbackDrawn(matched: Set<String>, highlighted: Set<String>) {
         guard enabled else { return }
-        let done = shared.state.withLock { state -> [(Int, UInt64)] in
-            var done: [(Int, UInt64)] = []
-            state.shown.removeAll { entry in
-                let shows: Bool
+        let done = shared.state.withLock { state -> [(note: Int, arrival: UInt64, coalesced: Bool)] in
+            let shows = state.shown.map { entry in
                 switch entry.change {
-                case .matched(let ids): shows = !ids.isDisjoint(with: matched)
-                case .current(let ids): shows = !ids.isDisjoint(with: highlighted)
-                case .excluded: shows = false
+                case .matched(let ids): !ids.isDisjoint(with: matched)
+                case .current(let ids): !ids.isDisjoint(with: highlighted)
+                case .excluded: false
                 }
-                if shows { done.append((entry.note, entry.arrival)) }
-                return shows
             }
+            guard let last = shows.lastIndex(of: true) else { return [] }
+            let done = state.shown[...last].enumerated().map { offset, entry in
+                (entry.note, entry.arrival, !shows[offset])
+            }
+            state.shown.removeFirst(last + 1)
             return done
         }
         guard !done.isEmpty else { return }
         afterFrame { now in
-            for (note, arrival) in done {
-                shared.write(["metric": "noteFeedback", "note": note, "ms": ms(now - arrival)])
+            for (note, arrival, coalesced) in done {
+                var record: [String: Any] = ["metric": "noteFeedback", "note": note, "ms": ms(now - arrival)]
+                if coalesced { record["coalesced"] = true }
+                shared.write(record)
             }
         }
     }

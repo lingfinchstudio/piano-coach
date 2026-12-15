@@ -66,11 +66,12 @@ jobs:
           "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/clang-format" \
             --dry-run --Werror app/src/main/cpp/synth.cpp app/src/main/cpp/verovio_jni.cpp
 
-      - name: Python format and lint (our tools, the shared fixture-tools rules)
+      - name: Python format, lint and tests (our tools, the shared fixture-tools rules)
         run: |
           python3 -m venv /tmp/ruff && /tmp/ruff/bin/pip install -q "ruff==0.17.*"
           /tmp/ruff/bin/ruff format --check --config ../../fixtures/tools/ruff.toml tools
           /tmp/ruff/bin/ruff check --config ../../fixtures/tools/ruff.toml tools
+          python3 -m unittest discover -s tools -p "test_*.py"
 
       - name: Core tests (shared fixtures, JVM)
         run: ./gradlew :core:score:test :core:input:test :core:practice:test --console=plain
@@ -126,7 +127,7 @@ jobs:
   # A separate job (not part of `build`) so it can be made required once it has proven stable.
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       API_LEVEL: 34
       AVD_TARGET: google_apis
@@ -198,7 +199,8 @@ jobs:
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
 
-      - name: Emulator journeys (fake piano)
+      # The performance baseline runs first, in its own app process, then the journeys without it.
+      - name: Performance benchmark and emulator journeys (fake piano)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -209,7 +211,28 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: apps/android
-          script: ./gradlew :app:connectedDebugAndroidTest --console=plain
+          script: |
+            bash tools/cold_start.sh build/perf
+            ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=io.github.lingshf.pianocoach.PerfBenchmarkTest
+            find app/build/outputs/connected_android_test_additional_output -name perf.json -exec cp -t build/perf {} +
+            ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.notClass=io.github.lingshf.pianocoach.PerfBenchmarkTest
+
+      - name: Performance summary
+        if: always()
+        run: |
+          if [ -f build/perf/perf.json ]; then
+            python3 tools/perf_summary.py build/perf | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No performance results." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-results
+          path: apps/android/build/perf/
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         if: always()
