@@ -13,7 +13,7 @@ using Windows.UI;
 namespace PianoCoach.App;
 
 /// <summary>A drawing pass of <see cref="ScoreView"/>: when it ended (<see cref="Stopwatch"/> timestamp), its time, and the part spent building page documents.</summary>
-public readonly record struct ScoreDrawn(long At, double DrawMs, double DocumentsMs);
+public readonly record struct ScoreDrawn(long At, double DrawMs, double DocumentsMs, long Generation);
 
 /// <summary>
 /// Draws Verovio pages (normalized SVG) stacked vertically and colors notes by id. The zoom (50–200%, 100% = one SVG
@@ -84,6 +84,15 @@ public sealed partial class ScoreView : UserControl
 
     private double _documentsMs;
 
+    /// <summary>Counts content changes (each one invalidates the canvas); a <see cref="ScoreDrawn"/> carries the count it drew.</summary>
+    public long Generation { get; private set; }
+
+    private void InvalidateContent()
+    {
+        Generation++;
+        _canvas.Invalidate();
+    }
+
     public Color MeasureColor { get; set; } = Color.FromArgb(0x40, 0x1E, 0x90, 0xFF);
 
     /// <summary>The light tint of mistake hotspot measures (R10.6), distinct from the current measure.</summary>
@@ -95,7 +104,7 @@ public sealed partial class ScoreView : UserControl
     public void SetTint(IEnumerable<string> noteIds)
     {
         _tintNotes = [.. noteIds];
-        _canvas.Invalidate();
+        InvalidateContent();
         ShowFollowState();
     }
 
@@ -290,7 +299,7 @@ public sealed partial class ScoreView : UserControl
         if (!Equals(next, _current))
         {
             _current = next;
-            _canvas.Invalidate();
+            InvalidateContent();
         }
         ScrollToCurrent();
     }
@@ -306,7 +315,7 @@ public sealed partial class ScoreView : UserControl
         else
         {
             _current = null;
-            _canvas.Invalidate();
+            InvalidateContent();
         }
     }
 
@@ -495,7 +504,7 @@ public sealed partial class ScoreView : UserControl
             _colors[id] = color;
             Apply(id, color);
         }
-        _canvas.Invalidate();
+        InvalidateContent();
     }
 
     private void OnPointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
@@ -553,7 +562,7 @@ public sealed partial class ScoreView : UserControl
         }
         // Measure now, so a scroll right after this lands where it was asked to rather than clamped to the old height.
         _scroller.UpdateLayout();
-        _canvas.Invalidate();
+        InvalidateContent();
     }
 
     private void Apply(string id, Color? color)
@@ -599,13 +608,14 @@ public sealed partial class ScoreView : UserControl
     private void OnRegionsInvalidated(CanvasVirtualControl sender, CanvasRegionsInvalidatedEventArgs args)
     {
         var start = Stopwatch.GetTimestamp();
+        var generation = Generation;
         _documentsMs = 0;
         foreach (var region in args.InvalidatedRegions)
         {
             using var ds = sender.CreateDrawingSession(region);
             Draw(sender, ds, region);
         }
-        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs));
+        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation));
     }
 
     private void Draw(CanvasVirtualControl sender, CanvasDrawingSession ds, Rect region)

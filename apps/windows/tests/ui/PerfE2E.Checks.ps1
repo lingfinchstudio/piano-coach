@@ -1,0 +1,56 @@
+<#
+.SYNOPSIS
+  Checks that PerfE2E.ps1 fails closed: a complete run passes (over budget too, without -Budgets), while a missing
+  number, an empty or partial corpus, or a missing page turn fails. Runs PerfE2E.ps1 -From on made-up runs; no app.
+#>
+$ErrorActionPreference = 'Stop'
+$script = Join-Path $PSScriptRoot 'PerfE2E.ps1'
+$work = Join-Path ([IO.Path]::GetTempPath()) "pianocoach-perf-checks-$PID"
+New-Item -ItemType Directory -Force $work | Out-Null
+
+function Score($name, $pages) {
+    $s = [ordered]@{ score = $name; pages = $pages; notes = 100 }
+    foreach ($k in 'openMs', 'verovioLoadMs', 'commitMs', 'firstDrawMs', 'svgDocumentsMs', 'openUiBlockMs', 'workingSetMb',
+        'pageTurnMs', 'pageTurnUiBlockMs', 'zoomFirstFrameMs', 'zoomRelayoutMs', 'zoomTotalMs', 'zoomUiBlockMs',
+        'demoFirstNoteMs', 'demoStartMs', 'demoUiBlockMs', 'noteFeedbackMedianMs', 'noteFeedbackMaxMs', 'noteHandleMaxMs', 'noteUiBlockMs') {
+        $s[$k] = 10
+    }
+    if ($pages -eq 1) { $s.pageTurnMs = $null }
+    $s
+}
+function Run() {
+    [ordered]@{
+        coldStartMs = 1000; peakWorkingSetMb = 300; error = $null
+        scores = @((Score 'twinkle' 1), (Score 'debussy-clair-de-lune' 4), (Score 'chopin-nocturne-op9-no2' 3), (Score 'beethoven-moonlight-3' 11))
+    }
+}
+
+$cases = [ordered]@{}
+$cases['complete'] = @{ Run = Run; Pass = $true }
+$r = Run; $r.scores[3].openMs = 5000
+$cases['over budget, report only'] = @{ Run = $r; Pass = $true }
+$cases['over budget with -Budgets'] = @{ Run = $r; Pass = $false; Budgets = $true }
+$r = Run; $r.scores[2].noteFeedbackMaxMs = $null
+$cases['missing note feedback'] = @{ Run = $r; Pass = $false; Budgets = $true }
+$r = Run; $r.scores = @()
+$cases['empty corpus'] = @{ Run = $r; Pass = $false; Budgets = $true }
+$r = Run; $r.scores = @($r.scores[0], $r.scores[1])
+$cases['partial corpus'] = @{ Run = $r; Pass = $false; Budgets = $true }
+$r = Run; $r.scores[3].pageTurnMs = $null
+$cases['missing page turn'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.coldStartMs = $null
+$cases['missing cold start'] = @{ Run = $r; Pass = $false }
+
+$failed = 0
+foreach ($c in $cases.GetEnumerator()) {
+    $json = Join-Path $work "case.json"
+    $c.Value.Run | ConvertTo-Json -Depth 5 | Set-Content $json
+    $budgets = if ($c.Value.Budgets) { @('-Budgets') } else { @() }
+    pwsh -NoProfile -Command "`$env:GITHUB_STEP_SUMMARY = `$null; & '$script' -From '$json' $budgets" *> (Join-Path $work 'case.log')
+    $passed = $LASTEXITCODE -eq 0
+    $ok = $passed -eq $c.Value.Pass
+    if (-not $ok) { $failed++ }
+    Write-Host ("{0} {1}: {2}" -f ($ok ? 'ok  ' : 'FAIL'), $c.Key, ($passed ? 'accepted' : 'rejected'))
+}
+Remove-Item -Recurse -Force $work
+if ($failed) { throw "$failed PerfE2E check(s) failed" }
