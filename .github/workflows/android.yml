@@ -213,7 +213,7 @@ jobs:
           script: |
             bash tools/cold_start.sh build/perf
             ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=io.github.lingshf.pianocoach.PerfBenchmarkTest
-            find app/build/outputs/connected_android_test_additional_output -name perf.json -exec cp {} build/perf/ +
+            find app/build/outputs/connected_android_test_additional_output -name perf.json -exec cp -t build/perf {} +
             ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.notClass=io.github.lingshf.pianocoach.PerfBenchmarkTest
 
       - name: Performance summary
