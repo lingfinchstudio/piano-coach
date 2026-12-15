@@ -21,7 +21,11 @@ public sealed class TakeStore(string dir) : IDisposable
 
     public Task<TakeState> LoadAsync(string scoreId) => UpdateAsync(scoreId, null);
 
-    /// <summary>Adds a sealed take, then keeps only what <see cref="Takes.Retain"/> keeps; throws <see cref="IOException"/> if the file cannot be read, set aside or saved.</summary>
+    /// <summary>
+    /// Adds a sealed take, then keeps only what <see cref="Takes.Retain"/> keeps; throws <see cref="IOException"/> if the
+    /// file cannot be read, set aside or saved. The take of a performance is kept automatically while the piece has room
+    /// (<see cref="Takes.AsPerformance"/>), decided against the file as it is then.
+    /// </summary>
     public Task<TakeState> AddAsync(Take take)
     {
         ArgumentNullException.ThrowIfNull(take);
@@ -30,7 +34,11 @@ public sealed class TakeStore(string dir) : IDisposable
             throw new ArgumentException("The take is not well formed.", nameof(take));
         }
 
-        return UpdateAsync(take.ScoreId, takes => Takes.Retain(takes.Where(t => t.Id != take.Id).Append(take)));
+        return UpdateAsync(take.ScoreId, takes =>
+        {
+            var stored = take.Performance ? Takes.AsPerformance(take, takes) : take;
+            return Takes.Retain(takes.Where(t => t.Id != take.Id).Append(stored));
+        });
     }
 
     /// <summary>Keeps a take or lets it go with the recent ones; keeping one more than <see cref="Takes.MaxKept"/> throws <see cref="InvalidOperationException"/>.</summary>

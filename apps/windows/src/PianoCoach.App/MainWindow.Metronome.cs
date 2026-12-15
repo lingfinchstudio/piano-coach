@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     {
         var plan = PlanClicks(tempo.Events, tempo.TempoPercent);
         _countInBeats = plan.CountInBeats;
-        _clicks = [.. plan.CountIn, .. MetronomeOn ? plan.Clicks : []];
+        _clicks = [.. plan.CountIn, .. MetronomeOn && _perf is null ? plan.Clicks : []]; // a performance: the count-in only
         _nextClick = 0;
         _metronome.ResetCount();
     }

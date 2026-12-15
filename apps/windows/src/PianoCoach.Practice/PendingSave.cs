@@ -97,8 +97,11 @@ public sealed class PendingEarSave(EarStore store, EarRecord set) : PendingWrite
     protected override async Task WriteAsync() => State = await Store.AddAsync(Set).ConfigureAwait(false);
 }
 
-/// <summary>A recorded take on its way into its profile's takes of the piece.</summary>
-public sealed class PendingTakeSave(TakeStore store, Take take) : PendingWrite
+/// <summary>
+/// A recorded take on its way into its profile's takes of the piece. A performance's take is written only once its History
+/// entry (<paramref name="after"/>) is: while that fails, the take is not written either (docs/ux.md "Performance").
+/// </summary>
+public sealed class PendingTakeSave(TakeStore store, Take take, PendingSave? after = null) : PendingWrite
 {
     public TakeStore Store { get; } = store;
 
@@ -109,7 +112,15 @@ public sealed class PendingTakeSave(TakeStore store, Take take) : PendingWrite
 
     protected override string Busy => "The takes are still busy (another Piano Coach window may be using them).";
 
-    protected override async Task WriteAsync() => State = await Store.AddAsync(Take).ConfigureAwait(false);
+    protected override async Task WriteAsync()
+    {
+        if (after is not null && await after.TryAsync(Timeout.InfiniteTimeSpan).ConfigureAwait(false) != SaveOutcome.Saved)
+        {
+            throw new IOException($"The performance could not be saved to the history, so its take is not kept either: {after.Error}");
+        }
+
+        State = await Store.AddAsync(Take).ConfigureAwait(false);
+    }
 }
 
 /// <summary>
