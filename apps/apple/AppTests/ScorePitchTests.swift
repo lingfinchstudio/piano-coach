@@ -5,6 +5,14 @@ import XCTest
 /// The pitches a score opens with come from Verovio's MEI export; they must be Verovio's own, note by note, for
 /// every bundled score (the slow per-note lookup they replace).
 final class ScorePitchTests: XCTestCase {
+    func testARepeatCopyIsLookedUpAsItsOriginal() {
+        XCTAssertEqual(ScoreEngine.expansionBase(of: "c1qz1v80-rend2"), "c1qz1v80")
+        XCTAssertEqual(ScoreEngine.expansionBase(of: "n-rend-x-rend12"), "n-rend-x")
+        XCTAssertNil(ScoreEngine.expansionBase(of: "c1qz1v80"))
+        XCTAssertNil(ScoreEngine.expansionBase(of: "c1qz1v80-rend"))
+        XCTAssertNil(ScoreEngine.expansionBase(of: "c1qz1v80-rendx"))
+    }
+
     func testEveryBundledScoreHasVeroviosPitches() async throws {
         let files = ScoreFile.bundled()
         XCTAssertGreaterThan(files.count, 40, "the bundled library is missing")

@@ -114,6 +114,15 @@ actor ScoreEngine {
         return pitches
     }
 
+    /// The id a repeat-expansion copy was cloned from: Verovio names the copies of `id` in the timemap
+    /// `id-rend2`, `id-rend3`, … and they are not in its MEI export.
+    static func expansionBase(of id: String) -> String? {
+        guard let dash = id.range(of: "-rend", options: .backwards), !id[dash.upperBound...].isEmpty,
+            id[dash.upperBound...].allSatisfy(\.isNumber)
+        else { return nil }
+        return String(id[..<dash.lowerBound])
+    }
+
     /// - Parameter width: Verovio page width in layout units. Callers derive it from the view width
     ///   (see `ScoreZoom.layoutWidth`) so systems break to fit the screen.
     /// - Parameter fingers: finger numbers to engrave (A25); `nil` leaves them out, as Verovio reads the file.
@@ -178,9 +187,14 @@ actor ScoreEngine {
         // From the MEI, not `getMIDIValuesForElement` per note: Verovio searches the whole document for each id,
         // which took ~18 s for the 3rd movement of the Moonlight Sonata (AppTests check the pitches are equal).
         let played = Set(timemap.flatMap { $0.on ?? [] })
-        let pitches = mei.pitchOfNote
-            .filter { played.contains($0.key) && (0...127).contains($0.value) }
-            .mapValues { UInt8($0) }
+        var midi = mei.pitchOfNote.filter { played.contains($0.key) }
+        let missing = played.filter { midi[$0] == nil }
+        for id in missing {
+            if let base = Self.expansionBase(of: id), let pitch = mei.pitchOfNote[base] { midi[id] = pitch }
+        }
+        // Anything the MEI still lacks is looked up the slow way, so a score never loses a note's pitch.
+        for (id, pitch) in try verovioPitches(of: missing.filter { midi[$0] == nil }) { midi[id] = pitch }
+        let pitches = midi.filter { (0...127).contains($0.value) }.mapValues { UInt8($0) }
         timer.lap("indexMs")
 
         var score = LoadedScore(
