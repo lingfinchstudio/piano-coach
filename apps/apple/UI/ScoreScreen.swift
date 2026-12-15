@@ -484,6 +484,7 @@ struct ScoreScreen: View {
             score?.layoutWidth == current.layoutWidth
         else { return }
         score?.pages = pages
+        score?.pageCount = pages.count
         score?.fingerDisplay = display
     }
 
@@ -1676,7 +1677,7 @@ struct ScoreScreen: View {
                 guard !Task.isCancelled else { return }
             }
             let loaded = try await ScoreEngine.shared.load(
-                file, width: width, fingers: fingering.display(for: file.id))
+                file, width: width, fingers: fingering.display(for: file.id), pageLimit: 1)
             // A newer layout (zoom, rotation) replaced this one while it was drawn.
             guard !Task.isCancelled else { return }
             // A relayout keeps every note id (same seed, same file), so a running demo or session
@@ -1695,11 +1696,37 @@ struct ScoreScreen: View {
                 loadDemo()
                 runLaunch()
             }
+            await loadRemainingPages()
         } catch  where score != nil {
             // A new layout failed: keep the one on screen and say why.
             renderError = String(localized: "The score could not be drawn at \(zoom)%: \(error.localizedDescription)")
         } catch {
             loadError = error.localizedDescription
+        }
+    }
+
+    /// Engraves the pages after the first, a few at a time so a zoom or new finger numbers never wait long for
+    /// the engine, and adds them under the pages shown.
+    private func loadRemainingPages() async {
+        while let current = score, current.pages.count < current.pageCount, !Task.isCancelled {
+            let start = current.pages.count
+            do {
+                let more = try await ScoreEngine.shared.pages(of: current, from: start, count: 4)
+                guard !Task.isCancelled, !more.isEmpty, let now = score, now.generation == current.generation,
+                    now.layoutWidth == current.layoutWidth, now.pages.count == start
+                else { return }
+                score?.pages += more
+            } catch {
+                // Another score was laid out since: lay this one out again, whole.
+                guard !Task.isCancelled,
+                    let whole = try? await ScoreEngine.shared.load(
+                        file, width: current.layoutWidth, fingers: fingering.display(for: file.id)),
+                    !Task.isCancelled, let now = score, now.generation == current.generation,
+                    now.layoutWidth == whole.layoutWidth
+                else { return }
+                score = whole
+                return
+            }
         }
     }
 }
