@@ -457,8 +457,10 @@ object IntervalAccuracy {
         return heard
             .filter { it.value >= MIN_HEARD }
             .map { (k, n) ->
-                val h = n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                KindAccuracy(k, h, (right[k] ?: 0L).coerceAtMost(h.toLong()).toInt())
+                val r = (right[k] ?: 0L).coerceAtMost(n)
+                // Beyond Int, both are scaled down together so the accuracy keeps its ratio.
+                val h = n.coerceAtMost(Int.MAX_VALUE.toLong())
+                KindAccuracy(k, h.toInt(), if (h == n) r.toInt() else (r.toDouble() * h / n).toInt())
             }.sortedWith(compareBy<KindAccuracy> { it.right.toDouble() / it.heard }.thenBy { it.label })
     }
 }

@@ -146,8 +146,8 @@ object SightFile {
             val missed = int("missedEvents")
             val identity = o.getValue("identity").jsonPrimitive.content
             require(int("level") in 1..SightReading.MAX_LEVEL && identity.isNotEmpty())
-            // An excerpt has at most 128 onsets; bounding the counts keeps any total over the file from overflowing.
-            require(total in 0..MAX_EVENTS && first in 0..total && missed in 0..total - first && int("wrongNotes") in 0..MAX_EVENTS * 10)
+            // An excerpt has at most 128 onsets; wrong notes are all counted (R6), so they are only kept non-negative.
+            require(total in 0..MAX_EVENTS && first in 0..total && missed in 0..total - first && int("wrongNotes") >= 0)
             require(int("stars") in 0..3)
             SightRecord(
                 finishedAtMs = o.getValue("finishedAt").jsonPrimitive.long,
