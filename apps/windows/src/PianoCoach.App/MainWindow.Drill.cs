@@ -103,6 +103,7 @@ public sealed partial class MainWindow
         _input.FakeKeysScript = () => FakeDrillScript(_keyDrill);
         RefreshDrillSets();
         InitEar();
+        InitIntervals();
     }
 
     /// <summary>A profile was chosen: its sets of each kind are read anew.</summary>
@@ -114,6 +115,7 @@ public sealed partial class MainWindow
         }
 
         _ = LoadEarSetsAsync(p);
+        _ = LoadIntervalSetsAsync(p);
     }
 
     private async Task LoadDrillSetsAsync(DrillTrack track, Profile p)
@@ -202,13 +204,18 @@ public sealed partial class MainWindow
 
     private void OnDrillStart(object sender, RoutedEventArgs e)
     {
-        if (sender is Button b && (b == DrillStart || b == KeysStart || b == EarStart))
+        if (sender is Button b && (b == DrillStart || b == KeysStart || b == EarStart || b == IntervalsStart))
         {
             _findingKeys = b == KeysStart; // Again keeps the kind
             _playItBack = b == EarStart;
+            _hearIntervals = b == IntervalsStart;
         }
 
-        if (_playItBack)
+        if (_hearIntervals)
+        {
+            StartIntervals();
+        }
+        else if (_playItBack)
         {
             StartEar();
         }
@@ -396,6 +403,7 @@ public sealed partial class MainWindow
     private void OnDrillReleased(int pitch)
     {
         _drill?.Released(pitch);
+        _intervals?.Released(pitch);
         UpdateKeysCount();
     }
 
@@ -513,6 +521,7 @@ public sealed partial class MainWindow
     private void LeaveDrill()
     {
         LeaveEar();
+        LeaveIntervals();
         if (_drill is null)
         {
             return;

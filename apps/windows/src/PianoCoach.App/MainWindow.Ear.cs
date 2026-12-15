@@ -182,7 +182,7 @@ public sealed partial class MainWindow
         NextPhrase();
     }
 
-    private string DrillTitle => _playItBack ? "Play it back" : Track.Title;
+    private string DrillTitle => _hearIntervals ? "Intervals and chords" : _playItBack ? "Play it back" : Track.Title;
 
     private void NextPhrase()
     {
@@ -257,6 +257,12 @@ public sealed partial class MainWindow
     /// </summary>
     private void OnPhraseStopped()
     {
+        if (_intervals is { } intervals)
+        {
+            OnIntervalSoundStopped(intervals);
+            return;
+        }
+
         if (_ear is not { } d || !_earPlaying || _earStarted != _earPlay)
         {
             return;
@@ -288,6 +294,12 @@ public sealed partial class MainWindow
     /// </summary>
     private void InterruptPhrase()
     {
+        if (_intervals is { } intervals)
+        {
+            InterruptInterval(intervals);
+            return;
+        }
+
         if (_ear is not { } d || !_earPlaying)
         {
             return;
@@ -316,6 +328,12 @@ public sealed partial class MainWindow
 
     private void OnEarReplay(object sender, RoutedEventArgs e)
     {
+        if (_intervals is { } intervals)
+        {
+            ReplayInterval(intervals);
+            return;
+        }
+
         if (_ear is not { Phrase: not null } d || _earPlaying)
         {
             return; // nothing to replay, or it is playing now
@@ -328,6 +346,12 @@ public sealed partial class MainWindow
 
     private async void OnEarShowNotes(object sender, RoutedEventArgs e)
     {
+        if (_intervals is { } intervals)
+        {
+            ShowIntervalNotes(intervals);
+            return;
+        }
+
         if (_ear is not { Phrase: { } phrase } d || d.NotesShown)
         {
             return;

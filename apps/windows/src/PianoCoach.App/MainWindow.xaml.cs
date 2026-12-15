@@ -340,6 +340,7 @@ public sealed partial class MainWindow : Window
                         Text = (unsaved.Count > 1 ? $"{unsaved.Count} practices and drill sets"
                                 : unsaved[0] is PendingDrillSave d ? $"This {TrackOf(d.Store)?.What ?? "drill"} set"
                                 : unsaved[0] is PendingEarSave ? "This Play it back set"
+                                : unsaved[0] is PendingIntervalSave ? "This Intervals and chords set"
                                 : unsaved[0] is PendingTakeSave ? "This take" : "This practice")
                             + $" could not be saved to {string.Join(" and ", unsaved.Select(OwnerOf).Distinct())}'s history. "
                             + string.Join(" ", unsaved.Select(u => u.Error).Distinct()),
@@ -1112,7 +1113,11 @@ public sealed partial class MainWindow : Window
     {
         if (_screen == Screen.Drill)
         {
-            if (_playItBack)
+            if (_hearIntervals)
+            {
+                OnIntervalPlayed(pitch, time);
+            }
+            else if (_playItBack)
             {
                 OnEarPlayed(pitch, time);
             }

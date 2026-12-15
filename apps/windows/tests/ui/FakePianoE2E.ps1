@@ -30,6 +30,9 @@
    11b. Play it back (W42, docs/ux.md "Play it back"): "Fake piano, plays it back" hears each phrase on its MIDI in, plays
        one wrong key in the first, then every phrase right; each phrase ends with sustain off and All Notes Off; the
        summary, Home and 记录 show the set, and another profile has none.
+   11c. Intervals and chords (W45, docs/ux.md "Intervals and chords"): "Fake piano, hears intervals" answers each prompt
+       once it heard it, one wrong key in the first, then every prompt right; the summary names the missed interval; Home
+       and 记录 show the set, another profile has none, and a locked intervals file is never taken for no sets.
    12. Takes (W40, docs/ux.md "Record and compare"): the goal-reached practice of step 2 offers its last pass; Play my take
        plays it as "Your take"; Keep stars it; the piece's page lists it under Takes; Export writes a MIDI file
        (PIANOCOACH_EXPORT_DIR, test mode only); Compare plays the take, then the demo.
@@ -163,8 +166,8 @@ function Find-Once([string]$Id) {
 $PageOf = @{}
 foreach ($id in 'RefreshButton', 'DeviceBox', 'ConnectButton', 'DisconnectButton', 'DeviceStatus', 'MidiActivity', 'ManageProfilesButton', 'AboutButton') { $PageOf[$id] = 'Settings' }
 foreach ($id in 'HistoryList', 'HistoryPlayTake', 'DeleteHistoryButton', 'ClearHistoryButton', 'HistoryStatus', 'RecordsSummary') { $PageOf[$id] = 'Records' }
-foreach ($id in 'TodayText', 'HomeContinue', 'DrillHome', 'DrillStart', 'KeysHome', 'KeysStart', 'EarHome', 'EarStart', 'DrillRetry', 'KeysRetry', 'EarRetry', 'ScalesHome', 'ScalesChoose') { $PageOf[$id] = 'Home' }
-foreach ($id in 'DrillRecords', 'KeysRecords', 'EarRecords') { $PageOf[$id] = 'Records' }
+foreach ($id in 'TodayText', 'HomeContinue', 'DrillHome', 'DrillStart', 'KeysHome', 'KeysStart', 'EarHome', 'EarStart', 'DrillRetry', 'KeysRetry', 'EarRetry', 'IntervalsHome', 'IntervalsStart', 'IntervalsRetry', 'ScalesHome', 'ScalesChoose') { $PageOf[$id] = 'Home' }
+foreach ($id in 'DrillRecords', 'KeysRecords', 'EarRecords', 'IntervalsRecords', 'IntervalsAccuracy') { $PageOf[$id] = 'Records' }
 foreach ($id in 'LibrarySearch', 'LibraryList', 'LibraryCount', 'LibraryOpen', 'LibraryLevel', 'LibrarySort', 'LibraryAdd') { $PageOf[$id] = 'Library' }
 foreach ($id in 'SettingsImport', 'SettingsOmrImport', 'ThemeBox', 'ZoomDefaultBox', 'FingeringBox') { $PageOf[$id] = 'Settings' }
 foreach ($id in 'NavHome', 'NavLibrary', 'NavRecords', 'NavSettings', 'ProfileButton', 'DevicePill') { $PageOf[$id] = 'Shell' }
@@ -1886,15 +1889,44 @@ try {
     $records = Wait-Until { $t = Text 'EarRecords'; if ($t -like '*3/4 · Level 2*0 replays') { $t } } 15 'the Play it back set in 记录'
     Check ((Text 'KeysRecords') -notlike '*3/4*') "记录 lists it under Play it back only ($earHome; $records)"
     Click 'DisconnectButton'
+
+    # W45 (docs/ux.md Intervals and chords): the fake piano answers each prompt only once it heard it; it plays one wrong
+    # key in the first prompt (a miss), then every prompt right: three in a row reach level 2. Each prompt ends with
+    # sustain off and All Notes Off on the piano.
+    $intervalsFile = Join-Path $historyDir 'intervals-default.json'
+    Check ((Text 'IntervalsHome') -like 'Hear an interval*') "Intervals and chords starts with no sets ($(Text 'IntervalsHome'))"
+    Select-Device 'Fake piano, hears intervals (test)'
+    Click 'ConnectButton'
+    Wait-Until { (Find 'IntervalsStart').Current.IsEnabled } 15 'Start a set once the sets are read' | Out-Null
+    Click 'IntervalsStart'
+    $given = Wait-Until { $t = Text 'EarStarts'; if ($t -match '^Starts on [A-G]#?[0-9]$') { $t } } 15 'the first prompt'
+    Shot '14h-intervals' 400
+    $summary = Wait-Until { $t = Text 'DrillSummary'; if ($t) { $t } } 90 'the end of the Intervals and chords set'
+    Shot '14i-intervals-summary' 800
+    Check ($summary -like '3/4 right at the first try*' -and $summary -like '*0 replays*' -and $summary -like '*Median *' -and $summary -like '*Level 1 → 2 · Up and down*' -and $summary -match 'Missed: .+ · 1') "the set ($given) climbs to level 2 and names the missed interval: $($summary -replace "`n", ' / ')"
+    Check ((Text 'PageTitle') -eq 'Intervals and chords') "the drill screen is titled Intervals and chords ($(Text 'PageTitle'))"
+    $ivLog = (Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n"
+    $ivReleased = ([regex]::Matches($ivLog, 'Prompt \d+ released on the piano: sustain off, all notes off')).Count
+    Check ($ivLog -match 'Prompt \S+ right in \d+ ms after a miss') 'the wrong key in the first prompt is graded a miss, not right'
+    Check ($ivReleased -ge 4 -and $ivLog -notmatch 'Prompt \d+ NOT released on the piano') "every prompt ended with sustain off and All Notes Off on the piano ($ivReleased)"
+    $ivSets = @(Wait-Until { if (Test-Path $intervalsFile) { $s = @((Get-Content $intervalsFile -Raw | ConvertFrom-Json).sets); if ($s.Count) { ,$s } } } 15 'the saved Intervals and chords set')
+    Check ($ivSets.Count -eq 1 -and $ivSets[0].answered -eq 4 -and $ivSets[0].rightFirstTry -eq 3 -and $ivSets[0].startLevel -eq 1 -and $ivSets[0].endLevel -eq 2) 'the finished set is saved to the profile''s intervals file'
+    Click 'PracticeBack'
+    $ivHome = Wait-Until { $t = Text 'IntervalsHome'; if ($t -eq 'Last set: 3/4 · Level 2') { $t } } 15 'the last Intervals and chords set on Home'
+    $ivRecords = Wait-Until { $t = Text 'IntervalsRecords'; if ($t -like '*3/4 · Level 2*0 replays') { $t } } 15 'the Intervals and chords set in 记录'
+    Check (@((Text 'EarRecords') -split "`n").Count -eq 1 -and @($ivRecords -split "`n").Count -eq 1) "记录 lists it under Intervals and chords, apart from Play it back ($ivHome; $ivRecords)"
+    Click 'DisconnectButton'
     Click 'ProfileButton'
     (Wait-Until { Find-Pick 'Mia' } 15 'Mia in the picker').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     $miaEar = Wait-Until { if ((Text 'ProfileButton') -eq 'Profile: Mia') { $t = Text 'EarHome'; if ($t -like 'Short phrases*') { $t } } } 15 "Mia's Play it back card"
     Check ((Text 'EarRecords') -eq 'No sets yet.') "another profile has none of the Play it back sets ($miaEar)"
+    Check ((Text 'IntervalsHome') -like 'Hear an interval*' -and (Text 'IntervalsRecords') -eq 'No sets yet.') "another profile has none of the Intervals and chords sets ($(Text 'IntervalsHome'))"
     # M0 #331 R1 (and the same for note reading and finding keys): while Me's sets cannot be read (the files are locked) a
     # failed read is never taken for no sets: Start stays off, Try again reads them again, and once they are read each set
     # starts at the level reached; the files are never written.
     $locked = @(
         @{ File = $earFile; Home = 'EarHome'; Start = 'EarStart'; Retry = 'EarRetry'; Started = 'Play it back set started at level (\d)' },
+        @{ File = $intervalsFile; Home = 'IntervalsHome'; Start = 'IntervalsStart'; Retry = 'IntervalsRetry'; Started = 'Intervals and chords set started at level (\d)' },
         @{ File = $drillFile; Home = 'DrillHome'; Start = 'DrillStart'; Retry = 'DrillRetry'; Started = 'Note reading set started at level (\d)' },
         @{ File = $keysFile; Home = 'KeysHome'; Start = 'KeysStart'; Retry = 'KeysRetry'; Started = 'Finding keys set started at level (\d)' })
     function App-Log { (Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n" }

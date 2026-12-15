@@ -314,6 +314,7 @@ public sealed partial class MainWindow
         RecordsSongs.Visibility = Shown(s.Scores.Count > 0);
         RefreshDrillSets();
         RefreshEarSets();
+        RefreshIntervalSets();
         RefreshRecordsHotspots();
     }
 }
