@@ -97,6 +97,21 @@ public sealed class PendingEarSave(EarStore store, EarRecord set) : PendingWrite
     protected override async Task WriteAsync() => State = await Store.AddAsync(Set).ConfigureAwait(false);
 }
 
+/// <summary>A finished Intervals and chords set on its way into its profile's sets.</summary>
+public sealed class PendingIntervalSave(IntervalStore store, IntervalRecord set) : PendingWrite
+{
+    public IntervalStore Store { get; } = store;
+
+    public IntervalRecord Set { get; } = set;
+
+    /// <summary>The sets as saved, once the write went through.</summary>
+    public IntervalState? State { get; private set; }
+
+    protected override string Busy => "The Intervals and chords sets are still busy (another Piano Coach window may be using them).";
+
+    protected override async Task WriteAsync() => State = await Store.AddAsync(Set).ConfigureAwait(false);
+}
+
 /// <summary>
 /// A recorded take on its way into its profile's takes of the piece. A performance's take is written only once its History
 /// entry (<paramref name="after"/>) is: while that fails, the take is not written either (docs/ux.md "Performance").
@@ -174,6 +189,15 @@ public sealed class PendingSaves
         lock (_lock)
         {
             return _saves.OfType<PendingEarSave>().Where(s => s.Store == store).Aggregate(sets, (all, s) => EarHistory.Add(all, s.Set));
+        }
+    }
+
+    /// <summary>The Intervals and chords sets read from <paramref name="store"/> together with those finished and not written yet.</summary>
+    public IReadOnlyList<IntervalRecord> WithUnsaved(IntervalStore store, IReadOnlyList<IntervalRecord> sets)
+    {
+        lock (_lock)
+        {
+            return _saves.OfType<PendingIntervalSave>().Where(s => s.Store == store).Aggregate(sets, (all, s) => IntervalHistory.Add(all, s.Set));
         }
     }
 
