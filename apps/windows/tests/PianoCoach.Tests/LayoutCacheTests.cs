@@ -61,7 +61,7 @@ public sealed class LayoutCacheTests : IDisposable
         var fresh = ScoreDocument.Load(tk, xml, cache: cache);
         var file = Directory.GetFiles(_dir, "*.layout").Single();
         var bytes = File.ReadAllBytes(file);
-        foreach (var damaged in new[] { bytes[..(bytes.Length / 2)], [.. bytes, 0], [.. bytes.Take(40), .. Enumerable.Repeat((byte)0xFF, 64)] })
+        foreach (var damaged in new[] { bytes[..(bytes.Length / 2)], [.. bytes, 0], [.. bytes.Take(40), .. Enumerable.Repeat((byte)0xFF, 64)], Flipped(bytes) })
         {
             File.WriteAllBytes(file, damaged);
             Assert.Equal(Snapshot(fresh), Snapshot(ScoreDocument.Load(tk, xml, cache: cache)));
@@ -78,7 +78,15 @@ public sealed class LayoutCacheTests : IDisposable
     // A file that reads well but holds damaged text: one bad leading character in what is then parsed.
     private static string Spoil(string text) => "!" + text[1..];
 
-    public static TheoryData<string> Parts => ["timemap", "mei", "svg"];
+    public static TheoryData<string> Parts => ["timemap", "mei"];
+
+    // One bit changed in the middle (in a page's SVG for a layout of a long score): the hash no longer matches.
+    private static byte[] Flipped(byte[] bytes)
+    {
+        var copy = bytes.ToArray();
+        copy[copy.Length / 2] ^= 0x01;
+        return copy;
+    }
 
     [Theory]
     [MemberData(nameof(Parts))]
@@ -95,12 +103,7 @@ public sealed class LayoutCacheTests : IDisposable
         var fresh = ScoreDocument.Load(tk, xml, cache: cache);
         var key = Path.GetFileNameWithoutExtension(Directory.GetFiles(_dir, "*.layout").Single());
         var kept = cache.TryRead(key)!;
-        cache.Write(key, part switch
-        {
-            "timemap" => kept with { Timemap = Spoil(kept.Timemap) },
-            "mei" => kept with { Mei = Spoil(kept.Mei) },
-            _ => kept with { PageSvgs = [Spoil(kept.PageSvgs[0]), .. kept.PageSvgs.Skip(1)] },
-        });
+        cache.Write(key, part == "timemap" ? kept with { Timemap = Spoil(kept.Timemap) } : kept with { Mei = Spoil(kept.Mei) });
 
         Assert.Equal(Snapshot(fresh), Snapshot(ScoreDocument.Load(tk, xml, cache: cache)));
         Assert.Equivalent(Usable(kept), Usable(cache.TryRead(key)!));
@@ -110,7 +113,7 @@ public sealed class LayoutCacheTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ZoomPagesWhoseSvgDoesNotParseAreLaidOutAgainAndReplaced(bool pagesOnly)
+    public void DamagedZoomPagesAreLaidOutAgainAndReplaced(bool pagesOnly)
     {
         if (!VerovioTests.Init.Value)
         {
@@ -132,16 +135,15 @@ public sealed class LayoutCacheTests : IDisposable
             ScoreDocument.Load(tk, xml, 1200, cache: cache);
         }
 
-        var key = Path.GetFileNameWithoutExtension(Directory.GetFiles(_dir, "*.layout").Single());
-        var kept = cache.TryRead(key)!;
-        cache.Write(key, kept with { PageSvgs = [.. kept.PageSvgs.SkipLast(1), Spoil(kept.PageSvgs[^1])] });
+        var file = Directory.GetFiles(_dir, "*.layout").Single();
+        File.WriteAllBytes(file, Flipped(File.ReadAllBytes(file)));
 
         Assert.Equal(JsonSerializer.Serialize(fresh), JsonSerializer.Serialize(ScoreDocument.Render(tk, xml, 1200, cache: cache)));
         AssertKeptLayoutIsRead(tk, () => Assert.Equal(JsonSerializer.Serialize(fresh), JsonSerializer.Serialize(ScoreDocument.Render(tk, xml, 1200, cache: cache))));
     }
 
     // Verovio's generated ids differ between layouts: what a damaged layout is compared by after it is replaced.
-    private static object Usable(VerovioLayout layout) => new { layout.PageSvgs.Count, layout.UndrawnPages, layout.Pitches };
+    private static object Usable(VerovioLayout layout) => new { layout.Pages.Count, layout.UndrawnPages, layout.Pitches };
 
     // `read` with the toolkit holding another score: it reads a kept layout, not Verovio's.
     private static void AssertKeptLayoutIsRead(VerovioToolkit tk, Action read)
@@ -166,7 +168,10 @@ public sealed class LayoutCacheTests : IDisposable
     public void OnlyTheMostRecentlyUsedLayoutsAreKept()
     {
         var cache = new LayoutCache(_dir) { Keep = 2 };
-        var layout = new VerovioLayout("[]", "<mei/>", ["<svg/>"], new Dictionary<string, int> { ["n1"] = -1 }, new Dictionary<string, int> { ["n2"] = 61 });
+        var layout = new VerovioLayout("[]", "<mei/>",
+            [new SvgForDirect2D.Page("<svg/>", 1, 2, [new("m1", 0, 0.1, 0.2, 0.3, 0.4)], new Dictionary<string, int> { ["n1"] = 0 }, [new(0, 0.1, 0.4, 0.15, 0.35)], [new("n1", 0.2, 0.3)]),
+             new SvgForDirect2D.Page("<svg/>", 3, 4)],
+            new Dictionary<string, int> { ["n1"] = -1 }, new Dictionary<string, int> { ["n2"] = 61 });
         cache.Write("a", layout);
         File.SetLastWriteTimeUtc(Path.Combine(_dir, "a.layout"), DateTime.UtcNow.AddMinutes(-2));
         cache.Write("b", layout);
