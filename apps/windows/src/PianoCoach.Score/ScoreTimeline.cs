@@ -212,9 +212,12 @@ public sealed class ScoreTimeline
     /// <param name="meiXml">Verovio getMEI output.</param>
     /// <param name="pitchOf">Note id → MIDI pitch (Verovio getMIDIValuesForElement).</param>
     /// <param name="musicXml">The MusicXML Verovio loaded; when it is <c>score-partwise</c>, events follow R8.</param>
-    public static ScoreTimeline Parse(string timemapJson, string meiXml, Func<string, int> pitchOf, string? musicXml = null)
+    public static ScoreTimeline Parse(string timemapJson, string meiXml, Func<string, int> pitchOf, string? musicXml = null) =>
+        Parse(timemapJson, meiXml, pitchOf, musicXml is null ? null : PerformanceScore.TryParse(musicXml));
+
+    /// <param name="performance">The MusicXML Verovio loaded, already read (<see cref="PerformanceScore.TryParse"/>).</param>
+    public static ScoreTimeline Parse(string timemapJson, string meiXml, Func<string, int> pitchOf, PerformanceScore? performance)
     {
-        var performance = musicXml is null ? null : PerformanceScore.TryParse(musicXml);
         using var doc = JsonDocument.Parse(timemapJson);
         var entries = doc.RootElement.EnumerateArray().Select(e => new TimemapEntry
         {
@@ -228,8 +231,14 @@ public sealed class ScoreTimeline
         return new ScoreTimeline(entries, XDocument.Parse(meiXml), pitchOf, performance);
     }
 
-    /// <summary>Rule R8 for MusicXML (performance order), else rule R1.</summary>
-    public IReadOnlyList<ExpectedEvent> ExpectedEvents(Hands hands) => Performance is { } p ? PerformanceEvents(p, hands) : WrittenEvents(hands);
+    /// <summary>Rule R8 for MusicXML (performance order), else rule R1. Worked out once per hands selection.</summary>
+    public IReadOnlyList<ExpectedEvent> ExpectedEvents(Hands hands) =>
+        _expected.GetOrAdd(hands, h => (Performance is { } p ? PerformanceEvents(p, h) : WrittenEvents(h)).AsReadOnly());
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Hands, IReadOnlyList<ExpectedEvent>> _expected = new();
+    private IReadOnlyList<PlaybackNote>? _playback;
+    private IReadOnlyList<PlaybackNote>? _performancePlayback;
+    private IReadOnlyList<MeasureMark>? _measureMarks;
 
     /// <summary>Verovio staff number of the piano part's staff <paramref name="local"/> (1 or 2), or 0 if unknown.</summary>
     private int VerovioStaff(PerformanceScore p, int local)
@@ -293,6 +302,8 @@ public sealed class ScoreTimeline
         var late = OffsetKey(0.5);
         var early = OffsetKey(1.0 / 32);
         var fallback = new Dictionary<(int, long, int, string), List<(int Staff, string Id, int Seq)>>();
+        // The drawn notes of each (measure, pitch), in the order they were found, so a fallback looks at those only.
+        var drawnByPitch = drawn.ToLookup(d => (d.Key.Item1, d.Key.Item3));
         var writtenOrder = Enumerable.Range(0, events.Count).OrderBy(i => events[i].MeasureIndex).ThenBy(i => OffsetKey(events[i].Offset)).ThenBy(i => i).ToList();
         for (var n = 0; n < writtenOrder.Count; n++)
         {
@@ -317,8 +328,7 @@ public sealed class ScoreTimeline
                     limit = Math.Max(limit, next is null ? offset + OffsetKey(4) : OffsetKey(next.Offset) - 1);
                 }
 
-                var pick = drawn.Where(d => d.Key.Item1 == e.MeasureIndex && d.Key.Item3 == pitch
-                        && d.Key.Item2 >= offset - early && d.Key.Item2 <= limit)
+                var pick = drawnByPitch[(e.MeasureIndex, pitch)].Where(d => d.Key.Item2 >= offset - early && d.Key.Item2 <= limit)
                     .OrderBy(d => Math.Abs(d.Key.Item2 - offset))
                     .Select(d => d.Value.Where(x => !used.Contains(x.Id) && (!staffKnown || exact[i].Staves.Contains(x.Staff)))
                         .GroupBy(x => x.Staff).Select(g => g.MinBy(x => x.Seq)).ToList())
@@ -453,7 +463,9 @@ public sealed class ScoreTimeline
     }
 
     /// <summary>All notes of both staves for demo playback; a tie chain sounds once until its last note ends.</summary>
-    public IReadOnlyList<PlaybackNote> PlaybackNotes()
+    public IReadOnlyList<PlaybackNote> PlaybackNotes() => _playback ??= WrittenPlaybackNotes();
+
+    private IReadOnlyList<PlaybackNote> WrittenPlaybackNotes()
     {
         var onAt = new Dictionary<string, double>();
         var offAt = new Dictionary<string, double>();
@@ -496,7 +508,9 @@ public sealed class ScoreTimeline
     /// tempo map. Only the piano part sounds; <see cref="PlaybackNote.Staff"/> is its staff (1 = right, 2 = left).
     /// Without MusicXML this is <see cref="PlaybackNotes"/>.
     /// </summary>
-    public IReadOnlyList<PlaybackNote> PerformancePlaybackNotes()
+    public IReadOnlyList<PlaybackNote> PerformancePlaybackNotes() => _performancePlayback ??= OrderedPlaybackNotes();
+
+    private IReadOnlyList<PlaybackNote> OrderedPlaybackNotes()
     {
         if (Performance is not { } p)
         {
@@ -661,7 +675,9 @@ public sealed class ScoreTimeline
     /// tempo map, or the drawn order without MusicXML. <see cref="MeasureMark.MeasureId"/> is the drawn measure id;
     /// <see cref="MeasureMark.EndMs"/> is where the measure ends, so trailing rests stay in the performance span.
     /// </summary>
-    public IReadOnlyList<MeasureMark> PerformanceMeasureMarks()
+    public IReadOnlyList<MeasureMark> PerformanceMeasureMarks() => _measureMarks ??= MeasureMarks();
+
+    private IReadOnlyList<MeasureMark> MeasureMarks()
     {
         if (Performance is { } p)
         {

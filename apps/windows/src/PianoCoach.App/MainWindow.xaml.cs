@@ -257,7 +257,7 @@ public sealed partial class MainWindow : Window
         try
         {
             VerovioToolkit.UseLibraryFrom(verovioDir);
-            _loader = new ScoreLoader(new VerovioToolkit(Path.Combine(verovioDir, "data")));
+            _loader = new ScoreLoader(new VerovioToolkit(Path.Combine(verovioDir, "data")), new LayoutCache(Path.Combine(DataDir, "Layouts")));
         }
         catch (Exception e) when (e is DllNotFoundException or InvalidOperationException or EntryPointNotFoundException)
         {
