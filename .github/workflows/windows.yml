@@ -123,7 +123,15 @@ jobs:
         run: ./tests/ui/PerfE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Json "${{ github.workspace }}/out/perf/perf.json"
 
       - name: UI end-to-end with the fake piano and score import (UI Automation)
-        run: ./tests/ui/FakePianoE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Shots "${{ github.workspace }}/out/ui-shots"
+        # A run that hangs prints where the app's threads are and the end of its log, then fails.
+        run: |
+          $e2e = Start-Process pwsh -NoNewWindow -PassThru -ArgumentList '-NoProfile', '-File', './tests/ui/FakePianoE2E.ps1', '-App', "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe", '-Shots', "${{ github.workspace }}/out/ui-shots"
+          $null = $e2e.Handle # keeps the exit code readable
+          if ($e2e.WaitForExit([TimeSpan]::FromMinutes(42))) { exit $e2e.ExitCode }
+          dotnet tool install -g dotnet-stack | Out-Null
+          foreach ($p in Get-Process PianoCoach -ErrorAction SilentlyContinue) { dotnet-stack report -p $p.Id }
+          Get-ChildItem $env:TEMP -Directory -Filter 'pianocoach-e2e-*' | ForEach-Object { Get-ChildItem $_.FullName -Recurse -Filter 'app-*.log' } | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
+          throw 'The UI run hung'
 
       - name: Real-mode data isolation (PIANOCOACH_DATA_DIR)
         run: ./tests/ui/DataDirIsolationE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Build "b${{ github.run_number }}"
