@@ -1,7 +1,9 @@
 """Summarise the Apple performance benchmark (PerfBenchmarkUITests) as a Markdown table.
 
-The app writes one JSON-lines file per device and score (`<device>-<score>.jsonl`, see App/PerfProbe.swift). This
-prints a table for the CI step summary and writes the numbers as JSON. Budgets are shown against each number; with
+The app writes one JSON-lines file per device and score (`<device>-<score>.jsonl`, see App/PerfProbe.swift); the
+test writes the spans in which it only waited (`<device>-<score>.quiet`). XCTest's accessibility queries run on the
+app's main thread, so the main-thread budget holds only stalls that start in those spans; the longest of all is
+shown too. This prints a table for the CI step summary and writes the numbers as JSON. Budgets are shown against each number; with
 `--enforce` a missed budget fails the run.
 
 Usage: perf_report.py DIR [--json OUT] [--enforce]
@@ -67,6 +69,21 @@ def summarise(path: Path) -> dict:
         values("coldStart"),
         values("demoStart"),
     )
+    quiet_path = path.with_suffix(".quiet")
+    quiet = []
+    if quiet_path.exists():
+        quiet = [
+            json.loads(line)
+            for line in quiet_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+    stalls = [r for r in records if r.get("metric") == "stall"]
+
+    def in_quiet(stall: dict) -> bool:
+        start = stall["t"] - stall["ms"] / 1000
+        return any(q["from"] <= start <= q["to"] for q in quiet)
+
+    app_stalls = [s for s in stalls if in_quiet(s)]
     # The first screen's own start is the cold start, measured on its own.
     after_launch = [p["maxStallMs"] for p in phases if p["phase"] != "launch"]
     return {
@@ -82,12 +99,12 @@ def summarise(path: Path) -> dict:
         "noteP95Ms": percentile(notes, 0.95),
         "noteMaxMs": max(notes, default=None),
         "peakMB": max((p["peakMB"] for p in phases), default=None),
-        "maxStallMs": max(after_launch, default=None),
-        "stalls": [
-            {"phase": r["phase"], "ms": r["ms"]}
-            for r in records
-            if r.get("metric") == "stall"
-        ],
+        # Stalls are recorded from 50 ms: none in a quiet span means under that.
+        "maxStallMs": max((s["ms"] for s in app_stalls), default=0.0)
+        if quiet
+        else None,
+        "maxStallAnyMs": max(after_launch, default=None),
+        "stalls": [{"phase": s["phase"], "ms": s["ms"]} for s in app_stalls],
     }
 
 
@@ -106,7 +123,7 @@ def table(device: str, scores: dict[str, dict], missed: list[str]) -> list[str]:
         "",
         (
             "| Score | Cold start | Open | read / parse / layout / index / render (pages) | Zoom (engine) | "
-            "Page-turn stall | Demo start | Note→feedback p50 / p95 / max (n) | Peak MB | Max stall |"
+            "Page-turn stall | Demo start | Note→feedback p50 / p95 / max (n) | Peak MB | Max stall (any) |"
         ),
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
@@ -130,7 +147,7 @@ def table(device: str, scores: dict[str, dict], missed: list[str]) -> list[str]:
             f"| {score} | {fmt(s['coldStartMs'])} | {fmt(s['openMs'], BUDGETS['openMs'])} | {parts} | "
             f"{fmt(s['zoomMs'], BUDGETS['zoomMs'])} ({fmt(s['relayoutMs'])}) | "
             f"{fmt(s['pageTurnStallMs'], BUDGETS['pageTurnStallMs'])} | {fmt(s['demoStartMs'])} | "
-            f"{notes} | {fmt(s['peakMB'])} | {fmt(s['maxStallMs'], BUDGETS['maxStallMs'])} |"
+            f"{notes} | {fmt(s['peakMB'])} | {fmt(s['maxStallMs'], BUDGETS['maxStallMs'])} ({fmt(s['maxStallAnyMs'])}) |"
         )
         for key, budget in BUDGETS.items():
             value = s[key]
@@ -147,7 +164,10 @@ def table(device: str, scores: dict[str, dict], missed: list[str]) -> list[str]:
         stalls = ", ".join(
             f"{score} {st['phase']} {st['ms']:.0f} ms" for score, st in worst
         )
-        lines += [f"Longest main-thread stalls: {stalls}", ""]
+        lines += [
+            f"Longest main-thread stalls while the test only waited: {stalls}",
+            "",
+        ]
     return lines
 
 

@@ -28,8 +28,9 @@ final class PerfBenchmarkUITests: XCTestCase {
         continueAfterFailure = false
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         for (id, search, title) in Self.corpus {
-            let path = "\(directory)/\(device)-\(id).jsonl"
-            try? FileManager.default.removeItem(atPath: path)
+            let path = "\(directory)/\(device)-\(id)"
+            try? FileManager.default.removeItem(atPath: "\(path).jsonl")
+            try? FileManager.default.removeItem(atPath: "\(path).quiet")
             measure(path: path, search: search, title: title)
         }
     }
@@ -42,7 +43,7 @@ final class PerfBenchmarkUITests: XCTestCase {
     private func measure(path: String, search: String, title: String) {
         app = XCUIApplication()
         app.launchArguments = ["-fakePiano", "YES", "-uiTestFreshData", "YES"]
-        app.launchEnvironment["PERF_PROBE_OUT"] = path
+        app.launchEnvironment["PERF_PROBE_OUT"] = "\(path).jsonl"
         app.launch()
         let records = Records(path: path)
 
@@ -50,7 +51,8 @@ final class PerfBenchmarkUITests: XCTestCase {
         tapOnDetail(app.buttons["Connect piano"])
         tap(app.buttons["source.Fake Piano"])
         tap(app.buttons["Done"])
-        app.startFromDetail()
+        // Waited for through the app's records only: no accessibility queries while it lays the score out.
+        tap(app.buttons["detailStart"])
         XCTAssertTrue(records.wait(for: "open", count: 1, timeout: 60), "\(title): no first page")
 
         // Zoom in and back: two new layouts.
@@ -66,22 +68,28 @@ final class PerfBenchmarkUITests: XCTestCase {
         score.swipeUp()
         score.swipeUp()
         score.swipeDown()
-        sleep(1)
+        records.quiet(seconds: 1)
 
         // The fake piano plays the piece in wait mode: every note's feedback is timed.
         tap(app.buttons["fakePianoMenu"])
         tap(app.buttons["Play this piece"])
         XCTAssertTrue(
             records.wait(for: "noteFeedback", count: 20, timeout: 30), "\(title): fewer than 20 notes answered")
+        // A short piece may have ended already, and with it the script.
         tap(app.buttons["fakePianoMenu"])
-        tap(app.buttons["Stop script"])
+        let stop = app.buttons["Stop script"]
+        if stop.waitForExistence(timeout: 2) {
+            tap(stop)
+        } else {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        }
 
         // Listen: the demo's first note.
         tap(app.buttons["demoToggle"])
         XCTAssertTrue(records.wait(for: "demoStart", count: 1, timeout: 30), "\(title): the demo did not start")
-        sleep(2)
+        records.quiet(seconds: 2)
         app.goBack()
-        sleep(1)
+        records.quiet(seconds: 1)
         app.terminate()
     }
 
@@ -112,20 +120,43 @@ final class PerfBenchmarkUITests: XCTestCase {
     }
 }
 
-/// The app's timing records so far (one JSON object per line).
+/// The app's timing records so far (`<path>.jsonl`, one JSON object per line), and the spans in which this test
+/// only read them (`<path>.quiet`). XCTest's accessibility queries run on the app's main thread, so a stall
+/// outside those spans may be the test's; the report holds only the quiet ones to the budget.
 private struct Records {
     let path: String
 
     func count(_ metric: String) -> Int {
-        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return 0 }
+        guard let text = try? String(contentsOfFile: "\(path).jsonl", encoding: .utf8) else { return 0 }
         return text.split(separator: "\n").filter { $0.contains("\"metric\":\"\(metric)\"") }.count
     }
 
     func wait(for metric: String, count wanted: Int, timeout: TimeInterval) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
+        let from = Date()
+        let deadline = from.addingTimeInterval(timeout)
         while count(metric) < wanted, Date() < deadline {
-            usleep(200_000)
+            usleep(100_000)
         }
+        noteQuiet(from: from)
         return count(metric) >= wanted
+    }
+
+    /// Waits without touching the app.
+    func quiet(seconds: Double) {
+        let from = Date()
+        usleep(UInt32(seconds * 1_000_000))
+        noteQuiet(from: from)
+    }
+
+    private func noteQuiet(from: Date) {
+        let line = "{\"from\":\(from.timeIntervalSince1970),\"to\":\(Date().timeIntervalSince1970)}\n"
+        let file = "\(path).quiet"
+        if !FileManager.default.fileExists(atPath: file) {
+            FileManager.default.createFile(atPath: file, contents: nil)
+        }
+        guard let handle = FileHandle(forWritingAtPath: file) else { return }
+        defer { try? handle.close() }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: Data(line.utf8))
     }
 }
