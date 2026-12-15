@@ -167,7 +167,7 @@ $PageOf = @{}
 foreach ($id in 'RefreshButton', 'DeviceBox', 'ConnectButton', 'DisconnectButton', 'DeviceStatus', 'MidiActivity', 'ManageProfilesButton', 'AboutButton') { $PageOf[$id] = 'Settings' }
 foreach ($id in 'HistoryList', 'HistoryPlayTake', 'DeleteHistoryButton', 'ClearHistoryButton', 'HistoryStatus', 'RecordsSummary') { $PageOf[$id] = 'Records' }
 foreach ($id in 'TodayText', 'HomeContinue', 'DrillHome', 'DrillStart', 'KeysHome', 'KeysStart', 'EarHome', 'EarStart', 'DrillRetry', 'KeysRetry', 'EarRetry', 'IntervalsHome', 'IntervalsStart', 'IntervalsRetry', 'ScalesHome', 'ScalesChoose') { $PageOf[$id] = 'Home' }
-foreach ($id in 'DrillRecords', 'KeysRecords', 'EarRecords') { $PageOf[$id] = 'Records' }
+foreach ($id in 'DrillRecords', 'KeysRecords', 'EarRecords', 'IntervalsRecords', 'IntervalsAccuracy') { $PageOf[$id] = 'Records' }
 foreach ($id in 'LibrarySearch', 'LibraryList', 'LibraryCount', 'LibraryOpen', 'LibraryLevel', 'LibrarySort', 'LibraryAdd') { $PageOf[$id] = 'Library' }
 foreach ($id in 'SettingsImport', 'SettingsOmrImport', 'ThemeBox', 'ZoomDefaultBox', 'FingeringBox') { $PageOf[$id] = 'Settings' }
 foreach ($id in 'NavHome', 'NavLibrary', 'NavRecords', 'NavSettings', 'ProfileButton', 'DevicePill') { $PageOf[$id] = 'Shell' }
@@ -1914,7 +1914,7 @@ try {
     Click 'PracticeBack'
     $ivHome = Wait-Until { $t = Text 'IntervalsHome'; if ($t -eq 'Last set: 3/4 · Level 2') { $t } } 15 'the last Intervals and chords set on Home'
     $ivRecords = Wait-Until { $t = Text 'IntervalsRecords'; if ($t -like '*3/4 · Level 2*0 replays') { $t } } 15 'the Intervals and chords set in 记录'
-    Check ((Text 'EarRecords') -notlike '*3/4 · Level 2*0 replays*3/4*') "记录 lists it under Intervals and chords, apart from Play it back ($ivHome; $ivRecords)"
+    Check (@((Text 'EarRecords') -split "`n").Count -eq 1 -and @($ivRecords -split "`n").Count -eq 1) "记录 lists it under Intervals and chords, apart from Play it back ($ivHome; $ivRecords)"
     Click 'DisconnectButton'
     Click 'ProfileButton'
     (Wait-Until { Find-Pick 'Mia' } 15 'Mia in the picker').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
