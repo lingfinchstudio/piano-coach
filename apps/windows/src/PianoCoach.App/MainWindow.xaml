@@ -340,6 +340,15 @@
                         <TextBlock x:Name="DetailBest" AutomationProperties.AutomationId="DetailBest" TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                         <TextBlock x:Name="DetailAttribution" AutomationProperties.AutomationId="DetailAttribution" TextWrapping="Wrap" Margin="0,8,0,0"
                                    Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <!-- docs/ux.md Performance (#369): a failed read turns Start, Listen and Perform off; the notice reads again only on Try again. -->
+                        <StackPanel x:Name="DetailReadNotice" Visibility="Collapsed" Spacing="8" Margin="0,8,0,0">
+                            <TextBlock x:Name="DetailReadText" AutomationProperties.AutomationId="DetailReadText" TextWrapping="Wrap"
+                                       Text="Your practice history or settings for this piece could not be read." />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="DetailRetry" AutomationProperties.AutomationId="DetailRetry" Content="Try again" Click="OnDetailRetry" />
+                                <Button x:Name="DetailReadBack" AutomationProperties.AutomationId="DetailReadBack" Content="Back" Click="OnPracticeBack" />
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                         <Button x:Name="DetailListen" AutomationProperties.AutomationId="DetailListen" AutomationProperties.Name="Listen" Click="OnDetailListen"

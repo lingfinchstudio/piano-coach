@@ -67,7 +67,8 @@ public sealed partial class MainWindow
     /// <summary>Perform on a library piece's page: the performance screen in its ready state once the piece's settings are read.</summary>
     private void OnDetailPerform(object sender, RoutedEventArgs e)
     {
-        if (_score is null || _selection.Loading || ScoreBox.SelectedItem is not ScoreEntry entry || !Equals(_selection.CurrentKey, entry) || IsScale(entry))
+        if (_score is null || _selection.Loading || ScoreBox.SelectedItem is not ScoreEntry entry || !Equals(_selection.CurrentKey, entry) || IsScale(entry)
+            || ReadStateFor(entry) == ReadState.Failed)
         {
             return;
         }
@@ -434,7 +435,7 @@ public sealed partial class MainWindow
         PerformLine.Text = stage switch
         {
             PerformStage.Reading => "Reading your settings for this piece…",
-            PerformStage.ReadFailed => _historyReadFailed ? "Your practice history could not be read." : "Your settings for this piece could not be read.",
+            PerformStage.ReadFailed => "Your settings for this piece could not be read.",
             _ => PerformSetupText(),
         };
         PerformBegin.Visibility = Shown(stage is PerformStage.Reading or PerformStage.Ready);
@@ -456,7 +457,9 @@ public sealed partial class MainWindow
     {
         var entry = ScoreBox.SelectedItem as ScoreEntry;
         DetailPerform.Visibility = Shown(entry is not null && !IsScale(entry));
-        DetailPerform.IsEnabled = entry is not null && _score is not null && !_selection.Loading && Equals(_selection.CurrentKey, entry);
+        // Open while the reads are under way (Begin waits for them), off once one has failed (docs/ux.md #369).
+        DetailPerform.IsEnabled = entry is not null && _score is not null && !_selection.Loading && Equals(_selection.CurrentKey, entry)
+            && ReadStateFor(entry) != ReadState.Failed;
     }
 
     // ---- History: the performance's take ----

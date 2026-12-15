@@ -1,3 +1,5 @@
+using Microsoft.UI.Xaml;
+
 namespace PianoCoach.App;
 
 /// <summary>
@@ -27,9 +29,14 @@ public sealed partial class MainWindow
 
     private void SyncDetailRead()
     {
-        var ready = ScoreBox.SelectedItem is ScoreEntry entry && ReadStateFor(entry) == ReadState.Ready;
-        DetailStart.IsEnabled = DetailListen.IsEnabled = ready;
+        var state = ScoreBox.SelectedItem is ScoreEntry entry ? ReadStateFor(entry) : ReadState.Loading;
+        DetailStart.IsEnabled = DetailListen.IsEnabled = state == ReadState.Ready;
+        DetailReadNotice.Visibility = state == ReadState.Failed ? Visibility.Visible : Visibility.Collapsed;
+        SyncDetailPerform();
     }
+
+    /// <summary>Try again on the detail screen's notice: the only way a failed read is read again from there.</summary>
+    private void OnDetailRetry(object sender, RoutedEventArgs e) => RetryReads();
 
     private void RefreshReadState()
     {

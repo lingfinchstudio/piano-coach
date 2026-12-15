@@ -189,6 +189,16 @@ public sealed partial class MainWindow
         return new PendingSave(store, entry);
     }
 
+    /// <summary>In test mode a read of the history waits while a hold-history file is in the data folder (E2E: Perform while Loading).</summary>
+    private async Task HoldHistoryReadForTest()
+    {
+        var hold = Path.Combine(HistoryDir, "hold-history");
+        while (MidiInputService.FakePianoEnabled && !_closed && File.Exists(hold))
+        {
+            await Task.Delay(100);
+        }
+    }
+
     private Task LoadHistoryAsync() => _historyRead = ChangeHistoryAsync(CurrentStore, null, "Could not read the practice history");
 
     /// <summary>Applies a change on a worker (the store runs one at a time and always on the saved history), then shows the result.</summary>
@@ -197,6 +207,11 @@ public sealed partial class MainWindow
         if (store is null)
         {
             return;
+        }
+
+        if (change is null)
+        {
+            await HoldHistoryReadForTest();
         }
 
         try
