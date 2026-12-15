@@ -91,7 +91,7 @@ $columns = [ordered]@{
     'pageTurnMs' = 'page turn'; 'zoomFirstFrameMs' = 'zoom 1st frame'
     'zoomRelayoutMs' = 'zoom re-layout'; 'zoomTotalMs' = 'zoom total (incl. 250 ms debounce)'; 'zoomUiBlockMs' = 'zoom UI block'
     'demoStartMs' = 'demo start'; 'noteFeedbackMedianMs' = 'note → feedback p50'; 'noteFeedbackMaxMs' = 'note → feedback max'
-    'noteHandleMaxMs' = 'note handling max'; 'workingSetMb' = 'working set MB'
+    'noteHandleMaxMs' = 'note handling max'; 'noteScoreChanges' = 'notes that redrew the score (of 20)'; 'workingSetMb' = 'working set MB'
 }
 $names = ($r.scores | ForEach-Object { $_.score }) -join ' | '
 $rule = ($r.scores | ForEach-Object { '---:' }) -join '|'

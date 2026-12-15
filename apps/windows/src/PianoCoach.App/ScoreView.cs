@@ -93,6 +93,43 @@ public sealed partial class ScoreView : UserControl
         _canvas.Invalidate();
     }
 
+    // Redraws only the systems around these measures (a note's head, stem, accidentals and its measure's highlight are
+    // drawn inside its system): one note's feedback no longer redraws every page in view. Unknown places redraw it all.
+    private void InvalidateMeasures(List<(int Page, SvgForDirect2D.MeasureBox Box)?> measures)
+    {
+        if (measures.Count == 0)
+        {
+            return;
+        }
+
+        if (measures.Any(m => m is null || m.Value.Page >= _pages.Count))
+        {
+            InvalidateContent();
+            return;
+        }
+
+        Generation++;
+        foreach (var (page, box) in measures.Select(m => m!.Value).Distinct())
+        {
+            var w = _pages[page].Width * _draw;
+            var h = PageHeight(page);
+            var top = PageTop(page);
+            var (from, to) = _pages[page].Systems?.FirstOrDefault(s => s.Index == box.System) is { } system
+                ? (system.Top, system.Bottom)
+                : (box.Top, box.Bottom);
+            // Win2D rejects a region outside the canvas.
+            var pad = 0.03 * w;
+            var x0 = Math.Clamp(_left + (box.Left * w) - pad, 0, _canvas.Width);
+            var y0 = Math.Clamp(top + (from * h) - pad, 0, _canvas.Height);
+            var x1 = Math.Clamp(_left + (box.Right * w) + pad, x0, _canvas.Width);
+            var y1 = Math.Clamp(top + (to * h) + pad, y0, _canvas.Height);
+            if (x1 > x0 && y1 > y0)
+            {
+                _canvas.Invalidate(new Rect(x0, y0, x1 - x0, y1 - y0));
+            }
+        }
+    }
+
     public Color MeasureColor { get; set; } = Color.FromArgb(0x40, 0x1E, 0x90, 0xFF);
 
     /// <summary>The light tint of mistake hotspot measures (R10.6), distinct from the current measure.</summary>
@@ -298,8 +335,8 @@ public sealed partial class ScoreView : UserControl
 
         if (!Equals(next, _current))
         {
+            InvalidateMeasures([_current, next]);
             _current = next;
-            InvalidateContent();
         }
         ScrollToCurrent();
     }
@@ -489,10 +526,12 @@ public sealed partial class ScoreView : UserControl
     /// <summary>Replaces every note color with <paramref name="colors"/>; other notes go back to black.</summary>
     public void SetColors(IReadOnlyDictionary<string, Color> colors)
     {
+        var changed = new List<(int, SvgForDirect2D.MeasureBox)?>();
         foreach (var id in _colors.Keys.Where(id => !colors.ContainsKey(id)).ToList())
         {
             Apply(id, null);
             _colors.Remove(id);
+            changed.Add(MeasureOf(id));
         }
         foreach (var (id, color) in colors)
         {
@@ -503,9 +542,12 @@ public sealed partial class ScoreView : UserControl
 
             _colors[id] = color;
             Apply(id, color);
+            changed.Add(MeasureOf(id));
         }
-        InvalidateContent();
+        InvalidateMeasures(changed);
     }
+
+    private (int, SvgForDirect2D.MeasureBox)? MeasureOf(string id) => _measureOf.TryGetValue(id, out var m) ? m : null;
 
     private void OnPointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
@@ -572,7 +614,9 @@ public sealed partial class ScoreView : UserControl
             return;
         }
 
-        foreach (var doc in _documents)
+        // A note on a known page is looked for there only (a miss costs Win2D an exception per page).
+        IEnumerable<CanvasSvgDocument> docs = _measureOf.TryGetValue(id, out var at) && at.Page < _documents.Count ? [_documents[at.Page]] : _documents;
+        foreach (var doc in docs)
         {
             if (Find(doc, id) is not { } element)
             {

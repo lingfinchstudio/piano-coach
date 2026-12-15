@@ -12,7 +12,7 @@ function Score($name, $pages) {
     $s = [ordered]@{ score = $name; pages = $pages; notes = 100 }
     foreach ($k in 'openMs', 'verovioLoadMs', 'commitMs', 'firstDrawMs', 'svgDocumentsMs', 'openUiBlockMs', 'reopenMs', 'reopenUiBlockMs', 'workingSetMb',
         'pageTurnMs', 'pageTurnUiBlockMs', 'zoomFirstFrameMs', 'zoomRelayoutMs', 'zoomTotalMs', 'zoomUiBlockMs',
-        'demoFirstNoteMs', 'demoStartMs', 'demoUiBlockMs', 'noteFeedbackMedianMs', 'noteFeedbackMaxMs', 'noteHandleMaxMs', 'noteUiBlockMs') {
+        'demoFirstNoteMs', 'demoStartMs', 'demoUiBlockMs', 'noteFeedbackMedianMs', 'noteFeedbackMaxMs', 'noteHandleMaxMs', 'noteScoreChanges', 'noteUiBlockMs') {
         $s[$k] = 10
     }
     if ($pages -eq 1) { $s.pageTurnMs = $null }
