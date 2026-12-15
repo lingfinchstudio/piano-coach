@@ -2,11 +2,11 @@ package io.github.lingshf.pianocoach.ui
 
 import android.app.Application
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.lingshf.pianocoach.BuildConfig
 import io.github.lingshf.pianocoach.history.FileHistoryStore
 import io.github.lingshf.pianocoach.input.FakePiano
 import io.github.lingshf.pianocoach.input.MidiInput
@@ -28,8 +28,8 @@ import java.util.concurrent.Executors
 
 /** Binds [AppCore] to the Android adapters: Verovio, the Oboe synth and the MIDI input and output. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    /** The simulated piano, only in debuggable builds; release builds keep just the real devices. */
-    val fakePiano = if (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) FakePiano() else null
+    /** The simulated piano, only in debug and sideload builds; release builds keep just the real devices. */
+    val fakePiano = if (BuildConfig.FAKE_PIANO) FakePiano() else null
     val midi = MidiInput(app, listOfNotNull(fakePiano))
     internal val engine = ScoreEngine(app)
 
