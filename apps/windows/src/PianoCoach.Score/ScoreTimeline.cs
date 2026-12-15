@@ -45,13 +45,15 @@ public sealed class ScoreTimeline
     {
         Performance = performance;
         _entries = entries;
-        // Resolved now, while the toolkit still holds this score: later loads replace the toolkit's document.
+        // Resolved now, while the toolkit still holds this score: later loads replace the toolkit's document. The MEI
+        // spells nearly every pitch; asking Verovio note by note searches its document each time (about 50 s for 6700 notes).
+        var spelled = MeiPitches(mei);
         var pitches = new Dictionary<string, int>();
         foreach (var id in entries.SelectMany(e => e.On ?? []))
         {
             if (!pitches.ContainsKey(id))
             {
-                pitches[id] = pitchOf(id);
+                pitches[id] = OfNote(spelled, id) ?? pitchOf(id);
             }
         }
 
@@ -120,6 +122,71 @@ public sealed class ScoreTimeline
 
     private readonly Dictionary<string, int> _measureIndex;
     private readonly HashSet<string> _graceIds = [];
+
+    /// <summary>
+    /// MIDI pitch of each MEI note that spells it plainly: <c>pname</c>, <c>oct</c> (or <c>oct.ges</c>) and its
+    /// accidental (<c>accid.ges</c> or <c>accid</c>, on the note or its &lt;accid&gt;); under an 8va Verovio writes the
+    /// sounding octave as <c>oct.ges</c>. Left out when the score transposes (<c>trans.semi</c>): Verovio is asked then.
+    /// </summary>
+    public static Dictionary<string, int> MeiPitches(XDocument mei)
+    {
+        var pitches = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (mei.Descendants().Any(e => e.Attribute("trans.semi") is not null))
+        {
+            return pitches;
+        }
+
+        foreach (var note in mei.Descendants(Mei + "note"))
+        {
+            var id = XmlId(note);
+            var step = ((string?)note.Attribute("pname")) switch
+            {
+                "c" => 0,
+                "d" => 2,
+                "e" => 4,
+                "f" => 5,
+                "g" => 7,
+                "a" => 9,
+                "b" => 11,
+                _ => (int?)null,
+            };
+            var octText = (string?)note.Attribute("oct.ges") ?? (string?)note.Attribute("oct");
+            var accid = note.Element(Mei + "accid");
+            var accidText = (string?)note.Attribute("accid.ges") ?? (string?)accid?.Attribute("accid.ges")
+                ?? (string?)note.Attribute("accid") ?? (string?)accid?.Attribute("accid");
+            int? alter = accidText switch
+            {
+                null or "n" or "nf" or "ns" => 0,
+                "s" => 1,
+                "f" => -1,
+                "ss" or "x" => 2,
+                "ff" => -2,
+                "ts" or "sx" => 3,
+                "tf" => -3,
+                _ => null,
+            };
+            if (id is not null && step is { } s && alter is { } a && int.TryParse(octText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var oct))
+            {
+                pitches[id] = ((oct + 1) * 12) + s + a;
+            }
+        }
+
+        return pitches;
+    }
+
+    /// <summary>
+    /// The spelled pitch of a timemap note id; a repeat Verovio plays again names its copies <c>id-rendN</c>, which sound
+    /// as the written note.
+    /// </summary>
+    public static int? OfNote(IReadOnlyDictionary<string, int> spelled, string id) =>
+        spelled.TryGetValue(id, out var pitch) || (WrittenNoteOf(id) is { } written && spelled.TryGetValue(written, out pitch)) ? pitch : null;
+
+    /// <summary>The written note id of a repeat copy Verovio names <c>id-rendN</c>, else null.</summary>
+    public static string? WrittenNoteOf(string id)
+    {
+        var rend = id.LastIndexOf("-rend", StringComparison.Ordinal);
+        return rend > 0 && id.Length > rend + 5 && id.AsSpan(rend + 5).IndexOfAnyExceptInRange('0', '9') < 0 ? id[..rend] : null;
+    }
 
     /// <summary>A grace note in Verovio's MEI: its own @grace, or that of its chord or grace group.</summary>
     public static bool IsMeiGrace(XElement note) =>

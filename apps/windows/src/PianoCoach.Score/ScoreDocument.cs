@@ -38,10 +38,23 @@ public sealed class ScoreDocument
         SetLayout(toolkit, pageWidth, scale);
         var timeline = toolkit.LoadTimeline(musicXml);
         var pages = RenderPages(toolkit, musicXml);
+        // The drawn pages already name their notes. Verovio's repeat copies (id-rendN) are on no page, as it says itself.
+        // Verovio is asked only for any other id (one call per note was most of the load time of a long score).
+        var drawn = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = pages.Count - 1; i >= 0; i--)
+        {
+            foreach (var id in pages[i].MeasureOfNote?.Keys ?? [])
+            {
+                drawn[id] = i;
+            }
+        }
+
         var map = new Dictionary<string, int>();
         foreach (var id in timeline.PlaybackNotes().SelectMany(n => n.NoteIds).Distinct())
         {
-            map[id] = toolkit.GetPageWithElement(id) - 1;
+            map[id] = drawn.TryGetValue(id, out var page) ? page
+                : ScoreTimeline.WrittenNoteOf(id) is not null ? -1
+                : toolkit.GetPageWithElement(id) - 1;
         }
 
         return new ScoreDocument(musicXml, timeline, pages, map);
