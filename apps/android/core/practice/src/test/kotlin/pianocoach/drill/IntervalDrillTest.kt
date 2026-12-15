@@ -333,4 +333,28 @@ class IntervalDrillTest {
         val bad = """{"version":1,"sets":[{"finishedAt":1,"answered":1,"rightFirstTry":2,"replays":0,"startLevel":1,"endLevel":1}]}"""
         assertEquals(emptyList<IntervalRecord>(), IntervalFile.decode(bad))
     }
+
+    @Test
+    fun meiWritesTheNotesInSoundingOrderOrOneChordOnTheirClef() {
+        val down = DrillNotation.mei(IntervalPrompt(EarKind(EarItem.MAJOR_3RD, EarDirection.DOWN), 60))
+        assertTrue(down.contains("""clef.shape="G" clef.line="2""""))
+        assertTrue(
+            down.contains("""<note xml:id="interval-n1" pname="e" oct="4" dur="4"/><note xml:id="interval-n0" pname="c" oct="4" dur="4"/>"""),
+            down,
+        )
+        assertFalse(down.contains("chord") || down.contains("meter"))
+
+        val up = DrillNotation.mei(IntervalPrompt(EarKind(EarItem.MAJOR_3RD, EarDirection.UP), 62))
+        assertTrue(up.contains("""<note xml:id="interval-n1" pname="f" oct="4" accid="s" dur="4"/>"""), up)
+
+        val chord = DrillNotation.mei(IntervalPrompt(EarKind(EarItem.MINOR_TRIAD, EarDirection.TOGETHER), 50))
+        assertTrue(chord.contains("""clef.shape="F" clef.line="4""""))
+        assertTrue(
+            chord.contains(
+                """<chord xml:id="interval-chord" dur="2"><note xml:id="interval-n0" pname="d" oct="3"/>""" +
+                    """<note xml:id="interval-n1" pname="f" oct="3"/><note xml:id="interval-n2" pname="a" oct="3"/></chord>""",
+            ),
+            chord,
+        )
+    }
 }
