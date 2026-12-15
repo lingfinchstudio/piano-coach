@@ -231,8 +231,8 @@ def table(
         f"### {device}",
         "",
         (
-            "| Score | Cold start | Open | read / parse / layout / index / render (pages) | Zoom (engine) | "
-            "Page-turn stall | Demo start | Note→feedback p50 / p95 / max (timed, missing, excluded) | Peak MB | "
+            "| Score | Cold start (to first appear) | Open | read / parse / layout / index / render (pages) | Zoom (engine) | "
+            "Page turn (longest main-thread stall while scrolling) | Demo start | Note→feedback p50 / p95 / max (timed, missing, excluded) | Peak MB | "
             "Max stall (any) |"
         ),
         "|---|---|---|---|---|---|---|---|---|---|",
@@ -299,7 +299,8 @@ def main() -> int:
         (
             "Budgets: open < 1000 ms to the first page drawn; zoom (to its first page drawn) and page turn < 100 ms; "
             "note → the frame showing that note p95 < 20 ms; main thread never blocked > 100 ms. Drawn = the first "
-            "display refresh after that frame. Simulator numbers on a shared CI runner: compare runs, not devices."
+            "display refresh after that frame (a display-link proxy, not the panel). Cold start ends when the first "
+            "screen appears, not at its first presented frame. Simulator numbers on a shared CI runner: compare runs, not devices."
         ),
         "",
     ]
