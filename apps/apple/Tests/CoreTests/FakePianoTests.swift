@@ -213,22 +213,22 @@ struct FakeScriptRunnerTests {
         var value: Bool { lock.withLock { done } }
     }
 
-    @Test func nothingIsSentOrControlledAfterCancel() async throws {
+    @Test func nothingIsSentOrControlledAfterCancel() {
         let log = Log()
         let runner = FakeScriptRunner()
-        let script = FakePianoScript(
-            name: "long",
-            steps: (0..<20).map { .init(atMs: Int64($0) * 20, action: .noteOn(pitch: 60, velocity: 80)) }
-                + [.init(atMs: 400, action: .pause)])
+        // Three notes at once, then the rest long after: the cancel lands in the gap however slow the runner.
+        let early = (0..<3).map { FakePianoScript.Step(atMs: Int64($0) * 20, action: .noteOn(pitch: 60, velocity: 80)) }
+        let late = (0..<17).map {
+            FakePianoScript.Step(atMs: 20_000 + Int64($0) * 20, action: .noteOn(pitch: 62, velocity: 80))
+        }
+        let script = FakePianoScript(name: "long", steps: early + late + [.init(atMs: 21_000, action: .pause)])
         let done = Done()
         runner.start(script, send: log.add, control: { log.add($0) }, finished: done.set)
-        try await Task.sleep(for: .milliseconds(100))
+        #expect(Self.hold { log.all.count == early.count })
         runner.cancel()
-        let count = log.all.count
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(done.value)
-        #expect(log.all.count == count)
-        #expect(count < 20)
+        // The runner sees the cancel within one sleep slice and ends without sending the rest.
+        #expect(Self.hold { done.value })
+        #expect(log.all.map(\.0) == early.map(\.action))
     }
 
     /// Steps after `start` follow the moment the app actually started.
