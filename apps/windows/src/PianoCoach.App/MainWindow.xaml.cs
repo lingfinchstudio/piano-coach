@@ -208,6 +208,7 @@ public sealed partial class MainWindow : Window
         LoadScoreList();
         _ = StartProfilesAsync();
         _ = Task.Run(DeletePendingOmrFolders); // recognition folders a cancel could not remove last time
+        StartPerfRun();
     }
 
     private long Now => _clock.ElapsedMilliseconds;
@@ -665,6 +666,7 @@ public sealed partial class MainWindow : Window
     {
         var loader = _loader!;
         _score = score;
+        _perfCommittedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         UseFingeringOf(score);
         Score.SetPages(_score.Pages, width => loader.RenderAsync(score.MusicXml, width, score.Timeline.MeasureIds));
         RefreshPreview();
