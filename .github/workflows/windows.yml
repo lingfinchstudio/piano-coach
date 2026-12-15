@@ -116,6 +116,9 @@ jobs:
             throw "Published $notices differs from native/verovio-third-party-notices.txt"
           }
 
+      - name: Performance report checks (fails closed on missing numbers)
+        run: ./tests/ui/PerfE2E.Checks.ps1
+
       - name: Performance (fixed corpus; table in the run summary)
         run: ./tests/ui/PerfE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Json "${{ github.workspace }}/out/perf/perf.json"
 
