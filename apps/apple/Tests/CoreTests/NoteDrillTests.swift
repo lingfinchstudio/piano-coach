@@ -495,6 +495,72 @@ struct DrillSetsTests {
         #expect(await disk.sets?.count == 3)
     }
 
+    /// Numbers the reads, so a test can hold back only the first one.
+    actor Calls {
+        private var count = 0
+        func next() -> Int {
+            count += 1
+            return count
+        }
+    }
+
+    /// A read started before a deletion attempt is stale even when the deletion fails: a fresh read brings the
+    /// sets back, and the stale one, ending late, changes and writes nothing.
+    @Test func aReadFromBeforeAFailedDeletionIsDroppedForAFreshOne() async {
+        let disk = Disk([Self.set(1)])
+        let gate = Gate()
+        let calls = Calls()
+        let ledger = DrillSetsLedger(
+            read: { _ in
+                let call = await calls.next()
+                let sets = try await disk.read()
+                if call == 1 { await gate.wait() }
+                return sets
+            }, write: { _, sets in await disk.write(sets) })
+        let stale = Task { await ledger.load("mia") }
+        while await disk.reads == 0 { await Task.yield() }
+        await disk.write([Self.set(2), Self.set(1)])
+        await #expect(throws: DeleteFailed.self) {
+            try await ledger.deleting(profileId: "mia") { throw DeleteFailed() }
+        }
+        await ledger.load("mia")
+        #expect(ledger.sets(profileId: "mia") == [Self.set(2), Self.set(1)])
+        await gate.release()
+        await stale.value
+        await ledger.settle()
+        #expect(ledger.sets(profileId: "mia") == [Self.set(2), Self.set(1)], "the stale read was applied")
+        let after = (await disk.reads, await disk.writes)
+        #expect(after.0 == 2 && after.1 == 1, "the stale read wrote or was not replaced")
+    }
+
+    /// The drill's start (`NoteDrillScreen.start`): of two starts waiting for the same read, only the latest goes
+    /// on once it ends; the earlier one does nothing.
+    @Test func anEarlierDrillStartWhoseReadEndsLateDoesNothing() async {
+        let disk = Disk([Self.set(5, end: 3)])
+        let gate = Gate()
+        let ledger = DrillSetsLedger(
+            read: { _ in
+                await gate.wait()
+                return try await disk.read()
+            }, write: { _, sets in await disk.write(sets) })
+        let starts = LatestSelection()
+        var started: [String] = []
+        let first = Task {
+            if await starts.choose({ await ledger.load("mia") }) { started.append("first") }
+        }
+        await Task.yield()
+        let again = Task {
+            if await starts.choose({ await ledger.load("mia") }) { started.append("again") }
+        }
+        await Task.yield()
+        await gate.release()
+        await first.value
+        await again.value
+        #expect(started == ["again"], "an earlier start went on after a later one")
+        #expect(ledger.startLevel("mia", kind: .notes) == 3)
+        #expect(await disk.reads == 1)
+    }
+
     @Test func aDeletedProfileTakesItsSetsAlong() throws {
         let dir = Self.directory()
         defer { try? FileManager.default.removeItem(at: dir) }
