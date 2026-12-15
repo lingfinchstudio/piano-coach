@@ -116,6 +116,9 @@ jobs:
             throw "Published $notices differs from native/verovio-third-party-notices.txt"
           }
 
+      - name: Performance (fixed corpus; table in the run summary)
+        run: ./tests/ui/PerfE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Json "${{ github.workspace }}/out/perf/perf.json"
+
       - name: UI end-to-end with the fake piano and score import (UI Automation)
         run: ./tests/ui/FakePianoE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Shots "${{ github.workspace }}/out/ui-shots"
 
@@ -129,6 +132,14 @@ jobs:
           path: out/ui-shots
           if-no-files-found: ignore
           retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-perf
+          path: out/perf
+          if-no-files-found: ignore
+          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:

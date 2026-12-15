@@ -132,7 +132,9 @@ public sealed partial class MainWindow
         var marks = Marks.Of(entry.Piece.Id); // read here: a warning about the file is shown on the UI thread
         var display = _fingering;
         var shown = await Task.Run(() => WithFingering(musicXml, marks, display));
+        var loading = System.Diagnostics.Stopwatch.GetTimestamp();
         var doc = await loader.LoadAsync(shown, Score.WantedPageWidth);
+        _perfLoadMs = System.Diagnostics.Stopwatch.GetElapsedTime(loading).TotalMilliseconds;
         _plainXmlOf.AddOrUpdate(doc, musicXml);
         return doc;
     }

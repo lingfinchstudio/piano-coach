@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Svg;
@@ -10,6 +11,9 @@ using Windows.Foundation;
 using Windows.UI;
 
 namespace PianoCoach.App;
+
+/// <summary>A drawing pass of <see cref="ScoreView"/>: when it ended (<see cref="Stopwatch"/> timestamp), its time, and the part spent building page documents.</summary>
+public readonly record struct ScoreDrawn(long At, double DrawMs, double DocumentsMs);
 
 /// <summary>
 /// Draws Verovio pages (normalized SVG) stacked vertically and colors notes by id. The zoom (50–200%, 100% = one SVG
@@ -68,6 +72,17 @@ public sealed partial class ScoreView : UserControl
 
     /// <summary>Raised when the zoom changes (buttons, keys, Ctrl + wheel or pinch).</summary>
     public event EventHandler? ZoomChanged;
+
+    /// <summary>Raised after each drawing pass (the perf run times feedback by it).</summary>
+    public event Action<ScoreDrawn>? Drawn;
+
+    /// <summary>Raised when a new layout is shown, with the <see cref="Stopwatch"/> timestamp its Verovio work started.</summary>
+    public event Action<long>? LaidOut;
+
+    /// <summary>Pages in the current layout.</summary>
+    public int PageCount => _pages.Count;
+
+    private double _documentsMs;
 
     public Color MeasureColor { get; set; } = Color.FromArgb(0x40, 0x1E, 0x90, 0xFF);
 
@@ -223,6 +238,7 @@ public sealed partial class ScoreView : UserControl
         }
 
         var generation = ++_renderGeneration;
+        var started = Stopwatch.GetTimestamp();
         var width = WantedPageWidth;
         var (pages, error) = await ScoreRelayout.TryAsync(render, width);
         if (generation != _renderGeneration || render != _renderer)
@@ -255,6 +271,7 @@ public sealed partial class ScoreView : UserControl
         {
             ShowCurrent();
         }
+        LaidOut?.Invoke(started);
         ScheduleRender(); // the view may have changed again while Verovio worked
     }
 
@@ -581,22 +598,27 @@ public sealed partial class ScoreView : UserControl
 
     private void OnRegionsInvalidated(CanvasVirtualControl sender, CanvasRegionsInvalidatedEventArgs args)
     {
+        var start = Stopwatch.GetTimestamp();
+        _documentsMs = 0;
         foreach (var region in args.InvalidatedRegions)
         {
             using var ds = sender.CreateDrawingSession(region);
             Draw(sender, ds, region);
         }
+        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs));
     }
 
     private void Draw(CanvasVirtualControl sender, CanvasDrawingSession ds, Rect region)
     {
         if (_documents is null)
         {
+            var start = Stopwatch.GetTimestamp();
             _documents = [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
             foreach (var (id, color) in _colors)
             {
                 Apply(id, color);
             }
+            _documentsMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         }
         foreach (var (page, box) in Tinted())
         {
