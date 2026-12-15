@@ -134,10 +134,10 @@ public sealed partial class MainWindow
     /// <summary>The drill screen's end of an Intervals and chords set: Again only once the sets are read, else the notice with Try again and Back.</summary>
     private void RefreshIntervalScreenRead()
     {
-        var failed = _hearIntervals && _intervals is null && _intervalReadFailed;
-        DrillReadNotice.Visibility = Shown(failed);
+        var end = DrillEnd.Of(_hearIntervals, _intervals is not null, _intervalReadFailed, _intervalLoaded);
+        DrillReadNotice.Visibility = Shown(end.ReadNotice);
         DrillReadRetry.IsEnabled = !_intervalReading;
-        DrillAgain.IsEnabled = !_hearIntervals || _intervalLoaded;
+        DrillAgain.IsEnabled = end.AgainEnabled;
     }
 
     private void StartIntervals()
