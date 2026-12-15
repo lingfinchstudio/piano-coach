@@ -6,7 +6,7 @@ namespace PianoCoach.Score;
 /// <summary>
 /// Verovio's own output for one score at one layout: its timemap, its MEI, its pages' SVG, and what it was asked note by
 /// note (the page of a played note no page draws, the pitch of a note the MEI does not spell). With it a score opens
-/// without Verovio (which is most of a long score's load time).
+/// without Verovio loading, laying out or rendering it (which is most of a long score's load time).
 /// </summary>
 public sealed record VerovioLayout(
     string Timemap,
@@ -17,7 +17,8 @@ public sealed record VerovioLayout(
 
 /// <summary>
 /// Keeps <see cref="VerovioLayout"/>s on disk, one file per key (a hash of the MusicXML, the layout and Verovio's version),
-/// the <see cref="Keep"/> most recently used. A file that cannot be read is treated as missing and removed; a failure to
+/// the <see cref="Keep"/> most recently used. A file that cannot be read is treated as missing and removed (as is one
+/// whose content then does not parse, see <see cref="Remove"/>); a failure to
 /// write only means the next load asks Verovio again.
 /// </summary>
 public sealed class LayoutCache(string directory)
@@ -107,6 +108,9 @@ public sealed class LayoutCache(string directory)
         var count = reader.ReadInt32();
         return count >= 0 && count <= reader.BaseStream.Length - reader.BaseStream.Position ? count : throw new InvalidDataException("Bad count");
     }
+
+    /// <summary>Forgets a layout whose content turned out unusable (the file itself read well).</summary>
+    public void Remove(string key) => TryDelete(PathOf(key));
 
     public void Write(string key, VerovioLayout layout)
     {

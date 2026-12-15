@@ -75,6 +75,83 @@ public sealed class LayoutCacheTests : IDisposable
         }
     }
 
+    // A file that reads well but holds damaged text: one bad leading character in what is then parsed.
+    private static string Spoil(string text) => "!" + text[1..];
+
+    public static TheoryData<string> Parts => ["timemap", "mei", "svg"];
+
+    [Theory]
+    [MemberData(nameof(Parts))]
+    public void ALayoutWhoseTextDoesNotParseIsLaidOutAgainAndReplaced(string part)
+    {
+        if (!VerovioTests.Init.Value)
+        {
+            return;
+        }
+
+        using var tk = new VerovioToolkit(Path.Combine(VerovioTests.Dir!, "data"));
+        var xml = LibraryCatalogTests.Xml("chopin-nocturne-op9-no2");
+        var cache = new LayoutCache(_dir);
+        var fresh = ScoreDocument.Load(tk, xml, cache: cache);
+        var key = Path.GetFileNameWithoutExtension(Directory.GetFiles(_dir, "*.layout").Single());
+        var kept = cache.TryRead(key)!;
+        cache.Write(key, part switch
+        {
+            "timemap" => kept with { Timemap = Spoil(kept.Timemap) },
+            "mei" => kept with { Mei = Spoil(kept.Mei) },
+            _ => kept with { PageSvgs = [Spoil(kept.PageSvgs[0]), .. kept.PageSvgs.Skip(1)] },
+        });
+
+        Assert.Equal(Snapshot(fresh), Snapshot(ScoreDocument.Load(tk, xml, cache: cache)));
+        Assert.Equivalent(Usable(kept), Usable(cache.TryRead(key)!));
+        AssertKeptLayoutIsRead(tk, () => Assert.Equal(Snapshot(fresh), Snapshot(ScoreDocument.Load(tk, xml, cache: cache))));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ZoomPagesWhoseSvgDoesNotParseAreLaidOutAgainAndReplaced(bool pagesOnly)
+    {
+        if (!VerovioTests.Init.Value)
+        {
+            return;
+        }
+
+        using var tk = new VerovioToolkit(Path.Combine(VerovioTests.Dir!, "data"));
+        var xml = LibraryCatalogTests.Xml("chopin-nocturne-op9-no2");
+        var cache = new LayoutCache(_dir);
+
+        // Pages only (a zoom) or a full load at that width: either is what a zoom to that width reads.
+        var fresh = ScoreDocument.Render(tk, xml, 1200);
+        if (pagesOnly)
+        {
+            ScoreDocument.Render(tk, xml, 1200, cache: cache);
+        }
+        else
+        {
+            ScoreDocument.Load(tk, xml, 1200, cache: cache);
+        }
+
+        var key = Path.GetFileNameWithoutExtension(Directory.GetFiles(_dir, "*.layout").Single());
+        var kept = cache.TryRead(key)!;
+        cache.Write(key, kept with { PageSvgs = [.. kept.PageSvgs.SkipLast(1), Spoil(kept.PageSvgs[^1])] });
+
+        Assert.Equal(JsonSerializer.Serialize(fresh), JsonSerializer.Serialize(ScoreDocument.Render(tk, xml, 1200, cache: cache)));
+        AssertKeptLayoutIsRead(tk, () => Assert.Equal(JsonSerializer.Serialize(fresh), JsonSerializer.Serialize(ScoreDocument.Render(tk, xml, 1200, cache: cache))));
+    }
+
+    // Verovio's generated ids differ between layouts: what a damaged layout is compared by after it is replaced.
+    private static object Usable(VerovioLayout layout) => new { layout.PageSvgs.Count, layout.UndrawnPages, layout.Pitches };
+
+    // `read` with the toolkit holding another score: it reads a kept layout, not Verovio's.
+    private static void AssertKeptLayoutIsRead(VerovioToolkit tk, Action read)
+    {
+        ScoreDocument.Load(tk, File.ReadAllText(Path.Combine(FixtureTests.FixturesDir, "scores", "c-major-scale.musicxml")));
+        var pages = tk.PageCount;
+        read();
+        Assert.Equal(pages, tk.PageCount);
+    }
+
     [Fact]
     public void TheKeyIsTheScoreTheOptionsAndTheVerovioVersion()
     {
