@@ -5,11 +5,17 @@ import XCTest
 @MainActor
 extension XCUIApplication {
     /// Opens Home, Library or History from the sidebar (`sidebar.home`, `sidebar.library`, `sidebar.history`).
-    func openSection(_ section: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// Going back stops at `shown` when it is the section's screen: on iPhone, selecting the section that is
+    /// already selected again from the sidebar can leave a row tapped right after it without effect (run
+    /// 49476402672).
+    func openSection(
+        _ section: String, unless shown: XCUIElement? = nil, file: StaticString = #filePath, line: UInt = #line
+    ) {
         let row = descendants(matching: .any)["sidebar.\(section)"].firstMatch
         // The first top-level screen shows once the profiles are read.
         _ = row.waitForExistence(timeout: 2) || buttons["openSettings"].waitForExistence(timeout: 30)
         for _ in 0..<4 where !(row.exists && row.isHittable) {
+            if let shown, shown.exists { return }
             // The practice screen has its own top bar instead of a navigation bar.
             let practiceBack = buttons["practiceBack"]
             let back = practiceBack.exists ? practiceBack : navigationBars.buttons.element(boundBy: 0)
@@ -24,7 +30,7 @@ extension XCUIApplication {
     /// Opens the Library, unless it is already showing, and waits for its search field.
     func openLibrary(file: StaticString = #filePath, line: UInt = #line) {
         if !(navigationBars["Library"].exists && searchFields.firstMatch.exists) {
-            openSection("library", file: file, line: line)
+            openSection("library", unless: navigationBars["Library"], file: file, line: line)
         }
         XCTAssertTrue(
             searchFields.firstMatch.waitForExistence(timeout: 30), "the Library did not open", file: file, line: line)
@@ -66,6 +72,10 @@ extension XCUIApplication {
         openLibrary(file: file, line: line)
         let row = staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), "no Library row \(title)", file: file, line: line)
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: row)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [hittable], timeout: 10), .completed, "the Library row \(title) cannot be tapped",
+            file: file, line: line)
         row.tap()
         XCTAssertTrue(
             buttons["detailStart"].waitForExistence(timeout: 30), "the detail of \(title) did not open", file: file,
