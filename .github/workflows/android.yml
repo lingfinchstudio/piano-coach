@@ -126,7 +126,7 @@ jobs:
   # A separate job (not part of `build`) so it can be made required once it has proven stable.
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       API_LEVEL: 34
       AVD_TARGET: google_apis

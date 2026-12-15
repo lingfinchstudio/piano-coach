@@ -22,6 +22,8 @@ import io.github.lingshf.pianocoach.score.ScoreInfo
 import io.github.lingshf.pianocoach.score.ScorePage
 import io.github.lingshf.pianocoach.ui.AppViewModel
 import io.github.lingshf.pianocoach.ui.PageRenderer
+import io.github.lingshf.pianocoach.ui.ReadState
+import io.github.lingshf.pianocoach.ui.Screen
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -123,7 +125,13 @@ class PerfBenchmarkTest {
     ) {
         val end = SystemClock.uptimeMillis() + timeoutMs
         while (!condition()) {
-            if (SystemClock.uptimeMillis() > end) throw AssertionError("Timed out after $timeoutMs ms waiting for: $what")
+            if (SystemClock.uptimeMillis() > end) {
+                val u = vm.ui.value
+                throw AssertionError(
+                    "Timed out after $timeoutMs ms waiting for: $what (screen ${u.screen}, read ${u.pieceRead}, loading ${u.loading}, " +
+                        "pages ${u.pages.size}, engraving ${u.engraving}, error ${u.error})",
+                )
+            }
             SystemClock.sleep(1)
         }
     }
@@ -197,7 +205,12 @@ class PerfBenchmarkTest {
         until("${info.asset} loaded", 600_000) { isLoaded(info) || vm.ui.value.error != null }
         assertNull(info.asset, vm.ui.value.error)
         val loaded = now()
-        until("${info.asset} engraved", 600_000) {
+        // Practice opens once the profile's settings of the piece are read; at start-up they may still be on their way.
+        if (vm.ui.value.screen != Screen.PRACTICE) {
+            until("${info.asset} read", 60_000) { vm.ui.value.pieceRead == ReadState.READY }
+            onUi { vm.core.navigate(Screen.PRACTICE) }
+        }
+        until("${info.asset} engraved", 300_000) {
             vm.ui.value.engraving > before &&
                 vm.ui.value.pages
                     .isNotEmpty()
@@ -371,6 +384,8 @@ class PerfBenchmarkTest {
             val info = score(entry.first)
             pictures.clear()
             onUi { vm.core.practise(info) }
+            until("${info.asset} read", 600_000) { isLoaded(info) && vm.ui.value.pieceRead == ReadState.READY }
+            if (vm.ui.value.screen != Screen.PRACTICE) onUi { vm.core.navigate(Screen.PRACTICE) }
             until("${info.asset} reopened", 600_000) {
                 isLoaded(info) &&
                     vm.practice.view.value != null &&
