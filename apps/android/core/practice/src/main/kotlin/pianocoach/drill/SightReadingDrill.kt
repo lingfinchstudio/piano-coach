@@ -96,6 +96,7 @@ object SightLevels {
 /** `sightreading-<profile>.json`: every saved excerpt of one profile, newest first. */
 object SightFile {
     const val VERSION = 1
+    const val MAX_EVENTS = 1_000
 
     fun encode(records: List<SightRecord>): String =
         JsonObject(
@@ -145,7 +146,9 @@ object SightFile {
             val missed = int("missedEvents")
             val identity = o.getValue("identity").jsonPrimitive.content
             require(int("level") in 1..SightReading.MAX_LEVEL && identity.isNotEmpty())
-            require(total >= 0 && first in 0..total && missed in 0..total && int("wrongNotes") >= 0 && int("stars") in 0..3)
+            // An excerpt has at most 128 onsets; bounding the counts keeps any total over the file from overflowing.
+            require(total in 0..MAX_EVENTS && first in 0..total && missed in 0..total - first && int("wrongNotes") in 0..MAX_EVENTS * 10)
+            require(int("stars") in 0..3)
             SightRecord(
                 finishedAtMs = o.getValue("finishedAt").jsonPrimitive.long,
                 level = int("level"),

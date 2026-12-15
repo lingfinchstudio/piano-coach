@@ -99,7 +99,17 @@ class SightReadingDrillTest {
         assertEquals(records.sortedByDescending { it.finishedAtMs }, decoded)
         assertNull(decoded.first().meanOffsetMs)
         val good = SightFile.encode(listOf(record(1, 1, 3))).removeSuffix("]}")
-        for (bad in listOf("\"level\":7", "\"level\":0", "\"stars\":4", "\"firstTryEvents\":21", "\"missedEvents\":-1", "\"identity\":\"\"")) {
+        for (bad in listOf(
+            "\"totalEvents\":2000000000",
+            "\"missedEvents\":6",
+            "\"wrongNotes\":2000000000",
+            "\"level\":7",
+            "\"level\":0",
+            "\"stars\":4",
+            "\"firstTryEvents\":21",
+            "\"missedEvents\":-1",
+            "\"identity\":\"\"",
+        )) {
             val text = "$good,${SightFile.encode(
                 listOf(record(5, 1, 3)),
             ).substringAfter("[").removeSuffix("]}").replace(Regex("\"${bad.substringBefore(":").trim('"')}\":[^,}]+"), bad)}]}"

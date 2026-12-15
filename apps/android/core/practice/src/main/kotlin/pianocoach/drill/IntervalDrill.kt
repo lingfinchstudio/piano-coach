@@ -448,16 +448,18 @@ object IntervalAccuracy {
 
     /** Per kind over [sets], those heard at least [MIN_HEARD] times, lowest accuracy first, then by name. */
     fun of(sets: List<IntervalRecord>): List<KindAccuracy> {
-        val heard = mutableMapOf<String, Int>()
-        val right = mutableMapOf<String, Int>()
+        val heard = mutableMapOf<String, Long>()
+        val right = mutableMapOf<String, Long>()
         for (s in sets) {
-            s.heard.forEach { (k, n) -> heard.merge(k, n, Int::plus) }
-            s.right.forEach { (k, n) -> right.merge(k, n, Int::plus) }
+            s.heard.forEach { (k, n) -> heard.merge(k, n.toLong(), Long::plus) }
+            s.right.forEach { (k, n) -> right.merge(k, n.toLong(), Long::plus) }
         }
         return heard
             .filter { it.value >= MIN_HEARD }
-            .map { (k, n) -> KindAccuracy(k, n, (right[k] ?: 0).coerceAtMost(n)) }
-            .sortedWith(compareBy<KindAccuracy> { it.right.toDouble() / it.heard }.thenBy { it.label })
+            .map { (k, n) ->
+                val h = n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                KindAccuracy(k, h, (right[k] ?: 0L).coerceAtMost(h.toLong()).toInt())
+            }.sortedWith(compareBy<KindAccuracy> { it.right.toDouble() / it.heard }.thenBy { it.label })
     }
 }
 
@@ -516,9 +518,14 @@ object IntervalFile {
             val right = int("rightFirstTry")
             val levels = 1..IntervalLevels.MAX
             val median = o["medianMs"]?.takeIf { it != JsonNull }?.jsonPrimitive?.long
-            require(answered >= 0 && right in 0..answered && int("replays") >= 0 && int("startLevel") in levels && int("endLevel") in levels)
+            require(
+                answered in 0..IntervalDrill.PROMPTS && right in 0..answered && int("replays") >= 0 && int("startLevel") in levels && int("endLevel") in levels,
+            )
             require(median == null || median >= 0)
             val heard = counts("heard")
+            // Per-kind counts are bounded by the set, so totals over any number of sets cannot overflow.
+            require(heard.values.sumOf { it.toLong() } <= answered)
+            require(counts("right").values.sumOf { it.toLong() } <= right)
             IntervalRecord(
                 finishedAtMs = o.getValue("finishedAt").jsonPrimitive.long,
                 answered = answered,
