@@ -20,6 +20,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.lingshf.pianocoach.input.FakePiano
 import io.github.lingshf.pianocoach.score.ScoreInfo
 import io.github.lingshf.pianocoach.score.ScorePage
+import io.github.lingshf.pianocoach.score.StageTimes
 import io.github.lingshf.pianocoach.ui.AppViewModel
 import io.github.lingshf.pianocoach.ui.PageRenderer
 import io.github.lingshf.pianocoach.ui.ReadState
@@ -40,7 +41,7 @@ import java.util.Collections
 
 /**
  * The performance baseline: a fixed corpus (smallest, typical, the heaviest pieces) through the real
- * app on the emulator, timing score open to the first drawn page, a page turn, a zoom re-engraving,
+ * app on the emulator, timing score open to the first page picture ready (recorded for Compose, before the Canvas draws it), a page turn, a zoom re-engraving,
  * the demo start and a played note to its highlight, with the longest main-thread message in each
  * and the peak memory. Writes perf/perf.json to the instrumentation's additional output; CI turns
  * it into the run summary's table (tools/perf_summary.py). It times, it does not judge budgets.
@@ -144,7 +145,10 @@ class PerfBenchmarkTest {
         }
     }
 
-    private fun drawnPages(pages: List<ScorePage>): Set<ScorePage> {
+    /** Where the time went since the last [StageTimes.reset], ms per stage. */
+    private fun stages(): JSONObject = JSONObject().apply { StageTimes.reset().toSortedMap().forEach { (k, v) -> put(k, v) } }
+
+    private fun readyPages(pages: List<ScorePage>): Set<ScorePage> {
         val ids = Collections.newSetFromMap(java.util.IdentityHashMap<ScorePage, Boolean>())
         synchronized(pictures) { pictures.forEach { p -> if (pages.any { it === p.page }) ids += p.page } }
         return ids
@@ -199,7 +203,7 @@ class PerfBenchmarkTest {
     private fun isLoaded(info: ScoreInfo) =
         vm.ui.value.let { it.selected == info && !it.loading && it.error == null && vm.core.loadedScore?.info == info }
 
-    /** Opens [info] for practice: ms to loaded, to the first page drawn and to every page drawn. */
+    /** Opens [info] for practice: ms to loaded, to the first page picture ready and to every page picture ready. */
     private fun open(
         info: ScoreInfo,
         out: JSONObject,
@@ -208,6 +212,7 @@ class PerfBenchmarkTest {
         pictures.clear()
         val before = vm.ui.value.engraving
         MainWatch.reset()
+        StageTimes.reset()
         val t0 = now()
         onUi { vm.core.practise(info) }
         until("${info.asset} loaded", 600_000) { isLoaded(info) || vm.ui.value.error != null }
@@ -224,15 +229,16 @@ class PerfBenchmarkTest {
                     .isNotEmpty()
         }
         val pages = vm.ui.value.pages
-        until("${info.asset} first page drawn", 600_000) { firstPicture(t0, pages.first()) != null }
+        until("${info.asset} first page picture ready", 600_000) { firstPicture(t0, pages.first()) != null }
         val first = firstPicture(t0, pages.first())!!
-        until("${info.asset} every page drawn", 600_000) { drawnPages(pages).size == pages.size }
+        until("${info.asset} every page picture ready", 600_000) { readyPages(pages).size == pages.size }
         val all = synchronized(pictures) { pictures.filter { p -> pages.any { it === p.page } }.maxOf { it.at } }
         out.put("pages", pages.size)
         out.put("openLoadMs", loaded - t0)
         out.put("openFirstPageMs", first - t0)
         out.put("openAllPagesMs", all - t0)
         out.put("openMainBlockMs", MainWatch.reset())
+        out.put("openStages", stages())
     }
 
     /** Scrolls to the next page and back: the slowest of the turns, ms until the scroll settled. */
@@ -251,9 +257,10 @@ class PerfBenchmarkTest {
         out.put("pageTurnMainBlockMs", MainWatch.reset())
     }
 
-    /** Zooms to 125% (engraved again) and back: ms to the first page drawn and to every page drawn, the slower of the two. */
+    /** Zooms to 125% (engraved again) and back: ms to the first page picture ready and to every page picture ready, the slower of the two. */
     private fun zoom(out: JSONObject) {
         MainWatch.reset()
+        StageTimes.reset()
         var first = 0.0
         var all = 0.0
         for (z in listOf(125, ScoreZoom.DEFAULT)) {
@@ -263,17 +270,19 @@ class PerfBenchmarkTest {
             until("zoom $z engraved", 600_000) { vm.ui.value.engraving > before || vm.ui.value.error != null }
             assertNull(vm.ui.value.error)
             val pages = vm.ui.value.pages
-            until("zoom $z first page drawn", 600_000) { firstPicture(t0, pages.first()) != null }
+            until("zoom $z first page picture ready", 600_000) { firstPicture(t0, pages.first()) != null }
             first = maxOf(first, firstPicture(t0, pages.first())!! - t0)
-            until("zoom $z every page drawn", 600_000) { drawnPages(pages).size == pages.size }
+            until("zoom $z every page picture ready", 600_000) { readyPages(pages).size == pages.size }
             all = maxOf(all, synchronized(pictures) { pictures.filter { p -> pages.any { it === p.page } }.maxOf { it.at } } - t0)
         }
         out.put("zoomFirstPageMs", first)
         out.put("zoomAllPagesMs", all)
         out.put("zoomMainBlockMs", MainWatch.reset())
+        // Both zooms, in and back.
+        out.put("zoomStages", stages())
     }
 
-    /** Listen: ms from the tap to the first note highlighted (it sounds at the same step). */
+    /** Listen: ms from the tap to the first note highlight set in the UI state (audio output is not observed). */
     private fun demo(out: JSONObject) {
         compose.waitForIdle()
         MainWatch.reset()
@@ -297,7 +306,9 @@ class PerfBenchmarkTest {
 
     /**
      * Wait mode with the fake piano: for each of [count] events, ms from the note-on to the cursor
-     * moving on (state) and to the page with the next note's highlight ready to draw (screen).
+     * moving on (state) and to the page picture with the next note's highlight ready (screen). Every
+     * expected sample is counted; a missing one is left out of the medians and shows in the counts,
+     * which the summary rejects as incomplete data.
      */
     private fun feedback(
         count: Int,
@@ -308,6 +319,7 @@ class PerfBenchmarkTest {
         MainWatch.reset()
         val state = mutableListOf<Double>()
         val screen = mutableListOf<Double>()
+        var screenExpected = 0
         repeat(count) {
             val view = vm.practice.view.value ?: return@repeat
             val cursor = view.cursor
@@ -325,24 +337,33 @@ class PerfBenchmarkTest {
                 vm.practice.view.value!!
                     .current.noteIds
             if (next.isNotEmpty()) {
+                screenExpected++
                 val rules = next.map { "#$it, #$it *" }
 
-                fun drawn() = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
-                runCatching { until("event $cursor highlighted", 10_000) { drawn() != null } }
-                drawn()?.let { screen += it - t0 }
+                fun ready() = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
+                // A timeout is recorded as a missing sample, not a failure, so the other numbers still report.
+                runCatching { until("event $cursor highlight picture ready", 10_000) { ready() != null } }
+                ready()?.let { screen += it - t0 }
             }
             pitches.forEach { piano.noteOff(it) }
             SystemClock.sleep(150)
         }
+        out.put("feedbackRequested", count)
         out.put("feedbackEvents", state.size)
-        out.put("feedbackStateMedianMs", median(state))
-        out.put("feedbackStateMaxMs", state.maxOrNull() ?: 0.0)
-        out.put("feedbackScreenMedianMs", median(screen))
-        out.put("feedbackScreenMaxMs", screen.maxOrNull() ?: 0.0)
+        out.put("feedbackScreenExpected", screenExpected)
+        out.put("feedbackScreenSamples", screen.size)
+        if (state.isNotEmpty()) {
+            out.put("feedbackStateMedianMs", median(state))
+            out.put("feedbackStateMaxMs", state.max())
+        }
+        if (screen.isNotEmpty()) {
+            out.put("feedbackScreenMedianMs", median(screen))
+            out.put("feedbackScreenMaxMs", screen.max())
+        }
         out.put("feedbackMainBlockMs", MainWatch.reset())
     }
 
-    private fun median(xs: List<Double>): Double = xs.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
+    private fun median(xs: List<Double>): Double = xs.sorted()[xs.size / 2]
 
     private fun connectFakePiano() {
         compose.waitForIdle()
@@ -397,7 +418,7 @@ class PerfBenchmarkTest {
                     vm.ui.value.pages
                         .isNotEmpty()
             }
-            until("${info.asset} pages drawn", 600_000) { drawnPages(vm.ui.value.pages).size == vm.ui.value.pages.size }
+            until("${info.asset} pages drawn", 600_000) { readyPages(vm.ui.value.pages).size == vm.ui.value.pages.size }
             feedback(FEEDBACK_EVENTS, out)
             Log.i(TAG, out.toString())
         }
