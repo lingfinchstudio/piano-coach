@@ -307,6 +307,10 @@ public sealed partial class MainWindow
         if (!shown)
         {
             InterruptPhrase();
+            if (_perf is { Stage: PerformStage.Running })
+            {
+                StopPerformance("the window was hidden", banner: true); // the app went to the background
+            }
         }
     }
 

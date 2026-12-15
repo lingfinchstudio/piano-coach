@@ -134,6 +134,7 @@ public sealed partial class MainWindow
         {
             _entries = [];
             _historyLoaded = false;
+            _historyReadFailed = false;
             HistoryList.ItemsSource = null;
             HistoryStatus.Text = "Loading…";
             ApplyProfileZoom(p);

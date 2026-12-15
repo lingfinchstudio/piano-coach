@@ -143,6 +143,9 @@
             <!-- Practice: the piano status as a dot, and the score tools. -->
             <Ellipse x:Name="PracticeDot" AutomationProperties.AutomationId="PracticeDot" Width="10" Height="10" Margin="6,0" VerticalAlignment="Center" Visibility="Collapsed"
                      Fill="{ThemeResource SystemFillColorCautionBrush}" />
+            <!-- A performance under way (docs/ux.md Performance): End is its only control; it asks first. -->
+            <Button x:Name="PerformEnd" AutomationProperties.AutomationId="PerformEnd" AutomationProperties.Name="End" Content="End" Visibility="Collapsed"
+                    Click="OnPerformEnd" ToolTipService.ToolTip="End the performance (Esc)" />
             <Button x:Name="PracticeMore" AutomationProperties.AutomationId="PracticeMore" AutomationProperties.Name="Score tools" Visibility="Collapsed"
                     Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="曲谱 · Score tools">
                 <FontIcon Glyph="&#xE712;" FontSize="16" />
@@ -353,6 +356,14 @@
                                 <TextBlock Text="开始练习" />
                             </StackPanel>
                         </Button>
+                        <!-- P20 (docs/ux.md Performance): the whole piece once, as on stage; not for scales. -->
+                        <Button x:Name="DetailPerform" AutomationProperties.AutomationId="DetailPerform" AutomationProperties.Name="Perform" Click="OnDetailPerform"
+                                ToolTipService.ToolTip="演奏 · Perform the whole piece once, without help">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE8D6;" FontSize="14" />
+                                <TextBlock Text="演奏 · Perform" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="DetailMore" AutomationProperties.AutomationId="DetailMore" AutomationProperties.Name="Score tools" Click="OnDetailMore"
                                 Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="曲谱 · Score tools">
                             <FontIcon Glyph="&#xE712;" FontSize="16" />
@@ -419,10 +430,14 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="HistoryStatus" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Loading…" />
-            <Button x:Name="DeleteHistoryButton" Grid.Column="1" Content="Delete" IsEnabled="False" Click="OnDeleteHistory" ToolTipService.ToolTip="Delete the selected session" />
-            <Button x:Name="ClearHistoryButton" Grid.Column="2" Content="Clear all…" IsEnabled="False" Click="OnClearHistory" />
+            <!-- A performance's entry plays its take while the take exists (docs/ux.md Performance). -->
+            <Button x:Name="HistoryPlayTake" AutomationProperties.AutomationId="HistoryPlayTake" Grid.Column="1" Content="Play" IsEnabled="False" Click="OnHistoryPlayTake"
+                    ToolTipService.ToolTip="Play the take of the selected performance" />
+            <Button x:Name="DeleteHistoryButton" Grid.Column="2" Content="Delete" IsEnabled="False" Click="OnDeleteHistory" ToolTipService.ToolTip="Delete the selected session" />
+            <Button x:Name="ClearHistoryButton" Grid.Column="3" Content="Clear all…" IsEnabled="False" Click="OnClearHistory" />
         </Grid>
         <ListView x:Name="HistoryList" Grid.Row="2" SelectionMode="Single" SelectionChanged="OnHistorySelectionChanged" />
     </Grid>
@@ -651,6 +666,22 @@
                     </Flyout>
                 </Button.Flyout>
             </Button>
+        </Grid>
+
+        <!-- A performance (docs/ux.md Performance) instead of the transport: its fixed setup and Begin, or why it cannot begin. -->
+        <Grid x:Name="PerformBar" AutomationProperties.AutomationId="PerformBar" Grid.Row="2" ColumnSpacing="8" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="PerformLine" AutomationProperties.AutomationId="PerformLine" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Button x:Name="PerformRetry" AutomationProperties.AutomationId="PerformRetry" Grid.Column="1" Content="Try again" Visibility="Collapsed" Click="OnPerformRetry" />
+            <Button x:Name="PerformBack" AutomationProperties.AutomationId="PerformBack" Grid.Column="2" Content="Back" Visibility="Collapsed" Click="OnPracticeBack" />
+            <Button x:Name="PerformBegin" AutomationProperties.AutomationId="PerformBegin" Grid.Column="3" Content="Begin" IsEnabled="False" Padding="20,5"
+                    Style="{ThemeResource AccentButtonStyle}" Click="OnPerformBegin" />
         </Grid>
     </Grid>
 

@@ -43,13 +43,17 @@ class PerformanceRetryTest {
                 mapOf(AppCore.historyId(first.info) to firstSettings, AppCore.historyId(second.info) to secondSettings),
             )
             val retry = CompletableDeferred<Unit>()
+            val firstRead = CompletableDeferred<Unit>()
             var loads = 0
             var saves = 0
             val slow =
                 object : PieceSettingsStore {
                     override suspend fun load(): Map<String, PieceSettings> {
                         loads++
-                        if (loads == 1) error("read failed")
+                        if (loads == 1) {
+                            firstRead.await()
+                            error("read failed")
+                        }
                         retry.await()
                         return mapOf(AppCore.historyId(first.info) to firstSettings)
                     }
@@ -78,6 +82,8 @@ class PerformanceRetryTest {
             runCurrent()
             core.navigate(Screen.DETAIL)
             core.perform()
+            runCurrent()
+            firstRead.complete(Unit)
             runCurrent()
             assertTrue(
                 core.ui.value.performance!!
@@ -171,13 +177,17 @@ class PerformanceRetryTest {
                     list = Profiles.add(ProfileList(listOf(Profiles.legacyDefault()), null), "k1", "Mia", "cat"),
                 )
             val retry = CompletableDeferred<Unit>()
+            val firstRead = CompletableDeferred<Unit>()
             var loads = 0
             var saves = 0
             val slow =
                 object : PieceSettingsStore {
                     override suspend fun load(): Map<String, PieceSettings> {
                         loads++
-                        if (loads == 1) error("read failed")
+                        if (loads == 1) {
+                            firstRead.await()
+                            error("read failed")
+                        }
                         retry.await()
                         return mapOf(AppCore.historyId(score.info) to saved)
                     }
@@ -196,6 +206,8 @@ class PerformanceRetryTest {
             runCurrent()
             core.navigate(Screen.DETAIL)
             core.perform()
+            runCurrent()
+            firstRead.complete(Unit)
             runCurrent()
             assertTrue(
                 core.ui.value.performance!!

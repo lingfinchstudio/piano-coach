@@ -44,9 +44,9 @@ public sealed partial class MainWindow
     /// <summary>Saves the card for the active profile and the current piece, after the user changed it.</summary>
     private void RememberPieceSettings()
     {
-        if (_profile is not { } p || PieceSettingsKey is not { } key || _score is null || _selection.Loading || SettingsReadFailed)
+        if (_profile is not { } p || PieceSettingsKey is not { } key || _score is null || _selection.Loading || PieceReadState == ReadState.Failed)
         {
-            return;
+            return; // an edit made while a read failed is not kept: Try again lets the file win
         }
 
         if (!PieceSettingsStore.Remember(p.Id, key, CardSettings()) && PieceSettingsStore.NewSaveFailure)
@@ -76,12 +76,22 @@ public sealed partial class MainWindow
             {
                 _settingsReadFailed = (p.Id, key);
                 _log.Info($"Practice settings could not be read: {PieceSettingsStore.LastError}");
-                ShowReadFailed("Could not read the practice settings", PieceSettingsStore.LastError ?? "", () => RetryPieceSettings(p.Id, key),
+                ShowReadFailed("Could not read the practice settings", PieceSettingsStore.LastError ?? "", () =>
+                {
+                    if (_historyReadFailed)
+                    {
+                        RetryReads(); // both reads failed: Try again reads both
+                    }
+                    else
+                    {
+                        RetryPieceSettings(p.Id, key);
+                    }
+                },
                     "Your settings for this piece are kept; try again in a moment.");
             }
         }
 
-        DetailStart.IsEnabled = !SettingsReadFailed && ScoreBox.SelectedItem is not null;
+        SyncDetailRead();
         var first = (int)FromBox.Minimum;
         var last = (int)ToBox.Maximum;
         var firstScale = !SettingsReadFailed && FirstScale(saved);
@@ -120,7 +130,7 @@ public sealed partial class MainWindow
         SyncTempoBox();
         SyncLadderVisibility();
         // A read that found no settings for a scale saves its first-use defaults at once (#337 R1); a failed read saves nothing.
-        if (firstScale && _profile is { } profile && PieceSettingsKey is { } scaleKey
+        if (firstScale && !_historyReadFailed && _profile is { } profile && PieceSettingsKey is { } scaleKey
             && !PieceSettingsStore.Remember(profile.Id, scaleKey, CardSettings()) && PieceSettingsStore.NewSaveFailure)
         {
             Show(InfoBarSeverity.Warning, "Practice settings not saved",

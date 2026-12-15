@@ -144,7 +144,7 @@ fun PieceDetailScreen(
             }
         }
         val settings = @Composable { m: Modifier ->
-            if (state.scaleReadFailed) ScaleReadFailed(core, m) else PracticeSettingsCard(core, state, m)
+            if (state.pieceRead == ReadState.FAILED) PieceReadFailed(core, Scales.isScale(info.asset), m) else PracticeSettingsCard(core, state, m)
         }
         val takesList = @Composable { m: Modifier ->
             TakesList(
@@ -158,7 +158,7 @@ fun PieceDetailScreen(
                 modifier = m,
             )
         }
-        val ready = !state.loading && state.error == null && !state.scaleReadFailed
+        val ready = !state.loading && state.error == null && state.pieceRead == ReadState.READY
         val actions = @Composable { m: Modifier ->
             Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
@@ -175,7 +175,8 @@ fun PieceDetailScreen(
                 if (!Scales.isScale(info.asset)) {
                     OutlinedButton(
                         onClick = core::perform,
-                        enabled = ready,
+                        // A performance opens while the reads are still under way, with Begin off until they finish.
+                        enabled = !state.loading && state.error == null && state.pieceRead != ReadState.FAILED,
                         modifier = Modifier.weight(1f).testTag("detail-perform"),
                     ) { Text("Perform") }
                 }
@@ -362,22 +363,23 @@ fun PracticeSettingsCard(
     }
 }
 
-/** The open scale's history or settings could not be read: nothing is assumed about it until they are. */
+/** The open piece's history or settings could not be read: nothing is assumed about it until they are. */
 @Composable
-private fun ScaleReadFailed(
+private fun PieceReadFailed(
     core: AppCore,
+    scale: Boolean,
     modifier: Modifier,
 ) {
-    Card(modifier.testTag("scaleReadFailed")) {
+    Card(modifier.testTag("pieceReadFailed")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "Your practice history or settings for this scale could not be read.",
+                "Your practice history or settings for this ${if (scale) "scale" else "piece"} could not be read.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = core::back, modifier = Modifier.testTag("scaleReadBack")) { Text("Back") }
-                Button(onClick = core::retryScaleRead, modifier = Modifier.testTag("scaleReadRetry")) { Text("Try again") }
+                TextButton(onClick = core::back, modifier = Modifier.testTag("pieceReadBack")) { Text("Back") }
+                Button(onClick = core::retryPieceRead, modifier = Modifier.testTag("pieceReadRetry")) { Text("Try again") }
             }
         }
     }

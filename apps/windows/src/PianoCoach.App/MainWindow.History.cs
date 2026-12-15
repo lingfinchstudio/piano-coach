@@ -51,7 +51,7 @@ public sealed partial class MainWindow
                 : e.HandsInTurn is { Completed: false, Stages: [.., var last] }
                 ? $"stopped at the {(last.Hands == HandsInTurn.Both ? "both hands" : $"{last.Hands} hand")} stage after {e.Passes} passes, {e.CleanPasses} clean"
                 : e.GoalReached ? $"goal reached ({e.CleanPasses} of {e.Passes} passes clean)" : $"stopped after {e.Passes} passes, {e.CleanPasses} clean";
-            var mode = e.Ladder is not null ? $"Tempo ladder {e.TempoPercent}%" : e.Rhythm ? $"Rhythm {e.TempoPercent}%" : e.Mode == PracticeMode.Tempo ? $"Tempo {e.TempoPercent}%" : e.Chunks is not null ? "Wait, in chunks" : e.HandsInTurn is not null ? "Wait, hands in turn" : "Wait";
+            var mode = e.Performance ? $"Performance {e.TempoPercent}%" : e.Ladder is not null ? $"Tempo ladder {e.TempoPercent}%" : e.Rhythm ? $"Rhythm {e.TempoPercent}%" : e.Mode == PracticeMode.Tempo ? $"Tempo {e.TempoPercent}%" : e.Chunks is not null ? "Wait, in chunks" : e.HandsInTurn is not null ? "Wait, hands in turn" : "Wait";
             var part = (e.Section is { } s ? $"m{s.From}–{s.To}" : "whole score") + (e.Hands == "Both" ? "" : $", {e.Hands.ToLowerInvariant()} hand");
             var evenness = e.EvennessMs is { } ms ? $" · evenness ±{ms} ms" : "";
             return $"{e.FinishedAt.ToLocalTime():yyyy-MM-dd HH:mm} · {e.ScoreTitle} ({part}) · {mode} · {result}{evenness} · " +
@@ -73,6 +73,12 @@ public sealed partial class MainWindow
     {
         if (_historySaved || _setup is not { } s)
         {
+            return;
+        }
+
+        if (_perf is { } perf)
+        {
+            SavePerformance(perf, s);
             return;
         }
 
@@ -183,7 +189,7 @@ public sealed partial class MainWindow
         return new PendingSave(store, entry);
     }
 
-    private Task LoadHistoryAsync() => ChangeHistoryAsync(CurrentStore, null, "Could not read the practice history");
+    private Task LoadHistoryAsync() => _historyRead = ChangeHistoryAsync(CurrentStore, null, "Could not read the practice history");
 
     /// <summary>Applies a change on a worker (the store runs one at a time and always on the saved history), then shows the result.</summary>
     private async Task ChangeHistoryAsync(HistoryStore? store, Func<IReadOnlyList<HistoryEntry>, IReadOnlyList<HistoryEntry>>? change, string failure)
@@ -201,7 +207,10 @@ public sealed partial class MainWindow
                 return; // another profile's history: saved, not shown
             }
 
+            var becameReady = !_historyLoaded || _historyReadFailed;
+            var afterFailure = _historyReadFailed;
             _historyLoaded = true;
+            _historyReadFailed = false;
             _entries = state.Entries;
             ShowHistory(state.Entries);
             RefreshToday();
@@ -216,6 +225,11 @@ public sealed partial class MainWindow
             {
                 Show(InfoBarSeverity.Warning, "The practice history could not be read", $"It was kept as {aside} in {HistoryDir} and a new history was started.");
             }
+
+            if (becameReady)
+            {
+                HistoryBecameReady(afterFailure);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
@@ -226,10 +240,18 @@ public sealed partial class MainWindow
 
             if (store == CurrentStore)
             {
-                Show(InfoBarSeverity.Error, failure, ex.Message);
                 if (!_historyLoaded)
                 {
+                    // Never read: the open piece's read state is Failed until Try again reads it (no practice, nothing kept).
+                    _historyReadFailed = true;
+                    _log.Info($"Practice history could not be read: {ex.Message}");
+                    ShowReadFailed(failure, ex.Message, RetryReads, "Your history is kept; try again in a moment.");
                     HistoryStatus.Text = "The history could not be read.";
+                    RefreshReadState();
+                }
+                else
+                {
+                    Show(InfoBarSeverity.Error, failure, ex.Message);
                 }
             }
             else
@@ -247,10 +269,14 @@ public sealed partial class MainWindow
             : $"{entries.Count} finished session{(entries.Count == 1 ? "" : "s")}, kept on this PC only.";
         ClearHistoryButton.IsEnabled = entries.Count > 0;
         DeleteHistoryButton.IsEnabled = false;
+        HistoryPlayTake.IsEnabled = false;
     }
 
-    private void OnHistorySelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void OnHistorySelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
         DeleteHistoryButton.IsEnabled = HistoryList.SelectedItem is HistoryRow;
+        RefreshHistoryPlay();
+    }
 
     private async void OnDeleteHistory(object sender, RoutedEventArgs e)
     {

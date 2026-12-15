@@ -268,6 +268,26 @@ public sealed class TakeTests : IDisposable
     }
 
     [Fact]
+    public async Task APerformanceTakeIsWrittenOnlyAfterItsHistoryEntry()
+    {
+        var historyPath = Path.Combine(_dir, "history.json");
+        Directory.CreateDirectory(historyPath); // every write to the history fails
+        using var history = new HistoryStore(historyPath);
+        using var takes = new TakeStore(Path.Combine(_dir, "takes-a"));
+        var entry = new HistoryEntry("p", "bundled:a.musicxml", "A", PracticeMode.Wait, "Both", null, 3, null, 3, 3, true, 1, 0, null, 60_000,
+            DateTimeOffset.Now);
+        var save = new PendingTakeSave(takes, Take("p", 0) with { Performance = true }, new PendingSave(history, entry));
+
+        Assert.Equal(SaveOutcome.Failed, await save.TryAsync(TimeSpan.FromSeconds(10)));
+        Assert.Empty((await takes.LoadAsync("bundled:a.musicxml")).Takes);
+
+        Directory.Delete(historyPath);
+        Assert.Equal(SaveOutcome.Saved, await save.TryAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(["p"], PracticeHistory.Decode(File.ReadAllText(historyPath)).Select(e => e.Id));
+        Assert.Equal(["p"], (await takes.LoadAsync("bundled:a.musicxml")).Takes.Select(t => t.Id));
+    }
+
+    [Fact]
     public async Task NoMoreThanTwentyTakesOfAPieceCanBeKept()
     {
         using var store = new TakeStore(Path.Combine(_dir, "takes-a"));
@@ -280,6 +300,31 @@ public sealed class TakeTests : IDisposable
         await store.SetKeptAsync("bundled:a.musicxml", "t0", kept: false);
         await store.SetKeptAsync("bundled:a.musicxml", "t20", kept: true);
         Assert.Equal(20, (await store.LoadAsync("bundled:a.musicxml")).Takes.Count(t => t.Kept));
+    }
+
+    [Fact]
+    public async Task APerformanceTakeIsKeptAutomaticallyWhileThePieceHasRoom()
+    {
+        using var store = new TakeStore(Path.Combine(_dir, "takes-a"));
+        for (var i = 0; i < 19; i++)
+        {
+            await store.AddAsync(Take($"k{i}", i, kept: true));
+        }
+
+        var first = Take("perf1", 30, tempo: 90) with { Performance = true };
+        var stored = (await store.AddAsync(first)).Takes.Single(t => t.Id == "perf1");
+        Assert.True(stored.Performance);
+        Assert.True(stored.Kept); // the 20th kept take
+
+        var second = Take("perf2", 31, tempo: 90) with { Performance = true };
+        var takes = (await store.AddAsync(second)).Takes;
+        var full = takes.Single(t => t.Id == "perf2");
+        Assert.True(full.Performance);
+        Assert.False(full.Kept); // 20 kept already: saved like a recent take
+        Assert.Equal(20, takes.Count(t => t.Kept));
+
+        var plain = (await store.AddAsync(Take("plain", 32, tempo: 90))).Takes.Single(t => t.Id == "plain");
+        Assert.False(plain.Performance || plain.Kept);
     }
 
     [Fact]

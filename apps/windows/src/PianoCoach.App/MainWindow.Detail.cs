@@ -61,14 +61,15 @@ public sealed partial class MainWindow
             DetailTitle.Text = "曲库还没有曲子";
             DetailSubtitle.Text = DetailComposer.Text = DetailMeta.Text = DetailBest.Text = DetailAttribution.Text = "";
             DetailStart.IsEnabled = DetailListen.IsEnabled = false;
+            SyncDetailPerform();
             RefreshPreview();
             LoadTakes(null);
             return;
         }
 
         var piece = entry.Piece;
-        DetailStart.IsEnabled = !(SettingsReadFailed && Equals(_selection.CurrentKey, entry)); // #344 R1
-        DetailListen.IsEnabled = true;
+        SyncDetailRead();
+        SyncDetailPerform();
         var zh = !entry.Imported && piece.Title.Zh is { Length: > 0 } z ? z : "";
         DetailTitle.Text = zh.Length > 0 ? zh : entry.Title;
         DetailSubtitle.Text = zh.Length > 0 && zh != entry.Title ? entry.Title : "";
@@ -135,6 +136,11 @@ public sealed partial class MainWindow
     /// <summary>Start: a finished practice starts a new attempt with the current settings; an unfinished one resumes.</summary>
     private void OnDetailStart(object sender, RoutedEventArgs e)
     {
+        if (ScoreBox.SelectedItem is ScoreEntry entry && ReadStateFor(entry) != ReadState.Ready)
+        {
+            return;
+        }
+
         if (_session is { Finished: true } || _tempo is { Finished: true })
         {
             NewSession();
@@ -149,6 +155,11 @@ public sealed partial class MainWindow
     /// </summary>
     private void OnDetailListen(object sender, RoutedEventArgs e)
     {
+        if (ScoreBox.SelectedItem is ScoreEntry entry && ReadStateFor(entry) != ReadState.Ready)
+        {
+            return;
+        }
+
         OpenPractice();
         if (_selection.Loading)
         {
