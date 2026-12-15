@@ -117,13 +117,17 @@ class PerfBenchmarkTest {
 
     private fun onUi(block: () -> Unit) = compose.runOnUiThread(block)
 
-    /** Polls [condition] without syncing with Compose, so the time is not that of an idle wait. */
+    /**
+     * Polls [condition] without waiting for Compose to be idle, so the time is not that of an idle wait. The test
+     * clock drives Compose's frames, so one frame is advanced every 16 ms, as vsync would.
+     */
     private fun until(
         what: String,
         timeoutMs: Long = 60_000,
         condition: () -> Boolean,
     ) {
         val end = SystemClock.uptimeMillis() + timeoutMs
+        var nextFrame = 0L
         while (!condition()) {
             if (SystemClock.uptimeMillis() > end) {
                 val u = vm.ui.value
@@ -131,6 +135,10 @@ class PerfBenchmarkTest {
                     "Timed out after $timeoutMs ms waiting for: $what (screen ${u.screen}, read ${u.pieceRead}, loading ${u.loading}, " +
                         "pages ${u.pages.size}, engraving ${u.engraving}, error ${u.error})",
                 )
+            }
+            if (SystemClock.uptimeMillis() >= nextFrame) {
+                compose.mainClock.advanceTimeByFrame()
+                nextFrame = SystemClock.uptimeMillis() + 16
             }
             SystemClock.sleep(1)
         }
@@ -318,13 +326,10 @@ class PerfBenchmarkTest {
                     .current.noteIds
             if (next.isNotEmpty()) {
                 val rules = next.map { "#$it, #$it *" }
-                val end = SystemClock.uptimeMillis() + 10_000
-                var at: Double? = null
-                while (at == null && SystemClock.uptimeMillis() < end) {
-                    at = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
-                    if (at == null) SystemClock.sleep(1)
-                }
-                at?.let { screen += it - t0 }
+
+                fun drawn() = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
+                runCatching { until("event $cursor highlighted", 10_000) { drawn() != null } }
+                drawn()?.let { screen += it - t0 }
             }
             pitches.forEach { piano.noteOff(it) }
             SystemClock.sleep(150)
