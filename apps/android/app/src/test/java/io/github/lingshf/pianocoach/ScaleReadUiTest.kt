@@ -14,7 +14,9 @@ import io.github.lingshf.pianocoach.score.ScoreBackend
 import io.github.lingshf.pianocoach.score.ScoreInfo
 import io.github.lingshf.pianocoach.ui.ReadState
 import io.github.lingshf.pianocoach.ui.Screen
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -106,5 +108,35 @@ class ScaleReadUiTest {
         rig.settle()
         assertTrue(rig.core.ui.value.screen != Screen.DETAIL)
         assertEquals(0, history.saves)
+    }
+
+    /** A piece whose history is still being read: Perform opens, Begin stays off until the read finishes (#368 review). */
+    @Test
+    fun aPieceStillBeingReadOpensPerformWithBeginOff() {
+        val twinkle = fixtureScore("twinkle")
+        val svg = File(fixturesDir, "verovio/twinkle.page1.svg").readText()
+        val pending = CompletableDeferred<List<HistoryEntry>>()
+        val history =
+            object : HistoryStore {
+                override suspend fun load() = pending.await()
+
+                override suspend fun save(entries: List<HistoryEntry>) = Unit
+            }
+        val rig = FakePianoRig(compose, ReadyBackend(twinkle, svg), history, screen = Screen.HOME)
+        rig.core.openPiece(twinkle.info)
+        rig.settle()
+        assertEquals(Screen.DETAIL, rig.core.ui.value.screen)
+        assertEquals(ReadState.LOADING, rig.core.ui.value.pieceRead)
+        for (tag in listOf("detail-start", "detail-listen")) compose.onNodeWithTag(tag).assertIsNotEnabled()
+
+        compose.onNodeWithTag("detail-perform").assertIsEnabled().performClick()
+        rig.settle()
+        assertNotNull(rig.core.ui.value.performance)
+        compose.onNodeWithTag("performanceBegin").assertIsNotEnabled()
+
+        pending.complete(emptyList())
+        rig.settle()
+        assertEquals(ReadState.READY, rig.core.ui.value.pieceRead)
+        compose.onNodeWithTag("performanceBegin").assertIsEnabled()
     }
 }
