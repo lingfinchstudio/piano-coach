@@ -337,8 +337,8 @@ internal fun PracticeScreen(
         }
         Box(Modifier.weight(1f).fillMaxWidth().testTag("practiceScore")) {
             ScoreView(
-                state.pages,
-                state.engraving,
+                state.shownPages,
+                state.shownEngraving,
                 highlight,
                 state.followMeasure,
                 state.following,

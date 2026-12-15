@@ -128,8 +128,8 @@ fun PieceDetailScreen(
         val preview = @Composable { m: Modifier ->
             Box(m.testTag("detail-preview")) {
                 ScoreView(
-                    state.pages.take(1),
-                    state.engraving,
+                    state.shownPages.take(1),
+                    state.shownEngraving,
                     Highlight(),
                     measure = null,
                     following = true,

@@ -21,6 +21,7 @@ import io.github.lingshf.pianocoach.practice.TakesState
 import io.github.lingshf.pianocoach.practice.TempoController
 import io.github.lingshf.pianocoach.score.FingeringStore
 import io.github.lingshf.pianocoach.score.FingeringView
+import io.github.lingshf.pianocoach.score.FirstPage
 import io.github.lingshf.pianocoach.score.LoadedScore
 import io.github.lingshf.pianocoach.score.MemoryFingeringStore
 import io.github.lingshf.pianocoach.score.PrivateFolderState
@@ -161,6 +162,11 @@ data class AppUiState(
     val pages: List<ScorePage> = emptyList(),
     /** Counts published engravings: the view redraws (and re-reports) every page of a new one, even one equal to the last. */
     val engraving: Int = 0,
+    /**
+     * The first page of the engraving under way, shown before the rest are drawn (perf pass); null once
+     * [pages] holds them all, or when the measure followed is not on it.
+     */
+    val earlyPages: List<ScorePage>? = null,
     val pitches: Map<String, Int> = emptyMap(),
     val measures: IntRange? = null,
     /** How often each repeated measure is played (R8.10); empty when the score plays straight through. */
@@ -804,6 +810,7 @@ class AppCore(
                 loading = true,
                 error = null,
                 pages = emptyList(),
+                earlyPages = null,
                 pitches = emptyMap(),
                 measures = null,
                 repeats = emptyMap(),
@@ -1135,7 +1142,7 @@ class AppCore(
         page: ScorePage,
         reason: String,
     ) {
-        val index = _ui.value.pages.indexOfFirst { it === page }
+        val index = _ui.value.shownPages.indexOfFirst { it === page }
         if (index < 0) return
         _ui.update { it.copy(error = "Could not draw page ${index + 1} of the score: $reason") }
     }
@@ -1196,19 +1203,31 @@ class AppCore(
 
         fun current() = sel == selection && v == viewport
         renderJob?.cancel()
+        _ui.update { it.copy(earlyPages = null) }
         renderJob =
             scope.launch {
+                // A long score takes seconds to draw every page; the first is shown as soon as it is ready,
+                // unless the measure followed is further on (a zoom there would jump to the top and back).
+                val first = CompletableDeferred<ScorePage>()
+                val early =
+                    launch {
+                        val page = first.await()
+                        val m = _ui.value.followMeasure
+                        if (current() && (m == null || page.layout.systemOf(m) >= 0)) _ui.update { it.copy(earlyPages = listOf(page)) }
+                    }
                 val pages =
                     try {
-                        backend.render(score, v.first, v.second, v.third, fingeringView(score.info))
+                        withContext(FirstPage { first.complete(it) }) { backend.render(score, v.first, v.second, v.third, fingeringView(score.info)) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        if (current()) _ui.update { it.copy(error = e.message ?: "Could not engrave the score") }
+                        early.cancel()
+                        if (current()) _ui.update { it.copy(earlyPages = null, error = e.message ?: "Could not engrave the score") }
                         return@launch
                     }
+                early.cancel()
                 if (!current()) return@launch
-                _ui.update { it.copy(pages = pages, engraving = it.engraving + 1) }
+                _ui.update { it.copy(pages = pages, earlyPages = null, engraving = it.engraving + 1) }
             }
     }
 
@@ -3320,3 +3339,9 @@ class AppCore(
         synth.stop()
     }
 }
+
+/** The pages the score view shows: the first of an engraving under way, or all of the last one. */
+val AppUiState.shownPages: List<ScorePage> get() = earlyPages ?: pages
+
+/** The engraving [shownPages] belong to: an early first page is that of the next one, so it is not drawn twice. */
+val AppUiState.shownEngraving: Int get() = if (earlyPages != null) engraving + 1 else engraving
