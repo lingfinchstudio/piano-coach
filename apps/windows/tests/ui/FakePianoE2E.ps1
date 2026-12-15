@@ -1613,9 +1613,9 @@ try {
     Click 'PrimaryButton'
     Wait-Until { (History-Items).Count -eq 0 -and (Saved-History).Count -eq 0 } 15 'the history to be cleared after the performance' | Out-Null
     # 8e. One read state (Android #368): the open piece is Ready only once its settings and the profile's history are
-    #     read. While the history cannot be read, Start, Listen, a practice and Begin stay off, Perform offers Try again /
-    #     Back, an edit is not kept and Restart tries again; once read, the file wins over the edit. The app reads the
-    #     history when it starts, so it starts again with the history file locked.
+    #     read. While the history cannot be read, Start, Listen, Perform and a practice stay off, the detail screen
+    #     offers Try again / Back (docs/ux.md #369), an edit is not kept and Restart tries again; once read, the file wins
+    #     over the edit. The app reads the history when it starts, so it starts again with the history file locked.
     $historyFile = Join-Path $historyDir 'history-default.json'
     Check (Test-Path $historyFile) 'the history file exists before the read-state check'
     $settingsHash = (Get-FileHash $settingsFile).Hash
@@ -1644,27 +1644,56 @@ try {
         Click 'PracticeBack'
         Wait-Until { (Text 'DetailTitle') -eq $current } 15 "the page of '$current'" | Out-Null
         Check (-not (Find 'DetailStart').Current.IsEnabled -and -not (Find 'DetailListen').Current.IsEnabled) 'Start and Listen stay off while the history cannot be read'
-        (Find 'DetailPerform').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-        Wait-Until { $r = Find-Once 'PerformRetry'; $r -and $r.Current.IsEnabled -and (Find-Once 'PerformBack') } 30 'Perform to offer Try again / Back' | Out-Null
-        $begin = Find-Once 'PerformBegin'
-        Check (-not $begin -or -not $begin.Current.IsEnabled) "Perform cannot begin while the history cannot be read: $(Text 'PerformLine')"
         $failures = History-Failures
-        Click 'PerformRetry'
-        Wait-Until { (History-Failures) -gt $failures -and (Find-Once 'PerformRetry') } 15 'Try again on Perform to fail again' | Out-Null
-        $begin = Find-Once 'PerformBegin'
-        Check (-not $begin -or -not $begin.Current.IsEnabled) 'Try again while the history is still locked keeps Begin off'
-        Shot 'w44-perform-read-failed' 800
+        Check (-not (Find 'DetailPerform').Current.IsEnabled) 'Perform is off after a failed read'
+        Check ((Text 'DetailReadText') -eq 'Your practice history or settings for this piece could not be read.' -and (Find-Once 'DetailRetry') -and (Find-Once 'DetailReadBack')) "the detail screen offers Try again / Back: $(Text 'DetailReadText')"
+        Start-Sleep -Milliseconds 1500
+        Check ((History-Failures) -eq $failures -and -not (Find-Once 'PerformLine')) 'a failed read is not read again and Performance does not open by itself'
+        Click 'DetailRetry'
+        Wait-Until { (History-Failures) -gt $failures } 15 'Try again on the detail screen to read again' | Out-Null
+        Start-Sleep -Milliseconds 500
+        Check (-not (Find 'DetailPerform').Current.IsEnabled -and -not (Find 'DetailStart').Current.IsEnabled -and (Find-Once 'DetailRetry')) 'Try again while the history is still locked keeps Perform and Start off'
+        Shot 'w44-detail-read-failed' 800
     } finally {
         $historyLock.Dispose()
     }
-    Click 'PerformRetry'
-    Wait-Until { $b = Find-Once 'PerformBegin'; $b -and $b.Current.IsEnabled } 30 'Begin once the history is read' | Out-Null
+    Click 'DetailRetry'
+    Wait-Until { (Find 'DetailStart').Current.IsEnabled -and (Find 'DetailListen').Current.IsEnabled -and (Find 'DetailPerform').Current.IsEnabled } 30 'Start, Listen and Perform once the history is read' | Out-Null
+    Check (-not (Find-Once 'DetailRetry')) 'the notice is gone once read'
     Check ((Get-FileHash $settingsFile).Hash -eq $settingsHash) 'the settings file is unchanged by the failed reads'
-    Click 'PracticeBack' # ready: Try again / Back are gone, the top bar's Back leaves
-    Wait-Until { (Find 'DetailStart').Current.IsEnabled -and (Find 'DetailListen').Current.IsEnabled } 15 'Start and Listen once the history is read' | Out-Null
     Check ((Hands-Shown) -eq $handsBefore) "the file wins over the edit made while the read failed: $(Hands-Shown)"
     Close-Settings
     Check ((Saved-History).Count -eq 0) 'the failed reads wrote no history'
+    # 8f. Perform opens while the reads are under way (Android #372, #368 review R1): the piece is Loading until the
+    #     history is read, so Start and Listen are off and Perform opens with Begin off; Begin turns on once both reads
+    #     are Ready. A hold-history file in the data folder holds the history read (test mode only).
+    $hold = Join-Path $historyDir 'hold-history'
+    Stop-Process -Id $proc.Id
+    $proc.WaitForExit()
+    Set-Content $hold 'held'
+    try {
+        $proc = Start-Process -FilePath $App -PassThru
+        $script:Window = Wait-Until { App-Window } 60 'the app restarted with the history read held'
+        Go-Page 'Practice'
+        Select-Item 'ScoreBox' $current
+        Wait-Until { (Text 'ProgressText') -like 'Reading your practice history*' } 30 'the piece waiting for the history' | Out-Null
+        Click 'PracticeBack'
+        Wait-Until { (Text 'DetailTitle') -eq $current } 15 "the page of '$current' while loading" | Out-Null
+        Check (-not (Find 'DetailStart').Current.IsEnabled -and -not (Find 'DetailListen').Current.IsEnabled) 'Start and Listen stay off while the history is read'
+        $perform = Find 'DetailPerform'
+        Check ($perform.Current.IsEnabled) 'Perform is on while the history is read'
+        $perform.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Wait-Until { Find-Once 'PerformLine' } 15 'the performance screen while loading' | Out-Null
+        Start-Sleep -Milliseconds 1500
+        $begin = Find-Once 'PerformBegin'
+        Check ((-not $begin -or -not $begin.Current.IsEnabled) -and -not (Find-Once 'PerformRetry')) "Begin is off while the history is read: $(Text 'PerformLine')"
+    } finally {
+        Remove-Item $hold -ErrorAction SilentlyContinue
+    }
+    Wait-Until { $b = Find-Once 'PerformBegin'; $b -and $b.Current.IsEnabled } 30 'Begin once both reads are Ready' | Out-Null
+    Check ((Text 'PerformLine') -match '^Whole piece · both hands · \d+ % \(♩ = \d+\)$') "the performance is ready once read: $(Text 'PerformLine')"
+    Click 'PracticeBack'
+    Wait-Until { (Find 'DetailStart').Current.IsEnabled -and (Find 'DetailListen').Current.IsEnabled } 15 'Start and Listen once the history is read' | Out-Null
     # 9. Profiles (W16, W23): plain named profiles, each with its own history and stars; everyone sees the same app.
     Click 'ManageProfilesButton'
     Set-Text 'ProfileName' 'Mia'
