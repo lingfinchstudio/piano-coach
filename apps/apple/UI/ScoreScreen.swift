@@ -1628,6 +1628,8 @@ struct ScoreScreen: View {
 
     private func attachMIDI() {
         midi.onNotes = { messages, arrival in
+            let probed = PerfProbe.enabled ? (practice.currentNoteIDs, practice.matchedNoteIDs) : nil
+            defer { if let probed { probeFeedback(current: probed.0, matched: probed.1) } }
             guard mode == .practice else {
                 for case .off(let pitch) in messages { capture.noteOff(arrival.atMs, pitch: pitch) }
                 return
@@ -1648,6 +1650,17 @@ struct ScoreScreen: View {
             tempo.deviceLost()
         }
         fakePiano.onControl = handleFakeControl
+    }
+
+    /// Tells the benchmark what the note just graded changed on screen, from the highlight before it.
+    private func probeFeedback(current: Set<String>, matched: Set<String>) {
+        guard mode == .practice else { return PerfProbe.noteShows(.excluded("not practising")) }
+        guard !tempo.isActive else { return PerfProbe.noteShows(.excluded("tempo mode")) }
+        guard let session = practice.session, !session.isFinished else {
+            return PerfProbe.noteShows(.excluded("session ended"))
+        }
+        let now = practice.currentNoteIDs
+        PerfProbe.noteShows(now != current ? .current(now) : .matched(practice.matchedNoteIDs.subtracting(matched)))
     }
 
     private func load(viewWidth: Double) async {
@@ -1671,7 +1684,7 @@ struct ScoreScreen: View {
             let firstLayout = score == nil
             let sessionRunning = practice.session != nil
             score = loaded
-            PerfProbe.layoutShown()
+            PerfProbe.layoutShown(pages: loaded.pages.map(\.id))
             layoutWidth = width
             loadError = nil
             renderError = nil

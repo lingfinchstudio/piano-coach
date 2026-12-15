@@ -94,19 +94,21 @@ final class MIDIManager {
             let messages = MIDIDecoder.decode(words: words)
             let pedals = MIDIDecoder.sustain(words: words)
             let source = Int(bitPattern: refCon)
-            if PerfProbe.enabled, messages.contains(where: { if case .on = $0 { true } else { false } }) {
-                PerfProbe.noteArrived()
-            }
+            let probeNote =
+                PerfProbe.enabled && messages.contains(where: { if case .on = $0 { true } else { false } })
+                ? PerfProbe.noteArrived() : nil
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     // The whole batch is queued before the receipt is released, then graded once.
                     inputTimeline.deliver(
                         receipt,
                         enqueue: {
-                            guard let self, !messages.isEmpty || !pedals.isEmpty, self.gate.accepts(tag: source)
-                            else { return }
-                            for value in pedals { self.onPedal?(value) }
-                            if !messages.isEmpty { self.onNotes?(messages, receipt) }
+                            PerfProbe.grading(probeNote) {
+                                guard let self, !messages.isEmpty || !pedals.isEmpty, self.gate.accepts(tag: source)
+                                else { return }
+                                for value in pedals { self.onPedal?(value) }
+                                if !messages.isEmpty { self.onNotes?(messages, receipt) }
+                            }
                         },
                         completed: { self?.onDelivered?() })
                 }

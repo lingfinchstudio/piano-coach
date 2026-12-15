@@ -1,6 +1,8 @@
 import Darwin
+
 import Foundation
-import os
+
+import QuartzCore
 
 /// Timings for the performance benchmark (`PerfBenchmarkUITests`, the CI perf job). Off unless the launch
 /// environment sets `PERF_PROBE_OUT` to a file; then every measurement is appended to it as one JSON line, written
@@ -8,6 +10,14 @@ import os
 ///
 /// Phases name what the app is doing (launch, open, zoom, scroll, practice, demo), so a main-thread stall or the
 /// peak memory is attributed to the work that caused it.
+///
+/// A "drawn" time ends at the first display refresh after the frame that draws it: a layout's at a page of that
+/// very engraving, a note's at the frame that shows what that note changed. A note whose change is never drawn,
+/// or that changes nothing on screen, is written as missing (`noteFeedbackMissing`), never left out or timed to
+/// another frame.
+import os
+
+/// The target of a one-shot display link (which retains it): calls back once, at the first refresh.
 final class PerfProbe: @unchecked Sendable {
     static let shared = PerfProbe(path: ProcessInfo.processInfo.environment["PERF_PROBE_OUT"])
     static var enabled: Bool { shared.output != nil }
@@ -17,9 +27,14 @@ final class PerfProbe: @unchecked Sendable {
         var phaseStall = 0.0
         var phasePeak: UInt64 = 0
         var firstFrame = false
-        /// A layout being made: its start, and whether its pages are now on screen to be drawn.
-        var layout: (kind: String, start: UInt64, armed: Bool)?
-        var arrivals: [UInt64] = []
+        /// A layout being made: its start, and once it is on screen the ids of its pages.
+        var layout: (kind: String, start: UInt64, pages: Set<UUID>?)?
+        var nextNote = 0
+        /// Note-ons (by sequence number) not graded yet, and the one being graded.
+        var arrived: [Int: UInt64] = [:]
+        var grading: Int?
+        /// Graded notes waiting for the frame that shows their change.
+        var shown: [(note: Int, arrival: UInt64, change: NoteChange)] = []
         var demoStart: UInt64?
         var demoLead = 0.0
     }
@@ -75,33 +90,34 @@ final class PerfProbe: @unchecked Sendable {
         // A layout restarted before it was drawn (the view width settling) is timed from its first start.
         let restarted = shared.state.withLock { state -> Bool in
             if let layout = state.layout, layout.kind == kind {
-                state.layout?.armed = false
+                state.layout?.pages = nil
                 return true
             }
-            state.layout = (kind, now, false)
+            state.layout = (kind, now, nil)
             return false
         }
         if !restarted { shared.enter("\(kind):\(score)") }
     }
 
-    /// The layout is on screen: the next page drawn is its first.
-    static func layoutShown() {
+    /// The layout with these pages is on screen: the first of them drawn ends it.
+    static func layoutShown(pages: [UUID]) {
         guard enabled else { return }
-        shared.state.withLock { state in state.layout?.armed = true }
+        shared.state.withLock { state in state.layout?.pages = Set(pages) }
     }
 
-    /// A page of notation was drawn.
-    static func pageDrawn() {
+    /// A page of notation was drawn (in its canvas's renderer).
+    static func pageDrawn(_ page: UUID) {
         guard enabled else { return }
-        let now = clock()
         let done = shared.state.withLock { state -> (String, UInt64)? in
-            guard let layout = state.layout, layout.armed else { return nil }
+            guard let layout = state.layout, layout.pages?.contains(page) == true else { return nil }
             state.layout = nil
             return (layout.kind, layout.start)
         }
         guard let (kind, start) = done else { return }
-        shared.write(["metric": kind, "ms": ms(now - start)])
-        shared.enter("practice")
+        afterFrame { now in
+            shared.write(["metric": kind, "ms": ms(now - start)])
+            shared.enter("practice")
+        }
     }
 
     /// Parts of a score load in the engine, in milliseconds.
@@ -112,24 +128,83 @@ final class PerfProbe: @unchecked Sendable {
         shared.write(record)
     }
 
-    /// A note-on arrived from CoreMIDI (any thread).
-    static func noteArrived() {
-        guard enabled else { return }
-        let now = clock()
-        shared.state.withLock { $0.arrivals.append(now) }
+    /// What grading a note changed on screen.
+    enum NoteChange: Sendable {
+        /// These notes of the current event turned green.
+        case matched(Set<String>)
+        /// The cursor moved on: these notes are now the highlighted ones.
+        case current(Set<String>)
+        /// Nothing to time, for this reason (the session ended, tempo mode): written as excluded.
+        case excluded(String)
     }
 
-    /// The practice highlight was drawn: the feedback of every note that arrived before it. Notes with no change
-    /// to show for half a second are dropped rather than timed to a later one.
-    static func feedbackDrawn() {
-        guard enabled else { return }
+    /// A batch with a note-on arrived from CoreMIDI (any thread). Its number goes to `grading(_:_:)`.
+    static func noteArrived() -> Int? {
+        guard enabled else { return nil }
         let now = clock()
-        let arrivals = shared.state.withLock { state in
-            defer { state.arrivals = [] }
-            return state.arrivals
+        let note = shared.state.withLock { state in
+            defer { state.nextNote += 1 }
+            state.arrived[state.nextNote] = now
+            return state.nextNote
         }
-        for arrival in arrivals where ms(now - arrival) < 500 {
-            shared.write(["metric": "noteFeedback", "ms": ms(now - arrival)])
+        shared.write(["metric": "noteArrived", "note": note])
+        shared.expire(now: now)
+        return note
+    }
+
+    /// Runs the delivery of note `note` (from `noteArrived()`); the app reports what it changed with `noteShows`.
+    static func grading(_ note: Int?, _ body: () -> Void) {
+        guard enabled, let note else { return body() }
+        shared.state.withLock { $0.grading = note }
+        body()
+        let ungraded = shared.state.withLock { state -> Bool in
+            state.grading = nil
+            return state.arrived.removeValue(forKey: note) != nil
+        }
+        if ungraded { shared.missing(note, "not graded") }
+    }
+
+    /// What the note being graded changed on screen.
+    static func noteShows(_ change: NoteChange) {
+        guard enabled else { return }
+        let graded = shared.state.withLock { state -> (Int, UInt64)? in
+            guard let note = state.grading, let arrival = state.arrived.removeValue(forKey: note) else { return nil }
+            return (note, arrival)
+        }
+        guard let (note, arrival) = graded else { return }
+        switch change {
+        case .excluded(let reason):
+            shared.write(["metric": "noteFeedbackExcluded", "note": note, "reason": reason])
+        case .matched(let ids) where ids.isEmpty, .current(let ids) where ids.isEmpty:
+            shared.missing(note, "no visible change")
+        default:
+            shared.state.withLock { $0.shown.append((note, arrival, change)) }
+        }
+    }
+
+    /// The practice overlay of one page was drawn (in its canvas's renderer) with these notes green and these
+    /// highlighted: it ends every note whose change it shows.
+    static func feedbackDrawn(matched: Set<String>, highlighted: Set<String>) {
+        guard enabled else { return }
+        let done = shared.state.withLock { state -> [(Int, UInt64)] in
+            var done: [(Int, UInt64)] = []
+            state.shown.removeAll { entry in
+                let shows: Bool
+                switch entry.change {
+                case .matched(let ids): shows = !ids.isDisjoint(with: matched)
+                case .current(let ids): shows = !ids.isDisjoint(with: highlighted)
+                case .excluded: shows = false
+                }
+                if shows { done.append((entry.note, entry.arrival)) }
+                return shows
+            }
+            return done
+        }
+        guard !done.isEmpty else { return }
+        afterFrame { now in
+            for (note, arrival) in done {
+                shared.write(["metric": "noteFeedback", "note": note, "ms": ms(now - arrival)])
+            }
         }
     }
 
@@ -168,6 +243,7 @@ final class PerfProbe: @unchecked Sendable {
     // MARK: - Recording
 
     private func enter(_ phase: String) {
+        expire(now: Self.clock())
         let finished = state.withLock { state -> (String, Double, UInt64) in
             defer {
                 state.phase = phase
@@ -180,6 +256,34 @@ final class PerfProbe: @unchecked Sendable {
             "metric": "phase", "phase": finished.0, "maxStallMs": finished.1,
             "peakMB": Double(finished.2) / 1_048_576,
         ])
+    }
+
+    private func missing(_ note: Int, _ reason: String) {
+        write(["metric": "noteFeedbackMissing", "note": note, "reason": reason])
+    }
+
+    /// Notes not graded or not drawn two seconds after they arrived are missing: their feedback never came.
+    private func expire(now: UInt64) {
+        let limit: UInt64 = 2_000_000_000
+        let expired = state.withLock { state -> [Int] in
+            var expired = state.arrived.filter { now > $0.value + limit && $0.key != state.grading }.map(\.key)
+            for note in expired { state.arrived[note] = nil }
+            let late = state.shown.filter { now > $0.arrival + limit }.map(\.note)
+            state.shown.removeAll { now > $0.arrival + limit }
+            expired += late
+            return expired
+        }
+        for note in expired.sorted() { missing(note, "not drawn within 2 s") }
+    }
+
+    /// Runs `body` at the first display refresh after the frame being made now is committed, with the time.
+    private static func afterFrame(_ body: @escaping @Sendable (UInt64) -> Void) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                let link = CADisplayLink(target: FrameWaiter(body), selector: #selector(FrameWaiter.tick(_:)))
+                link.add(to: .main, forMode: .common)
+            }
+        }
     }
 
     /// Not main-actor isolated: the sampler's handler runs on `queue`, and a closure isolated to the main actor
@@ -220,7 +324,11 @@ final class PerfProbe: @unchecked Sendable {
 
     private func write(_ record: [String: Any]) {
         guard let output else { return }
-        var record = record
+        // A NaN or infinite time is written as such (the report rejects it), never dropped.
+        var record = record.mapValues { value -> Any in
+            if let number = value as? Double, !number.isFinite { return "non-finite" }
+            return value
+        }
         record["pid"] = Int(pid)
         record["t"] = Date().timeIntervalSince1970
         queue.async {
@@ -257,5 +365,15 @@ final class PerfProbe: @unchecked Sendable {
             }
         }
         return result == KERN_SUCCESS ? info.phys_footprint : nil
+    }
+}
+private final class FrameWaiter: NSObject {
+    private let body: @Sendable (UInt64) -> Void
+
+    init(_ body: @escaping @Sendable (UInt64) -> Void) { self.body = body }
+
+    @objc func tick(_ link: CADisplayLink) {
+        link.invalidate()
+        body(DispatchTime.now().uptimeNanoseconds)
     }
 }

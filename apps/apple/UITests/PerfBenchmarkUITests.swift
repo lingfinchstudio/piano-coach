@@ -1,5 +1,4 @@
 import UIKit
-import XCTest
 
 /// The performance benchmark (CI perf job, `apps/apple/Perf/perf_report.py`): each score of a fixed corpus, from
 /// the smallest to the heaviest, opened in its own launch of a Release build with the fake piano. The app times
@@ -8,6 +7,11 @@ import XCTest
 ///
 /// Skipped unless the test runner's environment has `PERF_DIR` (`TEST_RUNNER_PERF_DIR` for xcodebuild), so the E2E
 /// suite does not run it.
+import XCTest
+
+/// The app's timing records so far (`<path>.jsonl`, one JSON object per line), and the spans in which this test
+/// only read them (`<path>.quiet`). XCTest's accessibility queries run on the app's main thread, so a stall
+/// outside those spans may be the test's; the report holds only the quiet ones to the budget.
 @MainActor
 final class PerfBenchmarkUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -119,10 +123,6 @@ final class PerfBenchmarkUITests: XCTestCase {
         }
     }
 }
-
-/// The app's timing records so far (`<path>.jsonl`, one JSON object per line), and the spans in which this test
-/// only read them (`<path>.quiet`). XCTest's accessibility queries run on the app's main thread, so a stall
-/// outside those spans may be the test's; the report holds only the quiet ones to the budget.
 private struct Records {
     let path: String
 
@@ -137,8 +137,10 @@ private struct Records {
         while count(metric) < wanted, Date() < deadline {
             usleep(100_000)
         }
-        noteQuiet(from: from)
-        return count(metric) >= wanted
+        let done = count(metric) >= wanted
+        // A timed-out wait is written down, so the report shows that measurement as invalid, not as missing.
+        noteQuiet(from: from, timedOut: done ? nil : metric)
+        return done
     }
 
     /// Waits without touching the app.
@@ -148,8 +150,9 @@ private struct Records {
         noteQuiet(from: from)
     }
 
-    private func noteQuiet(from: Date) {
-        let line = "{\"from\":\(from.timeIntervalSince1970),\"to\":\(Date().timeIntervalSince1970)}\n"
+    private func noteQuiet(from: Date, timedOut metric: String? = nil) {
+        let timeout = metric.map { ",\"timeout\":\"\($0)\"" } ?? ""
+        let line = "{\"from\":\(from.timeIntervalSince1970),\"to\":\(Date().timeIntervalSince1970)\(timeout)}\n"
         let file = "\(path).quiet"
         if !FileManager.default.fileExists(atPath: file) {
             FileManager.default.createFile(atPath: file, contents: nil)

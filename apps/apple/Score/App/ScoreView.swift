@@ -359,7 +359,7 @@ private struct PageCanvas: View, Equatable {
             .overlay {
                 if !highlighted.isEmpty || !matched.isEmpty {
                     Canvas { context, _ in
-                        PerfProbe.feedbackDrawn()
+                        PerfProbe.feedbackDrawn(matched: matched, highlighted: highlighted)
                         context.scaleBy(x: scale, y: scale)
                         for item in page.items {
                             guard let id = item.noteID else { continue }
@@ -470,7 +470,7 @@ private struct PageInk: View, Equatable {
 
     var body: some View {
         Canvas { context, _ in
-            PerfProbe.pageDrawn()
+            PerfProbe.pageDrawn(page.id)
             context.scaleBy(x: scale, y: scale)
             for item in page.items {
                 // A suggested finger is drawn lighter than the score's own or the player's.
