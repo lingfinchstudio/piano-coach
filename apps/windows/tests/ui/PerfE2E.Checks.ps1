@@ -54,3 +54,5 @@ foreach ($c in $cases.GetEnumerator()) {
 }
 Remove-Item -Recurse -Force $work
 if ($failed) { throw "$failed PerfE2E check(s) failed" }
+# The rejected cases leave a child's exit code behind; this script succeeded.
+exit 0
