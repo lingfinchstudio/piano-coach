@@ -355,6 +355,8 @@ class IntervalDrillTest {
         // Even if over-large counts reach it, accuracy sums without wrapping negative.
         val big = IntervalRecord(1, 10, 10, 0, null, 1, 1, mapOf("P5:up" to Int.MAX_VALUE), mapOf("P5:up" to Int.MAX_VALUE))
         assertEquals(listOf(KindAccuracy("P5:up", Int.MAX_VALUE, Int.MAX_VALUE)), IntervalAccuracy.of(listOf(big, big)))
+        val half = big.copy(right = mapOf("P5:up" to Int.MAX_VALUE / 2))
+        assertEquals(50, IntervalAccuracy.of(listOf(half, half)).single().percent)
     }
 
     @Test

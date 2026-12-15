@@ -98,11 +98,14 @@ class SightReadingDrillTest {
         val decoded = SightFile.decode(SightFile.encode(records))
         assertEquals(records.sortedByDescending { it.finishedAtMs }, decoded)
         assertNull(decoded.first().meanOffsetMs)
+        // Every wrong note of the pass is counted, however many (R6).
+        val wild = record(4, 1, 0).copy(wrongNotes = Int.MAX_VALUE)
+        assertEquals(listOf(wild), SightFile.decode(SightFile.encode(listOf(wild))))
         val good = SightFile.encode(listOf(record(1, 1, 3))).removeSuffix("]}")
         for (bad in listOf(
             "\"totalEvents\":2000000000",
             "\"missedEvents\":6",
-            "\"wrongNotes\":2000000000",
+            "\"wrongNotes\":-1",
             "\"level\":7",
             "\"level\":0",
             "\"stars\":4",
