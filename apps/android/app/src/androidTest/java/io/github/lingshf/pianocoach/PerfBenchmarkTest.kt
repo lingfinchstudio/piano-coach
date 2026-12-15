@@ -154,6 +154,19 @@ class PerfBenchmarkTest {
         return ids
     }
 
+    /** The pages near the viewport (the ones the score draws), once they are pages of [pages] and all have a picture. */
+    private fun nearReady(pages: List<ScorePage>): Set<ScorePage>? {
+        val near = PageRenderer.near
+        if (near.isEmpty() || near.any { n -> pages.none { it === n } }) return null
+        val ready = readyPages(pages)
+        return near.takeIf { it.all { n -> n in ready } }
+    }
+
+    private fun lastPicture(
+        since: Double,
+        pages: Set<ScorePage>,
+    ): Double = synchronized(pictures) { pictures.filter { p -> p.at >= since && pages.any { it === p.page } }.maxOf { it.at } }
+
     private fun firstPicture(
         since: Double,
         page: ScorePage,
@@ -203,7 +216,7 @@ class PerfBenchmarkTest {
     private fun isLoaded(info: ScoreInfo) =
         vm.ui.value.let { it.selected == info && !it.loading && it.error == null && vm.core.loadedScore?.info == info }
 
-    /** Opens [info] for practice: ms to loaded, to the first page picture ready and to every page picture ready. */
+    /** Opens [info] for practice: ms to loaded, to the first page picture ready and to every page near the view picture ready. */
     private fun open(
         info: ScoreInfo,
         out: JSONObject,
@@ -231,12 +244,13 @@ class PerfBenchmarkTest {
         val pages = vm.ui.value.pages
         until("${info.asset} first page picture ready", 600_000) { firstPicture(t0, pages.first()) != null }
         val first = firstPicture(t0, pages.first())!!
-        until("${info.asset} every page picture ready", 600_000) { readyPages(pages).size == pages.size }
-        val all = synchronized(pictures) { pictures.filter { p -> pages.any { it === p.page } }.maxOf { it.at } }
+        until("${info.asset} pages near the view picture ready", 600_000) { nearReady(pages) != null }
+        val near = nearReady(pages)!!
         out.put("pages", pages.size)
+        out.put("nearPages", near.size)
         out.put("openLoadMs", loaded - t0)
         out.put("openFirstPageMs", first - t0)
-        out.put("openAllPagesMs", all - t0)
+        out.put("openNearPagesMs", lastPicture(t0, near) - t0)
         out.put("openMainBlockMs", MainWatch.reset())
         out.put("openStages", stages())
     }
@@ -257,7 +271,7 @@ class PerfBenchmarkTest {
         out.put("pageTurnMainBlockMs", MainWatch.reset())
     }
 
-    /** Zooms to 125% (engraved again) and back: ms to the first page picture ready and to every page picture ready, the slower of the two. */
+    /** Zooms to 125% (engraved again) and back: ms to the first page and to the pages near the view picture ready, the slower of the two. */
     private fun zoom(out: JSONObject) {
         MainWatch.reset()
         StageTimes.reset()
@@ -272,11 +286,11 @@ class PerfBenchmarkTest {
             val pages = vm.ui.value.pages
             until("zoom $z first page picture ready", 600_000) { firstPicture(t0, pages.first()) != null }
             first = maxOf(first, firstPicture(t0, pages.first())!! - t0)
-            until("zoom $z every page picture ready", 600_000) { readyPages(pages).size == pages.size }
-            all = maxOf(all, synchronized(pictures) { pictures.filter { p -> pages.any { it === p.page } }.maxOf { it.at } } - t0)
+            until("zoom $z pages near the view picture ready", 600_000) { nearReady(pages) != null }
+            all = maxOf(all, lastPicture(t0, nearReady(pages)!!) - t0)
         }
         out.put("zoomFirstPageMs", first)
-        out.put("zoomAllPagesMs", all)
+        out.put("zoomNearPagesMs", all)
         out.put("zoomMainBlockMs", MainWatch.reset())
         // Both zooms, in and back.
         out.put("zoomStages", stages())
