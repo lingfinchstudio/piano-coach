@@ -25,12 +25,12 @@ from pathlib import Path
 METRICS = [
     ("openLoadMs", "Open: read + Verovio layout (ms)", None),
     ("openFirstPageMs", "Open → first page picture ready (ms)", 1000),
-    ("openAllPagesMs", "Open → every page picture ready (ms)", None),
+    ("openNearPagesMs", "Open → pages near the view picture ready (ms)", None),
     ("openMainBlockMs", "Open: longest UI-thread block (ms)", 100),
     ("pageTurnMs", "Page turn (ms)", 100),
     ("pageTurnMainBlockMs", "Page turn: longest UI-thread block (ms)", 100),
     ("zoomFirstPageMs", "Zoom → first page picture ready (ms)", 100),
-    ("zoomAllPagesMs", "Zoom → every page picture ready (ms)", None),
+    ("zoomNearPagesMs", "Zoom → pages near the view picture ready (ms)", None),
     ("zoomMainBlockMs", "Zoom: longest UI-thread block (ms)", 100),
     ("demoStartMs", "Demo: tap → first note highlight set (ms)", None),
     ("demoMainBlockMs", "Demo: longest UI-thread block (ms)", 100),
@@ -142,6 +142,9 @@ def main(argv):
         + " |",
         "|---|---|" + "---|" * len(scores),
         "| Pages | | " + " | ".join(str(s.get("pages", "–")) for s in scores) + " |",
+        "| Pages near the view | | "
+        + " | ".join(str(s.get("nearPages", "–")) for s in scores)
+        + " |",
     ]
     failures = []
     for key, label, budget in METRICS:
@@ -158,7 +161,8 @@ def main(argv):
     lines += [
         "",
         "Picture ready: the page's Picture with the highlight is recorded, before the Canvas draws it. "
-        "Highlight set: the UI state, before any audio output is confirmed.",
+        "Highlight set: the UI state, before any audio output is confirmed. "
+        "Pages near the view: those on screen and a screen above and below; only they are drawn.",
     ]
     cold = folder / "coldstart.txt"
     if cold.exists():
