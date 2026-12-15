@@ -432,7 +432,7 @@ class PerfBenchmarkTest {
                     vm.ui.value.pages
                         .isNotEmpty()
             }
-            until("${info.asset} pages drawn", 600_000) { readyPages(vm.ui.value.pages).size == vm.ui.value.pages.size }
+            until("${info.asset} pages near the view drawn", 600_000) { nearReady(vm.ui.value.pages) != null }
             feedback(FEEDBACK_EVENTS, out)
             Log.i(TAG, out.toString())
         }
