@@ -78,7 +78,7 @@ public static class IntervalHistory
         && s.Heard is not null && s.Right is not null
         && s.Heard.All(h => EarKind.OfKey(h.Key) is not null && h.Value >= 1)
         && s.Right.All(r => s.Heard.TryGetValue(r.Key, out var n) && r.Value >= 1 && r.Value <= n)
-        && s.Heard.Values.Sum() == s.Answered && s.Right.Values.Sum() == s.RightFirstTry;
+        && s.Heard.Values.Sum(n => (long)n) == s.Answered && s.Right.Values.Sum(n => (long)n) == s.RightFirstTry;
 }
 
 /// <summary>
