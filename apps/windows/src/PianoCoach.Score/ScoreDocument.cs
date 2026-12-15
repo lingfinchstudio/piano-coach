@@ -71,7 +71,7 @@ public sealed class ScoreDocument
 
     // The score from a kept layout, with no Verovio load, layout or render; null when it would need one (the layout lacks an answer) or
     // its content does not parse (a file that reads well can still hold damaged text).
-    private static ScoreDocument? FromLayout(string resourcePath, string musicXml, VerovioLayout layout)
+    internal static ScoreDocument? FromLayout(string resourcePath, string musicXml, VerovioLayout layout)
     {
         var normalizing = Task.Run(() => Normalize(resourcePath, musicXml, layout.PageSvgs));
         try
@@ -84,12 +84,13 @@ public sealed class ScoreDocument
         }
         catch (Exception e) when (e is NeedsVerovioException || IsDamage(e))
         {
-            // The pages may still be normalizing: let that end (its own failure is the same damage) before laying out afresh.
+            // The pages may still be normalizing: let that end before laying out afresh. Its own damage is the same miss;
+            // anything else (out of memory, cancelled) goes on up.
             try
             {
                 normalizing.Wait();
             }
-            catch (AggregateException)
+            catch (AggregateException all) when (IsDamage(all))
             {
             }
 
