@@ -198,7 +198,8 @@ jobs:
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
 
-      - name: Emulator journeys (fake piano)
+      # The performance baseline runs first, in its own app process, then the journeys without it.
+      - name: Performance benchmark and emulator journeys (fake piano)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -209,7 +210,27 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: apps/android
-          script: ./gradlew :app:connectedDebugAndroidTest --console=plain
+          script: |
+            bash tools/cold_start.sh build/perf
+            ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.class=io.github.lingshf.pianocoach.PerfBenchmarkTest
+            find app/build/outputs/connected_android_test_additional_output -name perf.json -exec cp {} build/perf/ +
+            ./gradlew :app:connectedDebugAndroidTest --console=plain -Pandroid.testInstrumentationRunnerArguments.notClass=io.github.lingshf.pianocoach.PerfBenchmarkTest
+
+      - name: Performance summary
+        if: always()
+        run: |
+          if [ -f build/perf/perf.json ]; then
+            python3 tools/perf_summary.py build/perf | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No performance results." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-results
+          path: apps/android/build/perf/
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,0 +1,409 @@
+package io.github.lingshf.pianocoach
+
+import android.os.Build
+import android.os.Debug
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.util.Printer
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.LargeTest
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.lingshf.pianocoach.input.FakePiano
+import io.github.lingshf.pianocoach.score.ScoreInfo
+import io.github.lingshf.pianocoach.score.ScorePage
+import io.github.lingshf.pianocoach.ui.AppViewModel
+import io.github.lingshf.pianocoach.ui.PageRenderer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import pianocoach.profile.ScoreZoom
+import java.io.File
+import java.util.Collections
+
+/**
+ * The performance baseline: a fixed corpus (smallest, typical, the heaviest pieces) through the real
+ * app on the emulator, timing score open to the first drawn page, a page turn, a zoom re-engraving,
+ * the demo start and a played note to its highlight, with the longest main-thread message in each
+ * and the peak memory. Writes perf/perf.json to the instrumentation's additional output; CI turns
+ * it into the run summary's table (tools/perf_summary.py). It times, it does not judge budgets.
+ */
+@LargeTest
+@RunWith(AndroidJUnit4::class)
+class PerfBenchmarkTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    private val vm: AppViewModel get() = ViewModelProvider(compose.activity)[AppViewModel::class.java]
+    private val piano: FakePiano get() = checkNotNull(vm.fakePiano) { "debug builds have the fake piano" }
+
+    /** A page's picture ready on the main thread, with its time in ms of [now]. */
+    private class Picture(
+        val at: Double,
+        val page: ScorePage,
+        val css: String,
+    )
+
+    private val pictures: MutableList<Picture> = Collections.synchronizedList(mutableListOf())
+
+    private fun now() = System.nanoTime() / 1e6
+
+    /** The longest main-looper message since [reset], in ms. */
+    private object MainWatch : Printer {
+        @Volatile private var max = 0L
+        private var start = 0L
+
+        override fun println(x: String) {
+            val t = SystemClock.uptimeMillis()
+            if (x.startsWith(">")) {
+                start = t
+            } else if (start > 0) {
+                if (t - start > max) max = t - start
+                start = 0
+            }
+        }
+
+        fun reset(): Long = max.also { max = 0 }
+    }
+
+    /** Peak memory over the run, sampled every 100 ms. */
+    private class MemoryWatch : Thread("perf-memory") {
+        @Volatile var running = true
+
+        @Volatile var pssKb = 0L
+
+        @Volatile var nativeBytes = 0L
+
+        @Volatile var javaBytes = 0L
+
+        override fun run() {
+            while (running) {
+                sample()
+                SystemClock.sleep(100)
+            }
+        }
+
+        fun sample() {
+            pssKb = maxOf(pssKb, Debug.getPss())
+            nativeBytes = maxOf(nativeBytes, Debug.getNativeHeapAllocatedSize())
+            val r = Runtime.getRuntime()
+            javaBytes = maxOf(javaBytes, r.totalMemory() - r.freeMemory())
+        }
+
+        fun reset() {
+            pssKb = 0
+            nativeBytes = 0
+            javaBytes = 0
+        }
+    }
+
+    private val memory = MemoryWatch()
+
+    private fun onUi(block: () -> Unit) = compose.runOnUiThread(block)
+
+    /** Polls [condition] without syncing with Compose, so the time is not that of an idle wait. */
+    private fun until(
+        what: String,
+        timeoutMs: Long = 60_000,
+        condition: () -> Boolean,
+    ) {
+        val end = SystemClock.uptimeMillis() + timeoutMs
+        while (!condition()) {
+            if (SystemClock.uptimeMillis() > end) throw AssertionError("Timed out after $timeoutMs ms waiting for: $what")
+            SystemClock.sleep(1)
+        }
+    }
+
+    private fun drawnPages(pages: List<ScorePage>): Set<ScorePage> {
+        val ids = Collections.newSetFromMap(java.util.IdentityHashMap<ScorePage, Boolean>())
+        synchronized(pictures) { pictures.forEach { p -> if (pages.any { it === p.page }) ids += p.page } }
+        return ids
+    }
+
+    private fun firstPicture(
+        since: Double,
+        page: ScorePage,
+    ): Double? = synchronized(pictures) { pictures.firstOrNull { it.at >= since && it.page === page }?.at }
+
+    @Before
+    fun setUp() {
+        until("profiles read") { vm.core.profiles.value.list != null }
+        val list = vm.core.profiles.value.list!!
+        val extra = list.profiles.drop(1)
+        if (extra.isNotEmpty()) {
+            onUi { vm.core.openProfiles() }
+            extra.forEach { p -> onUi { assertTrue(vm.core.deleteProfile(p.id)) } }
+            onUi { vm.core.closeProfiles() }
+        }
+        val first =
+            vm.core.profiles.value.list!!
+                .profiles
+                .single()
+        if (vm.core.profiles.value.list!!
+                .activeId != first.id
+        ) {
+            onUi { vm.core.selectProfile(first.id) }
+        }
+        until("first profile active") {
+            vm.core.profiles.value.list
+                ?.active
+                ?.id == first.id
+        }
+        onUi { vm.core.setZoom(ScoreZoom.DEFAULT) }
+        PageRenderer.onPicture = { page, css -> pictures += Picture(now(), page, css) }
+        Looper.getMainLooper().setMessageLogging(MainWatch)
+        memory.start()
+    }
+
+    @After
+    fun tearDown() {
+        PageRenderer.onPicture = null
+        Looper.getMainLooper().setMessageLogging(null)
+        memory.running = false
+    }
+
+    private fun score(id: String): ScoreInfo =
+        vm.ui.value.scores
+            .first { it.piece?.id == id }
+
+    private fun isLoaded(info: ScoreInfo) =
+        vm.ui.value.let { it.selected == info && !it.loading && it.error == null && vm.core.loadedScore?.info == info }
+
+    /** Opens [info] for practice: ms to loaded, to the first page drawn and to every page drawn. */
+    private fun open(
+        info: ScoreInfo,
+        out: JSONObject,
+    ) {
+        // Records of other scores would keep their pages in memory.
+        pictures.clear()
+        val before = vm.ui.value.engraving
+        MainWatch.reset()
+        val t0 = now()
+        onUi { vm.core.practise(info) }
+        until("${info.asset} loaded", 600_000) { isLoaded(info) || vm.ui.value.error != null }
+        assertNull(info.asset, vm.ui.value.error)
+        val loaded = now()
+        until("${info.asset} engraved", 600_000) {
+            vm.ui.value.engraving > before &&
+                vm.ui.value.pages
+                    .isNotEmpty()
+        }
+        val pages = vm.ui.value.pages
+        until("${info.asset} first page drawn", 600_000) { firstPicture(t0, pages.first()) != null }
+        val first = firstPicture(t0, pages.first())!!
+        until("${info.asset} every page drawn", 600_000) { drawnPages(pages).size == pages.size }
+        val all = synchronized(pictures) { pictures.filter { p -> pages.any { it === p.page } }.maxOf { it.at } }
+        out.put("pages", pages.size)
+        out.put("openLoadMs", loaded - t0)
+        out.put("openFirstPageMs", first - t0)
+        out.put("openAllPagesMs", all - t0)
+        out.put("openMainBlockMs", MainWatch.reset())
+    }
+
+    /** Scrolls to the next page and back: the slowest of the turns, ms until the scroll settled. */
+    private fun pageTurn(out: JSONObject) {
+        val pages = vm.ui.value.pages.size
+        if (pages < 2) return
+        compose.waitForIdle()
+        MainWatch.reset()
+        var worst = 0.0
+        for (i in listOf(1, minOf(2, pages - 1), 0)) {
+            val t0 = now()
+            compose.onNodeWithTag("score-page-$i").performScrollTo()
+            worst = maxOf(worst, now() - t0)
+        }
+        out.put("pageTurnMs", worst)
+        out.put("pageTurnMainBlockMs", MainWatch.reset())
+    }
+
+    /** Zooms to 125% (engraved again) and back: ms to the first page drawn and to every page drawn, the slower of the two. */
+    private fun zoom(out: JSONObject) {
+        MainWatch.reset()
+        var first = 0.0
+        var all = 0.0
+        for (z in listOf(125, ScoreZoom.DEFAULT)) {
+            val before = vm.ui.value.engraving
+            val t0 = now()
+            onUi { vm.core.setZoom(z) }
+            until("zoom $z engraved", 600_000) { vm.ui.value.engraving > before || vm.ui.value.error != null }
+            assertNull(vm.ui.value.error)
+            val pages = vm.ui.value.pages
+            until("zoom $z first page drawn", 600_000) { firstPicture(t0, pages.first()) != null }
+            first = maxOf(first, firstPicture(t0, pages.first())!! - t0)
+            until("zoom $z every page drawn", 600_000) { drawnPages(pages).size == pages.size }
+            all = maxOf(all, synchronized(pictures) { pictures.filter { p -> pages.any { it === p.page } }.maxOf { it.at } } - t0)
+        }
+        out.put("zoomFirstPageMs", first)
+        out.put("zoomAllPagesMs", all)
+        out.put("zoomMainBlockMs", MainWatch.reset())
+    }
+
+    /** Listen: ms from the tap to the first note highlighted (it sounds at the same step). */
+    private fun demo(out: JSONObject) {
+        compose.waitForIdle()
+        MainWatch.reset()
+        val t0 = now()
+        onUi { vm.core.toggleDemo() }
+        until("demo highlights a note") {
+            vm.ui.value.demoHighlight
+                .isNotEmpty() ||
+                vm.ui.value.error != null ||
+                vm.ui.value.audioError != null
+        }
+        val started = now()
+        assertNull(vm.ui.value.error)
+        assertNull(vm.ui.value.audioError)
+        out.put("demoStartMs", started - t0)
+        SystemClock.sleep(1_000)
+        onUi { vm.core.toggleDemo() }
+        until("demo stopped") { !vm.ui.value.demoPlaying }
+        out.put("demoMainBlockMs", MainWatch.reset())
+    }
+
+    /**
+     * Wait mode with the fake piano: for each of [count] events, ms from the note-on to the cursor
+     * moving on (state) and to the page with the next note's highlight ready to draw (screen).
+     */
+    private fun feedback(
+        count: Int,
+        out: JSONObject,
+    ) {
+        compose.waitForIdle()
+        SystemClock.sleep(500)
+        MainWatch.reset()
+        val state = mutableListOf<Double>()
+        val screen = mutableListOf<Double>()
+        repeat(count) {
+            val view = vm.practice.view.value ?: return@repeat
+            val cursor = view.cursor
+            val pitches = view.current.pitches
+            val t0 = now()
+            pitches.forEach { assertTrue(piano.noteOn(it)) }
+            until("event $cursor matched", 10_000) {
+                (
+                    vm.practice.view.value
+                        ?.cursor ?: -1
+                ) > cursor
+            }
+            state += now() - t0
+            val next =
+                vm.practice.view.value!!
+                    .current.noteIds
+            if (next.isNotEmpty()) {
+                val rules = next.map { "#$it, #$it *" }
+                val end = SystemClock.uptimeMillis() + 10_000
+                var at: Double? = null
+                while (at == null && SystemClock.uptimeMillis() < end) {
+                    at = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
+                    if (at == null) SystemClock.sleep(1)
+                }
+                at?.let { screen += it - t0 }
+            }
+            pitches.forEach { piano.noteOff(it) }
+            SystemClock.sleep(150)
+        }
+        out.put("feedbackEvents", state.size)
+        out.put("feedbackStateMedianMs", median(state))
+        out.put("feedbackStateMaxMs", state.maxOrNull() ?: 0.0)
+        out.put("feedbackScreenMedianMs", median(screen))
+        out.put("feedbackScreenMaxMs", screen.maxOrNull() ?: 0.0)
+        out.put("feedbackMainBlockMs", MainWatch.reset())
+    }
+
+    private fun median(xs: List<Double>): Double = xs.sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
+
+    private fun connectFakePiano() {
+        compose.waitForIdle()
+        if (compose.onAllNodesWithTag("inputStatus").fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag("practiceMenu").performClick()
+            compose.onNodeWithTag("practicePiano").performClick()
+        }
+        compose.onNodeWithTag("inputStatus").performScrollTo()
+        compose.onNodeWithTag("use-fake:${piano.name}").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        until("fake piano connected", 20_000) { piano.connected.value }
+        compose.waitForIdle()
+        if (compose.onAllNodesWithTag("sheetDone").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("sheetDone").performSemanticsAction(SemanticsActions.OnClick)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun benchmark() {
+        until("bundled scores listed") {
+            vm.ui.value.scores
+                .isNotEmpty()
+        }
+        val results = CORPUS.associateWith { JSONObject().put("id", it.first).put("size", it.second) }
+        for (entry in CORPUS) {
+            val out = results.getValue(entry)
+            val info = score(entry.first)
+            System.gc()
+            memory.reset()
+            open(info, out)
+            pageTurn(out)
+            zoom(out)
+            demo(out)
+            memory.sample()
+            out.put("peakPssMb", memory.pssKb / 1024.0)
+            out.put("peakNativeHeapMb", memory.nativeBytes / 1048576.0)
+            out.put("peakJavaHeapMb", memory.javaBytes / 1048576.0)
+            Log.i(TAG, out.toString())
+        }
+        // The demo would play on a connected piano: the played notes come after every demo.
+        connectFakePiano()
+        for (entry in CORPUS) {
+            val out = results.getValue(entry)
+            val info = score(entry.first)
+            pictures.clear()
+            onUi { vm.core.practise(info) }
+            until("${info.asset} reopened", 600_000) {
+                isLoaded(info) &&
+                    vm.practice.view.value != null &&
+                    vm.ui.value.pages
+                        .isNotEmpty()
+            }
+            until("${info.asset} pages drawn", 600_000) { drawnPages(vm.ui.value.pages).size == vm.ui.value.pages.size }
+            feedback(FEEDBACK_EVENTS, out)
+            Log.i(TAG, out.toString())
+        }
+        val report =
+            JSONObject()
+                .put("device", "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} ${Build.SUPPORTED_ABIS.first()}")
+                .put("scores", JSONArray(CORPUS.map { results.getValue(it) }))
+        val dir =
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File)
+                ?: File(compose.activity.externalMediaDirs.first(), "additional_test_output")
+        File(dir, "perf").apply { mkdirs() }.resolve("perf.json").writeText(report.toString(2))
+        assertEquals(CORPUS.size, report.getJSONArray("scores").length())
+    }
+
+    private companion object {
+        const val TAG = "PerfBenchmark"
+        const val FEEDBACK_EVENTS = 12
+
+        /** Piece id and MusicXML size: smallest, typical, then the heaviest bundled pieces. */
+        val CORPUS =
+            listOf(
+                "mary-had-a-little-lamb" to "6 KB",
+                "petzold-minuet-in-g" to "87 KB",
+                "chopin-nocturne-op9-no2" to "576 KB",
+                "debussy-clair-de-lune" to "746 KB",
+                "beethoven-moonlight-3" to "2.2 MB",
+            )
+    }
+}
