@@ -134,7 +134,8 @@ def main(argv):
     lines = [
         "## Android performance",
         "",
-        f"Device: {report.get('device', '?') if isinstance(report, dict) else '?'}",
+        f"Device: {report.get('device', '?') if isinstance(report, dict) else '?'}"
+        f" · build: {report.get('build', 'debug') if isinstance(report, dict) else '?'}",
         "",
         "| Metric | Budget | "
         + " | ".join(f"{s.get('id', '?')} ({s.get('size', '?')})" for s in scores)

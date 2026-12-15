@@ -136,6 +136,22 @@ android {
         }
     }
 
+    buildTypes {
+        // The build to install by sideloading: the debug build's key and fake-piano assets, but not
+        // debuggable, so ART optimises the Kotlin and Compose code as for an installed app. A debuggable
+        // build runs it several times slower; the performance benchmark measures this one.
+        create("sideload") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            isJniDebuggable = false
+            isProfileable = true
+            matchingFallbacks += listOf("debug")
+        }
+    }
+
+    // The performance benchmark runs against the sideload build (-Ppianocoach.testBuildType=sideload).
+    testBuildType = providers.gradleProperty("pianocoach.testBuildType").getOrElse("debug")
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -145,6 +161,7 @@ android {
 
     sourceSets["main"].assets.srcDirs(generatedAssets, generatedVerovioAssets, generatedLicenseAssets)
     sourceSets["debug"].assets.srcDirs(generatedFakePianoAssets)
+    sourceSets["sideload"].assets.srcDirs(generatedFakePianoAssets)
     sourceSets["androidTest"].assets.srcDirs(generatedComplexAssets)
 
     buildFeatures {
