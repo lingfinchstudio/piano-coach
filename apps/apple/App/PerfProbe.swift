@@ -182,7 +182,9 @@ final class PerfProbe: @unchecked Sendable {
         ])
     }
 
-    @MainActor private func watch() {
+    /// Not main-actor isolated: the sampler's handler runs on `queue`, and a closure isolated to the main actor
+    /// would trap there under Swift 6. The run-loop observer is added to the main run loop, so it runs on main.
+    private func watch() {
         let activities = CFRunLoopActivity.afterWaiting.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
         busySince = Self.clock()
         let observer = CFRunLoopObserverCreateWithHandler(nil, activities, true, 0) { [self] _, activity in
