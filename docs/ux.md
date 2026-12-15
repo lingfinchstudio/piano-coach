@@ -395,6 +395,63 @@ and scored. Grading is R6 tempo mode with stars by R9; only what is listed here 
   note, see the report with its stars and timing, find the Performance entry in History and its ★ take under Takes;
   then a second performance ended with **End** leaves no entry and no take.
 
+## Sight-reading
+
+Backlog P12, first part: short generated excerpts, each seen for the first time and played once in tempo mode. Grading
+is R6 tempo mode with stars by R9 (R14 for the count-in); only what is listed here is new. Excerpts taken from easier
+library pieces are a later part.
+
+- **Entry.** A **Sight-reading** card on Home, under Intervals and chords, shows the last excerpt ("★★ · Level 2") and
+  **Start**. It opens the sight-reading screen in its ready state.
+- **Saved excerpts read first.** Start is off until the profile's saved excerpts have been read. If the read fails, the
+  card shows a calm notice ("Your sight-reading could not be read.") with **Try again**, never an enabled Start, and the
+  screen, if open, shows the same notice with **Try again** and **Back**. A failed read is never treated as none saved,
+  and the file is never written after one. After a successful read the excerpt is made at the saved level (1 for a
+  profile with none).
+- **Ready.** The top bar title is "Sight-reading". The new excerpt is engraved with Verovio and shown whole, with one
+  quiet line "Level 2 · ♩ = 66 · look it over, then Begin", a **Metronome** switch (on by default, remembered per
+  profile) and **Begin**. Nothing is played before Begin: no Listen, no demo, no hands or tempo choice.
+- **Playing.** Begin plays the one-bar count-in (R14) and the player plays the excerpt once, both written hands, in
+  tempo mode (R6) at its tempo; the metronome clicks through it when on. The score stays in view with the cursor (D10);
+  no grade, wrong-note or timing marks show while playing. There is no pause or retry. **End** stops at once and saves
+  nothing; so do going back, the app going to the background and the piano disconnecting, with the banner "The excerpt
+  stopped. Nothing was saved." unless the player ended it. The on-screen keyboard shows only when no piano is
+  connected; the screen is full screen on phones like practice.
+- **Report.** When every event is graded (R6.7): the title "Sight-reading · Level 2", stars (R9, tempo), accuracy and
+  the timing line, then the excerpt again with its wrong and missed notes marked. Buttons **Next excerpt** (a new
+  excerpt at the level now reached, in its ready state), **Listen** (the excerpt played through the demo output, D8,
+  with the cursor; it is never a pass) and **Back**.
+- **Levels.** Each excerpt is generated from the level's rules; every level keeps the ones before it unless stated.
+  1. Right hand alone, treble staff, C major, 4/4, 4 measures, whole, half and quarter notes, steps only within
+     C4–G4, starting and ending on C; ♩ = 60.
+  2. Left hand alone, bass staff, the same rules within C3–G3; ♩ = 60.
+  3. One hand at a time (right or left, chosen at random), keys C, G and F major, 3/4 as well as 4/4, skips of a
+     third, dotted halves; still a five-finger position on the tonic; ♩ = 66.
+  4. Both hands on a grand staff: the right hand as level 3, the left hand whole or half notes (dotted half in 3/4) on
+     the tonic or the dominant below, ending on the tonic; ♩ = 66.
+  5. Both hands, adds D and B♭ major and A minor (natural), pairs of eighths and dotted quarter then eighth in the
+     right hand, skips up to a fifth; ♩ = 72.
+  6. Both hands, 8 measures, adds A and E♭ major and E and D minor (harmonic minor's raised 7th by an accidental),
+     the left hand also in quarter notes; the right hand plays measures 5–6 in the five-finger position on the
+     dominant and returns to the tonic's for measures 7–8; ♩ = 80.
+  Every excerpt ends on the tonic on the first beat of its last measure, held to the end. The right hand's five-finger
+  position starts on the tonic from C4 to B4, the left hand's one octave lower.
+- **Unseen.** An excerpt is identified by its notes (each hand's pitches and durations in order, the key and the
+  meter). A new excerpt is generated again until it matches none of the profile's last 50 saved excerpts and not the
+  one just shown.
+- **Adapting.** Two excerpts in a row with 3 stars raise the level (up to 6); two in a row with 0 or 1 star lower it
+  (down to 1). A level change resets the run. Ended excerpts do not count.
+- **Saved per profile.** Kept apart from pieces and the other drills: when, the level, the excerpt's identity, the
+  R6.8 counts (total, first try, wrong, missed), stars and the mean timing offset. History lists them under
+  **Sight-reading** (newest first: date, level, stars, accuracy). They do not count toward best stars, Most mistakes,
+  practice time or the daily goal, and they are not takes. Deleting a profile deletes them.
+- **Acceptance.** Unit tests for each level's generator over many seeds (key, meter, measures, durations filling each
+  measure, ranges, steps and skips, the ending), the unseen check against the last 50, adapting (up, down, reset,
+  limits) and the saved record. App tests that a failed read keeps Start off, offers Try again and writes nothing, and
+  that a late read for another profile changes nothing. An E2E with the fake piano: Start, Begin, play the excerpt with
+  one wrong note, see the report with its stars and the wrong note marked, Next excerpt gives a different excerpt, the
+  excerpt is in History for that profile only; an excerpt ended with End saves nothing.
+
 ## Visual style
 
 - One palette and type scale for every platform, in light and dark themes, following the Principle.
