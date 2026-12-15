@@ -382,6 +382,27 @@ public sealed class IntervalDrillTests : IDisposable
     }
 
     [Fact]
+    public async Task CountsThatAddUpPastTheLargestNumberAreNotValidAndTheFileIsSetAside()
+    {
+        var huge = Set("x", 1) with { Answered = int.MaxValue, RightFirstTry = 0, Heard = new Dictionary<string, int> { ["M2:up"] = int.MaxValue, ["P5:up"] = 1 }, Right = new Dictionary<string, int>() };
+        Assert.False(IntervalHistory.IsValid(huge));
+
+        var path = Path.Combine(_dir, "intervals-huge.json");
+        using (var store = new IntervalStore(path))
+        {
+            await store.AddAsync(Set("first", 1));
+        }
+
+        var text = File.ReadAllText(path);
+        File.WriteAllText(path, text.Replace("\"M2:up\":6", "\"M2:up\":2147483647", StringComparison.Ordinal).Replace("\"P5:up\":4", "\"P5:up\":3", StringComparison.Ordinal));
+        Assert.NotEqual(text, File.ReadAllText(path));
+        using var bad = new IntervalStore(path);
+        var state = await bad.LoadAsync();
+        Assert.Empty(state.Sets);
+        Assert.Equal("intervals-huge.json.unreadable", state.SetAsideAs);
+    }
+
+    [Fact]
     public async Task SetsAreSavedNewestFirstAndANewSetStartsWhereTheNewestEndedAndABadFileIsSetAside()
     {
         var path = Path.Combine(_dir, "intervals-a.json");
