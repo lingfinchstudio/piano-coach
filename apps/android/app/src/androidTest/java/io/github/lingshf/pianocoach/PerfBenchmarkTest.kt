@@ -379,6 +379,42 @@ class PerfBenchmarkTest {
 
     private fun median(xs: List<Double>): Double = xs.sorted()[xs.size / 2]
 
+    /**
+     * One score's [rounds] as one: the median of each time, the peak of each memory figure, the median
+     * of each stage, and every round's times under "runs". A value missing from any round is left out,
+     * so the summary reports the data as incomplete rather than a median of fewer rounds.
+     */
+    private fun combine(rounds: List<JSONObject>): JSONObject {
+        val out = JSONObject().put("rounds", rounds.size)
+        val each = JSONObject()
+        for (key in rounds.first().keys()) {
+            val values = rounds.map { it.opt(key) }
+            when {
+                values.all { it is Number } -> {
+                    val xs = values.map { (it as Number).toDouble() }
+                    when {
+                        key.startsWith("peak") -> out.put(key, xs.max())
+                        key in COUNTS -> out.put(key, values.first())
+                        else -> {
+                            out.put(key, median(xs))
+                            each.put(key, JSONArray(xs))
+                        }
+                    }
+                }
+                values.all { it is JSONObject } -> {
+                    val stages = values.map { it as JSONObject }
+                    val merged = JSONObject()
+                    stages.flatMap { it.keys().asSequence().toList() }.distinct().forEach { name ->
+                        val xs = stages.mapNotNull { s -> s.optDouble(name).takeUnless { it.isNaN() } }
+                        if (xs.size == stages.size) merged.put(name, median(xs))
+                    }
+                    out.put(key, merged)
+                }
+            }
+        }
+        return out.put("runs", each)
+    }
+
     private fun connectFakePiano() {
         compose.waitForIdle()
         if (compose.onAllNodesWithTag("inputStatus").fetchSemanticsNodes().isEmpty()) {
@@ -401,22 +437,28 @@ class PerfBenchmarkTest {
             vm.ui.value.scores
                 .isNotEmpty()
         }
-        val results = CORPUS.associateWith { JSONObject().put("id", it.first).put("size", it.second) }
-        for (entry in CORPUS) {
-            val out = results.getValue(entry)
-            val info = score(entry.first)
-            System.gc()
-            memory.reset()
-            open(info, out)
-            pageTurn(out)
-            zoom(out)
-            demo(out)
-            memory.sample()
-            out.put("peakPssMb", memory.pssKb / 1024.0)
-            out.put("peakNativeHeapMb", memory.nativeBytes / 1048576.0)
-            out.put("peakJavaHeapMb", memory.javaBytes / 1048576.0)
-            Log.i(TAG, out.toString())
+        // One emulator run is noisy (the same code's stages differ by 2x between runs): every score is
+        // measured in each of several rounds, and each time reported is the median of its rounds.
+        val rounds = CORPUS.associateWith { mutableListOf<JSONObject>() }
+        repeat(ROUNDS) { round ->
+            for (entry in CORPUS) {
+                val out = JSONObject()
+                val info = score(entry.first)
+                System.gc()
+                memory.reset()
+                open(info, out)
+                pageTurn(out)
+                zoom(out)
+                demo(out)
+                memory.sample()
+                out.put("peakPssMb", memory.pssKb / 1024.0)
+                out.put("peakNativeHeapMb", memory.nativeBytes / 1048576.0)
+                out.put("peakJavaHeapMb", memory.javaBytes / 1048576.0)
+                Log.i(TAG, "round ${round + 1}: $out")
+                rounds.getValue(entry).add(out)
+            }
         }
+        val results = CORPUS.associateWith { combine(rounds.getValue(it)).put("id", it.first).put("size", it.second) }
         // The demo would play on a connected piano: the played notes come after every demo.
         connectFakePiano()
         for (entry in CORPUS) {
@@ -451,6 +493,12 @@ class PerfBenchmarkTest {
     private companion object {
         const val TAG = "PerfBenchmark"
         const val FEEDBACK_EVENTS = 12
+
+        /** Rounds over the corpus; each time is the median of them. */
+        const val ROUNDS = 5
+
+        /** Counts, the same in every round, not times. */
+        val COUNTS = setOf("pages", "nearPages")
 
         /** Piece id and MusicXML size: smallest, typical, then the heaviest bundled pieces. */
         val CORPUS =
