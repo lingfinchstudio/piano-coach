@@ -34,6 +34,8 @@ final class DemoPlayer {
     @ObservationIgnored private var anchorUptime: TimeInterval = 0
     @ObservationIgnored private var anchorPositionMs: Double = 0
     @ObservationIgnored private var ticker: Task<Void, Never>?
+    /// Where the last Play started, for the benchmark's demo start (`PerfProbe`).
+    @ObservationIgnored private var playStartMs: Double = 0
 
     var durationMs: Double { cursor?.schedule.durationMs ?? 0 }
 
@@ -59,6 +61,7 @@ final class DemoPlayer {
         }
         state = .playing
         rebase()
+        playStartMs = positionMs
         apply(cursor?.resume() ?? [])
         ticker = Task { [weak self] in
             while !Task.isCancelled {
@@ -125,6 +128,10 @@ final class DemoPlayer {
             switch action {
             case .on(let pitch, let velocity):
                 output.noteOn(pitch: pitch, velocity: velocity)
+                if PerfProbe.enabled {
+                    PerfProbe.demoNote(
+                        leadMs: ((cursor?.positionMs ?? positionMs) - playStartMs) / (fixedRate ?? speed))
+                }
             case .off(let pitch):
                 output.noteOff(pitch: pitch)
             case .pedal(let down):
