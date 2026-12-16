@@ -45,6 +45,9 @@ public struct MEIIndex: Sendable {
     public private(set) var controls: [MEIControl] = []
     /// MEI `@artic` values (`stacc`, `acc`, …) of each note, its own and its chord's.
     public private(set) var articulationsOfNote: [String: Set<String>] = [:]
+    /// MIDI pitch of each note, computed the way Verovio's `getMIDIValuesForElement` does (`Note::GetMIDIPitch`
+    /// without shifts) from its own MEI export, so the app need not look up every note in Verovio one by one.
+    public private(set) var pitchOfNote: [String: Int] = [:]
 
     public init(mei: Data) throws {
         let delegate = Delegate()
@@ -80,6 +83,8 @@ public struct MEIIndex: Sendable {
         private var dynamVelocity: UInt8?
         private var dynamText = ""
         private var inNote = false
+        /// Pitch attributes of the note being read; its `<accid>` child, if any, adds `accid` and `accid.ges`.
+        private var pitch: [String: String] = [:]
 
         func parser(
             _ parser: XMLParser,
@@ -122,6 +127,7 @@ public struct MEIIndex: Sendable {
             case "note":
                 inNote = true
                 noteID = id
+                pitch = attributes
                 if let id {
                     index.staffOfNote[id] = attributes["staff"].flatMap(Int.init) ?? chordStaff ?? staff
                     index.measureOfNote[id] = measure
@@ -137,6 +143,9 @@ public struct MEIIndex: Sendable {
                 } else {
                     chordArtics.formUnion(artics)
                 }
+            case "accid" where inNote:
+                pitch["accid"] = attributes["accid"] ?? pitch["accid"]
+                pitch["accid.ges"] = attributes["accid.ges"] ?? pitch["accid.ges"]
             case "pedal", "dynam":
                 guard let measureID else { break }
                 let control = MEIControl(
@@ -192,8 +201,10 @@ public struct MEIIndex: Sendable {
             if name == "staff" {
                 staff = nil
             } else if name == "note" {
+                if let noteID, let midi = Self.midiPitch(pitch) { index.pitchOfNote[noteID] = midi }
                 inNote = false
                 noteID = nil
+                pitch = [:]
             } else if name == "chord" {
                 for note in chordNotes { addArtics(chordArtics, to: note) }
                 chordNotes = []
@@ -210,6 +221,28 @@ public struct MEIIndex: Sendable {
                 index.controls.append(control)
             }
         }
+
+        /// Verovio 6.4.1 `Note::GetMIDIPitch()`: `@pnum`, else the pitch class of `@pname.ges`/`@pname` with
+        /// the accidental's alteration (gestural first, written otherwise; quarter tones count as none) in the
+        /// octave `@oct.ges`/`@oct`. `nil` for a note without a pitch (Verovio would say 0).
+        static func midiPitch(_ note: [String: String]) -> Int? {
+            if let pnum = note["pnum"].flatMap(Int.init) { return pnum }
+            guard let name = note["pname.ges"] ?? note["pname"], let pclass = pitchClasses[name],
+                let octave = (note["oct.ges"] ?? note["oct"]).flatMap(Int.init)
+            else { return nil }
+            let alteration =
+                note["accid.ges"].flatMap { gesturalAlterations[$0] }
+                ?? note["accid"].flatMap { writtenAlterations[$0] } ?? 0
+            return pclass + alteration + (octave + 1) * 12
+        }
+
+        private static let pitchClasses = ["c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11]
+        /// `TransPitch::GetChromaticAlteration`: gestural values it knows; any other falls back to the written one.
+        private static let gesturalAlterations = ["tf": -3, "ff": -2, "f": -1, "n": 0, "s": 1, "ss": 2, "ts": 3]
+        private static let writtenAlterations = [
+            "tf": -3, "ff": -2, "f": -1, "nf": -1, "n": 0, "ns": 1, "s": 1, "ss": 2, "x": 2, "xs": 3, "sx": 3,
+            "ts": 3,
+        ]
 
         private static func artics(_ value: String?) -> Set<String> {
             Set((value ?? "").split(separator: " ").map(String.init))

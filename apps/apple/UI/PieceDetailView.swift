@@ -13,6 +13,7 @@ struct PieceDetailView: View {
     @Environment(ScoreLibrary.self) private var library
     @Environment(PracticeSettingsStore.self) private var store
     @Environment(AppNavigation.self) private var navigation
+    @Environment(FingeringModel.self) private var fingering
 
     /// The score laid out once for the preview; it also gives the section editor its measures.
     @State private var preview: LoadedScore?
@@ -246,7 +247,10 @@ struct PieceDetailView: View {
         guard preview == nil else { return }
         do {
             let width = ScoreZoom.layoutWidth(forViewWidth: Self.previewViewWidth, percent: ScoreZoom.standard)
-            let loaded = try await ScoreEngine.shared.load(file, width: width)
+            // With the practice screen's finger numbers, so Start only lays out what this read (ScoreEngine
+            // keeps it); one page is all the preview shows.
+            let loaded = try await ScoreEngine.shared.load(
+                file, width: width, fingers: fingering.display(for: file.id), pageLimit: 1)
             preview = loaded
             previewError = nil
             settings.wrappedValue = settings.wrappedValue.validated(measures: loaded.measureRange)

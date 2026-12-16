@@ -7,6 +7,8 @@ The single entry point for how the apps are designed, built and used.
 - [Domain](domain.md): glossary, contexts (Score, Input, Practice, Playback, UI, Profile) and invariants D1–D12.
 - [Matching rules](../spec/matching-rules.md): detailed rules R1–R9.
 - [UX](ux.md): profiles, the practice screen, feedback wording and the shared visual style.
+- [Competitor benchmark](benchmark.md) and the [December 2026 redesign mockups and flows](design/redesign-2026-12/flows.md);
+  the ordered work is the [redesign programme](backlog.md#redesign-programme-december-2026).
 - [Fixtures](../fixtures/README.md): shared matching examples and cross-platform test contracts;
   they do not establish visual or native runtime equivalence.
 - Architecture: three native apps with no shared code (Apple, Windows, Android). Each splits code

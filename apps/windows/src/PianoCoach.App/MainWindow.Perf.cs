@@ -26,6 +26,7 @@ public sealed partial class MainWindow
     private long _perfCommittedAt;
     private long _perfCommittedGeneration;
     private readonly List<ScoreDrawn> _perfDraws = [];
+    private readonly List<(long At, long Generation)> _perfKeyDraws = [];
     private readonly List<(long Started, long At, long Generation)> _perfLayouts = [];
     private long _perfMaxLag;
 
@@ -51,9 +52,13 @@ public sealed partial class MainWindow
 
     private static double Ms(long from, long to) => Math.Round((to - from) * 1000.0 / Stopwatch.Frequency, 1);
 
+    // The middle sample (the upper one of an even count); null, not 0, when there is none.
+    private static double? Median(List<double> samples) => samples.Count == 0 ? null : samples.Order().ElementAt(samples.Count / 2);
+
     private async Task PerfRunAsync(string path, double coldMs)
     {
         Score.Drawn += d => _perfDraws.Add(d);
+        Keyboard.Drawn += (at, generation) => _perfKeyDraws.Add((at, generation));
         Score.LaidOut += started => _perfLayouts.Add((started, Stopwatch.GetTimestamp(), Score.Generation));
         using var stop = new CancellationTokenSource();
         var queue = DispatcherQueue;
@@ -179,6 +184,21 @@ public sealed partial class MainWindow
         return _perfDraws.First(d => d.Generation >= generation);
     }
 
+    // The end of the first keyboard drawing pass that drew key generation `generation` (or later).
+    private async Task<long> PerfKeysDrawOf(long generation, string what, int timeoutMs)
+    {
+        try
+        {
+            await PerfWait(() => _perfKeyDraws.Any(d => d.Generation >= generation), timeoutMs);
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException($"Perf run: {what} were never drawn");
+        }
+
+        return _perfKeyDraws.First(d => d.Generation >= generation).At;
+    }
+
     // The score's content generation after a change made since `before`; no change fails the run.
     private long PerfChanged(long before, string what) =>
         Score.Generation > before ? Score.Generation : throw new InvalidOperationException($"Perf run: {what} changed nothing on screen");
@@ -291,7 +311,12 @@ public sealed partial class MainWindow
         r["demoUiBlockMs"] = PerfLag();
 
         // Note in → feedback drawn: a note arrives off the UI thread like a piano's and is handled through the inbox.
+        // Notes that recolour the score and notes that change only the keys are reported apart (the score is the slow one).
         var feedback = new List<double>();
+        var scoreFeedback = new List<double>();
+        var keysFeedback = new List<double>();
+        var scoreDraw = new List<double>();
+        var scoreSurface = new List<double>();
         var handle = new List<double>();
         const int PerfNotes = 20;
         for (var i = 0; i < PerfNotes; i++)
@@ -301,35 +326,61 @@ public sealed partial class MainWindow
             var ev = s.CurrentEvent;
             var pitch = ev.GraceNotes.Concat(ev.Pitches).FirstOrDefault(p => !s.MatchedPitches.Contains(p), 60);
             var t = Stopwatch.GetTimestamp();
-            long handled = 0, shown = 0;
+            long handled = 0, shown = 0, keysShown = 0;
             await Task.Run(() =>
             {
                 _played.Add(new QueuedInput(-1, null, pitch));
                 OnUi("Perf note", () =>
                 {
                     var before = Score.Generation;
+                    var keysBefore = Keyboard.Generation;
                     var h = Stopwatch.GetTimestamp();
                     Advance();
                     handled = Stopwatch.GetTimestamp() - h;
                     // This note was handled here (not by an earlier drain) only if practice moved on or matched it.
                     var took = s.Finished || s.CurrentIndex != index || s.MatchedPitches.Contains(pitch);
+                    keysShown = took && Keyboard.Generation > keysBefore ? Keyboard.Generation : -1;
                     shown = took && Score.Generation > before ? Score.Generation : -1;
                 });
             });
             await PerfWait(() => shown != 0, 2000);
-            if (shown < 0)
+            if (shown < 0 && keysShown < 0)
             {
                 throw new InvalidOperationException($"Perf run: note {i + 1} ({pitch}) was not handled with an on-screen change");
             }
 
-            feedback.Add(Ms(t, (await PerfDrawOf(shown, $"note {i + 1}'s feedback", 1000)).At));
+            // Feedback is drawn once every surface it changed (the score, the keys or both) has drawn that change.
+            var drawn = new List<long>();
+            if (shown > 0)
+            {
+                var pass = await PerfDrawOf(shown, $"note {i + 1}'s feedback", 1000);
+                drawn.Add(pass.At);
+                scoreDraw.Add(Math.Round(pass.DrawMs, 1));
+                scoreSurface.Add(Math.Round(pass.SurfaceMs, 1));
+            }
+
+            if (keysShown > 0)
+            {
+                drawn.Add(await PerfKeysDrawOf(keysShown, $"note {i + 1}'s keys", 1000));
+            }
+
+            var ms = Ms(t, drawn.Max());
+            feedback.Add(ms);
+            (shown > 0 ? scoreFeedback : keysFeedback).Add(ms);
             handle.Add(Math.Round(handled * 1000.0 / Stopwatch.Frequency, 2));
             await Task.Delay(50);
         }
-        feedback.Sort();
-        r["noteFeedbackMedianMs"] = feedback[feedback.Count / 2];
-        r["noteFeedbackMaxMs"] = feedback[^1];
+        r["noteFeedbackMedianMs"] = Median(feedback);
+        r["noteFeedbackMaxMs"] = feedback.Max();
+        // No such note: null (missing), never 0.
+        r["noteScoreFeedbackMedianMs"] = Median(scoreFeedback);
+        r["noteScoreFeedbackMaxMs"] = scoreFeedback.Count > 0 ? scoreFeedback.Max() : null;
+        r["noteKeysFeedbackMedianMs"] = Median(keysFeedback);
+        r["noteKeysFeedbackMaxMs"] = keysFeedback.Count > 0 ? keysFeedback.Max() : null;
+        r["noteScoreDrawMaxMs"] = scoreDraw.Count > 0 ? scoreDraw.Max() : null;
+        r["noteScoreSurfaceMaxMs"] = scoreSurface.Count > 0 ? scoreSurface.Max() : null;
         r["noteHandleMaxMs"] = handle.Max();
+        r["noteScoreChanges"] = scoreFeedback.Count;
         r["noteUiBlockMs"] = PerfLag();
         _log.Info($"Perf {r["score"]}: {JsonSerializer.Serialize(r)}");
         return r;

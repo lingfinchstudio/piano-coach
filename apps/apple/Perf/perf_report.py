@@ -133,12 +133,38 @@ def summarise(path: Path) -> dict:
     def notes_of(metric: str) -> list[dict]:
         return [r for r in records if r.get("metric") == metric]
 
-    arrived = {r.get("note") for r in notes_of("noteArrived")}
+    def note_id(record: dict) -> int | None:
+        value = record.get("note")
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    arrivals = notes_of("noteArrived")
+    arrived = {note_id(r) for r in arrivals} - {None}
+    if len(arrived) < len(arrivals):
+        invalid.append(
+            f"note feedback: {len(arrivals) - len(arrived)} of {len(arrivals)} arrivals without a unique note id"
+        )
     timed = notes_of("noteFeedback")
     missing = notes_of("noteFeedbackMissing")
     excluded = notes_of("noteFeedbackExcluded")
+    # Exactly one outcome per arrived note: an outcome for no arrival, a second outcome, or one without a note
+    # id would let a note count twice (or a stray one count at all) in the percentiles.
+    outcomes: dict[int, int] = {}
+    strays = 0
+    for record in timed + missing + excluded:
+        note = note_id(record)
+        if note is None or note not in arrived:
+            strays += 1
+        else:
+            outcomes[note] = outcomes.get(note, 0) + 1
+    if strays:
+        invalid.append(f"note feedback: {strays} outcomes for no arrived note")
+    repeated = sum(1 for count in outcomes.values() if count > 1)
+    if repeated:
+        invalid.append(
+            f"note feedback: {repeated} of {len(arrived)} notes with more than one outcome"
+        )
     feedback = times("noteFeedback", rows=timed)
-    accounted = {r.get("note") for r in timed + missing + excluded}
+    accounted = set(outcomes)
     out.update(
         notes=len(feedback),
         notesCoalesced=sum(1 for r in timed if r.get("coalesced") is True),
@@ -205,8 +231,8 @@ def table(
         f"### {device}",
         "",
         (
-            "| Score | Cold start | Open | read / parse / layout / index / render (pages) | Zoom (engine) | "
-            "Page-turn stall | Demo start | Note→feedback p50 / p95 / max (timed, missing, excluded) | Peak MB | "
+            "| Score | Cold start (to first appear) | Open | read / parse / layout / index / render (pages) | Zoom (engine) | "
+            "Page turn (longest main-thread stall while scrolling) | Demo start | Note→feedback p50 / p95 / max (timed, missing, excluded) | Peak MB | "
             "Max stall (any) |"
         ),
         "|---|---|---|---|---|---|---|---|---|---|",
@@ -273,7 +299,8 @@ def main() -> int:
         (
             "Budgets: open < 1000 ms to the first page drawn; zoom (to its first page drawn) and page turn < 100 ms; "
             "note → the frame showing that note p95 < 20 ms; main thread never blocked > 100 ms. Drawn = the first "
-            "display refresh after that frame. Simulator numbers on a shared CI runner: compare runs, not devices."
+            "display refresh after that frame (a display-link proxy, not the panel). Cold start ends when the first "
+            "screen appears, not at its first presented frame. Simulator numbers on a shared CI runner: compare runs, not devices."
         ),
         "",
     ]

@@ -668,7 +668,9 @@ class ScoreEngine(
         val tk = toolkit()
         current = null
         heldXml = null
-        tk.setOptions("""{"xmlIdSeed": 1}""")
+        // Loaded without page breaks, Verovio does not lay the score out: render lays it out once, for the
+        // screen. With breaks, loadData laid it out for its default page and render then did it again (perf pass).
+        tk.setOptions("""{"xmlIdSeed": 1, "breaks": "none"}""")
         // The engraver gets consistent staff counts (R8 reads the original).
         check(StageTimes.time("loadData") { tk.loadData(engraved) }) { "Verovio could not load ${info.asset}" }
         heldXml = xml

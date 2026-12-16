@@ -1,3 +1,4 @@
+using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
 using Microsoft.UI.Xaml.Controls;
@@ -68,14 +69,26 @@ public sealed partial class KeyboardView : UserControl
 
     public void SetColors(IReadOnlyDictionary<int, Color> colors)
     {
+        if (colors.Count == _colors.Count && colors.All(kv => _colors.TryGetValue(kv.Key, out var c) && c == kv.Value))
+        {
+            return;
+        }
+
         _colors.Clear();
         foreach (var (p, c) in colors)
         {
             _colors[p] = c;
         }
 
+        Generation++;
         _canvas.Invalidate();
     }
+
+    /// <summary>Counts key color changes; <see cref="Drawn"/> carries the count a drawing pass drew.</summary>
+    public long Generation { get; private set; }
+
+    /// <summary>A drawing pass ended: its <see cref="System.Diagnostics.Stopwatch"/> timestamp and the <see cref="Generation"/> it drew.</summary>
+    public event Action<long, long>? Drawn;
 
     /// <summary>Shows a key as held (MIDI input or pointer).</summary>
     public void SetDown(int pitch, bool down)
@@ -164,7 +177,13 @@ public sealed partial class KeyboardView : UserControl
 
     private void OnDraw(CanvasControl sender, CanvasDrawEventArgs args)
     {
-        var ds = args.DrawingSession;
+        var generation = Generation;
+        DrawKeys(args.DrawingSession);
+        Drawn?.Invoke(System.Diagnostics.Stopwatch.GetTimestamp(), generation);
+    }
+
+    private void DrawKeys(CanvasDrawingSession ds)
+    {
         foreach (var black in new[] { false, true })
         {
             for (var pitch = Lowest; pitch <= Highest; pitch++)

@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Checks that PerfE2E.ps1 fails closed: a complete run passes (over budget too, without -Budgets), while a missing
-  number, an empty or partial corpus, or a missing page turn fails. Runs PerfE2E.ps1 -From on made-up runs; no app.
+  number (in any of several runs), an empty or partial corpus, or a missing page turn fails. Runs PerfE2E.ps1 -From on
+  made-up runs; no app.
 #>
 $ErrorActionPreference = 'Stop'
 $script = Join-Path $PSScriptRoot 'PerfE2E.ps1'
@@ -12,7 +13,8 @@ function Score($name, $pages) {
     $s = [ordered]@{ score = $name; pages = $pages; notes = 100 }
     foreach ($k in 'openMs', 'verovioLoadMs', 'commitMs', 'firstDrawMs', 'svgDocumentsMs', 'openUiBlockMs', 'reopenMs', 'reopenUiBlockMs', 'importCheckMs', 'importedOpenMs', 'importedOpenUiBlockMs', 'workingSetMb',
         'pageTurnMs', 'pageTurnUiBlockMs', 'zoomFirstFrameMs', 'zoomRelayoutMs', 'zoomTotalMs', 'zoomUiBlockMs',
-        'demoFirstNoteMs', 'demoStartMs', 'demoUiBlockMs', 'noteFeedbackMedianMs', 'noteFeedbackMaxMs', 'noteHandleMaxMs', 'noteUiBlockMs') {
+        'demoFirstNoteMs', 'demoStartMs', 'demoUiBlockMs', 'noteFeedbackMedianMs', 'noteFeedbackMaxMs', 'noteHandleMaxMs', 'noteScoreChanges', 'noteUiBlockMs',
+        'noteScoreFeedbackMedianMs', 'noteScoreFeedbackMaxMs', 'noteKeysFeedbackMedianMs', 'noteKeysFeedbackMaxMs', 'noteScoreDrawMaxMs', 'noteScoreSurfaceMaxMs') {
         $s[$k] = 10
     }
     if ($pages -eq 1) { $s.pageTurnMs = $null }
@@ -44,13 +46,30 @@ $r = Run; $r.scores[1].reopenMs = $null
 $cases['missing reopen'] = @{ Run = $r; Pass = $false }
 $r = Run; $r.scores[2].importedOpenMs = $null
 $cases['missing first open after import'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[0].noteScoreChanges = 20; $r.scores[0].noteKeysFeedbackMedianMs = $null; $r.scores[0].noteKeysFeedbackMaxMs = $null
+$cases['no keys-only note, every note redrew the score'] = @{ Run = $r; Pass = $true; Budgets = $true }
+$r = Run; $r.scores[0].noteKeysFeedbackMaxMs = $null
+$cases['missing keys-only feedback'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[2].noteScoreFeedbackMaxMs = $null
+$cases['missing score-redraw feedback'] = @{ Run = $r; Pass = $false }
+$cases['three complete runs'] = @{ Runs = @((Run), (Run), (Run)); Pass = $true; Budgets = $true }
+$r = Run; $r.scores[3].noteScoreSurfaceMaxMs = $null
+$cases['one of three runs missing a number'] = @{ Runs = @((Run), $r, (Run)); Pass = $false }
+$r = Run; $r.scores[1].noteKeysFeedbackMaxMs = 30
+$cases['one of three runs over budget with -Budgets'] = @{ Runs = @((Run), (Run), $r); Pass = $false; Budgets = $true }
+$r = Run; $r.error = 'boom'
+$cases['one of two runs failed'] = @{ Runs = @((Run), $r); Pass = $false }
 
 $failed = 0
 foreach ($c in $cases.GetEnumerator()) {
-    $json = Join-Path $work "case.json"
-    $c.Value.Run | ConvertTo-Json -Depth 5 | Set-Content $json
+    $runs = @(if ($c.Value.Runs) { $c.Value.Runs } else { , $c.Value.Run })
+    $jsons = for ($i = 0; $i -lt $runs.Count; $i++) {
+        $json = Join-Path $work "case-$i.json"
+        $runs[$i] | ConvertTo-Json -Depth 5 | Set-Content $json
+        "'$json'"
+    }
     $budgets = if ($c.Value.Budgets) { @('-Budgets') } else { @() }
-    pwsh -NoProfile -Command "`$env:GITHUB_STEP_SUMMARY = `$null; & '$script' -From '$json' $budgets" *> (Join-Path $work 'case.log')
+    pwsh -NoProfile -Command "`$env:GITHUB_STEP_SUMMARY = `$null; & '$script' -From $($jsons -join ',') $budgets" *> (Join-Path $work 'case.log')
     $passed = $LASTEXITCODE -eq 0
     $ok = $passed -eq $c.Value.Pass
     if (-not $ok) { $failed++ }

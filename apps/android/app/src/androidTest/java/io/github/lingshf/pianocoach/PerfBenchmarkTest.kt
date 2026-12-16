@@ -63,6 +63,14 @@ class PerfBenchmarkTest {
 
     private val pictures: MutableList<Picture> = Collections.synchronizedList(mutableListOf())
 
+    /** A frame drawing the rings around [ids], at [at] ms of [now]. */
+    private class Rings(
+        val at: Double,
+        val ids: List<String>,
+    )
+
+    private val rings: MutableList<Rings> = Collections.synchronizedList(mutableListOf())
+
     private fun now() = System.nanoTime() / 1e6
 
     /** The longest main-looper message since [reset], in ms. */
@@ -156,8 +164,11 @@ class PerfBenchmarkTest {
 
     /** The pages near the viewport (the ones the score draws), once they are pages of [pages] and all have a picture. */
     private fun nearReady(pages: List<ScorePage>): Set<ScorePage>? {
-        val near = PageRenderer.near
-        if (near.isEmpty() || near.any { n -> pages.none { it === n } }) return null
+        // Near pages of the column showing this very list, not of the first page shown before it.
+        val shown = PageRenderer.near
+        if (shown.pages !== pages) return null
+        val near = shown.near
+        if (near.isEmpty()) return null
         val ready = readyPages(pages)
         return near.takeIf { it.all { n -> n in ready } }
     }
@@ -198,6 +209,7 @@ class PerfBenchmarkTest {
         }
         onUi { vm.core.setZoom(ScoreZoom.DEFAULT) }
         PageRenderer.onPicture = { page, css -> pictures += Picture(now(), page, css) }
+        PageRenderer.onRings = { _, ids -> rings += Rings(now(), ids) }
         Looper.getMainLooper().setMessageLogging(MainWatch)
         memory.start()
     }
@@ -205,6 +217,7 @@ class PerfBenchmarkTest {
     @After
     fun tearDown() {
         PageRenderer.onPicture = null
+        PageRenderer.onRings = null
         Looper.getMainLooper().setMessageLogging(null)
         memory.running = false
     }
@@ -320,7 +333,8 @@ class PerfBenchmarkTest {
 
     /**
      * Wait mode with the fake piano: for each of [count] events, ms from the note-on to the cursor
-     * moving on (state) and to the page picture with the next note's highlight ready (screen). Every
+     * moving on (state), to a frame drawing the ring around the next note (drawn), and to the page
+     * picture with the next note's highlight ready (screen). Every
      * expected sample is counted; a missing one is left out of the medians and shows in the counts,
      * which the summary rejects as incomplete data.
      */
@@ -333,6 +347,7 @@ class PerfBenchmarkTest {
         MainWatch.reset()
         val state = mutableListOf<Double>()
         val screen = mutableListOf<Double>()
+        val drawn = mutableListOf<Double>()
         var screenExpected = 0
         repeat(count) {
             val view = vm.practice.view.value ?: return@repeat
@@ -355,7 +370,11 @@ class PerfBenchmarkTest {
                 val rules = next.map { "#$it, #$it *" }
 
                 fun ready() = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
+
+                fun ringed() = synchronized(rings) { rings.firstOrNull { r -> r.at >= t0 && next.any { it in r.ids } }?.at }
                 // A timeout is recorded as a missing sample, not a failure, so the other numbers still report.
+                runCatching { until("event $cursor ring drawn", 10_000) { ringed() != null } }
+                ringed()?.let { drawn += it - t0 }
                 runCatching { until("event $cursor highlight picture ready", 10_000) { ready() != null } }
                 ready()?.let { screen += it - t0 }
             }
@@ -366,9 +385,14 @@ class PerfBenchmarkTest {
         out.put("feedbackEvents", state.size)
         out.put("feedbackScreenExpected", screenExpected)
         out.put("feedbackScreenSamples", screen.size)
+        out.put("feedbackDrawnSamples", drawn.size)
         if (state.isNotEmpty()) {
             out.put("feedbackStateMedianMs", median(state))
             out.put("feedbackStateMaxMs", state.max())
+        }
+        if (drawn.isNotEmpty()) {
+            out.put("feedbackDrawnMedianMs", median(drawn))
+            out.put("feedbackDrawnMaxMs", drawn.max())
         }
         if (screen.isNotEmpty()) {
             out.put("feedbackScreenMedianMs", median(screen))
@@ -378,6 +402,42 @@ class PerfBenchmarkTest {
     }
 
     private fun median(xs: List<Double>): Double = xs.sorted()[xs.size / 2]
+
+    /**
+     * One score's [rounds] as one: the median of each time, the peak of each memory figure, the median
+     * of each stage, and every round's times under "runs". A value missing from any round is left out,
+     * so the summary reports the data as incomplete rather than a median of fewer rounds.
+     */
+    private fun combine(rounds: List<JSONObject>): JSONObject {
+        val out = JSONObject().put("rounds", rounds.size)
+        val each = JSONObject()
+        for (key in rounds.first().keys()) {
+            val values = rounds.map { it.opt(key) }
+            when {
+                values.all { it is Number } -> {
+                    val xs = values.map { (it as Number).toDouble() }
+                    when {
+                        key.startsWith("peak") -> out.put(key, xs.max())
+                        key in COUNTS -> out.put(key, values.first())
+                        else -> {
+                            out.put(key, median(xs))
+                            each.put(key, JSONArray(xs))
+                        }
+                    }
+                }
+                values.all { it is JSONObject } -> {
+                    val stages = values.map { it as JSONObject }
+                    val merged = JSONObject()
+                    stages.flatMap { it.keys().asSequence().toList() }.distinct().forEach { name ->
+                        val xs = stages.mapNotNull { s -> s.optDouble(name).takeUnless { it.isNaN() } }
+                        if (xs.size == stages.size) merged.put(name, median(xs))
+                    }
+                    out.put(key, merged)
+                }
+            }
+        }
+        return out.put("runs", each)
+    }
 
     private fun connectFakePiano() {
         compose.waitForIdle()
@@ -401,22 +461,28 @@ class PerfBenchmarkTest {
             vm.ui.value.scores
                 .isNotEmpty()
         }
-        val results = CORPUS.associateWith { JSONObject().put("id", it.first).put("size", it.second) }
-        for (entry in CORPUS) {
-            val out = results.getValue(entry)
-            val info = score(entry.first)
-            System.gc()
-            memory.reset()
-            open(info, out)
-            pageTurn(out)
-            zoom(out)
-            demo(out)
-            memory.sample()
-            out.put("peakPssMb", memory.pssKb / 1024.0)
-            out.put("peakNativeHeapMb", memory.nativeBytes / 1048576.0)
-            out.put("peakJavaHeapMb", memory.javaBytes / 1048576.0)
-            Log.i(TAG, out.toString())
+        // One emulator run is noisy (the same code's stages differ by 2x between runs): every score is
+        // measured in each of several rounds, and each time reported is the median of its rounds.
+        val rounds = CORPUS.associateWith { mutableListOf<JSONObject>() }
+        repeat(ROUNDS) { round ->
+            for (entry in CORPUS) {
+                val out = JSONObject()
+                val info = score(entry.first)
+                System.gc()
+                memory.reset()
+                open(info, out)
+                pageTurn(out)
+                zoom(out)
+                demo(out)
+                memory.sample()
+                out.put("peakPssMb", memory.pssKb / 1024.0)
+                out.put("peakNativeHeapMb", memory.nativeBytes / 1048576.0)
+                out.put("peakJavaHeapMb", memory.javaBytes / 1048576.0)
+                Log.i(TAG, "round ${round + 1}: $out")
+                rounds.getValue(entry).add(out)
+            }
         }
+        val results = CORPUS.associateWith { combine(rounds.getValue(it)).put("id", it.first).put("size", it.second) }
         // The demo would play on a connected piano: the played notes come after every demo.
         connectFakePiano()
         for (entry in CORPUS) {
@@ -451,6 +517,12 @@ class PerfBenchmarkTest {
     private companion object {
         const val TAG = "PerfBenchmark"
         const val FEEDBACK_EVENTS = 12
+
+        /** Rounds over the corpus; each time is the median of them. */
+        const val ROUNDS = 5
+
+        /** Counts, the same in every round, not times. */
+        val COUNTS = setOf("pages", "nearPages")
 
         /** Piece id and MusicXML size: smallest, typical, then the heaviest bundled pieces. */
         val CORPUS =

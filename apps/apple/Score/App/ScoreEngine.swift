@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Practice
 import ScoreCore
@@ -8,6 +9,10 @@ struct LoadedScore: Sendable {
     let id: String
     let title: String
     var pages: [ScorePage]
+    /// Pages in the layout; `pages` may hold only the first of them while the rest are engraved.
+    var pageCount = 0
+    /// Which prepared source of `ScoreEngine` these pages are laid out from.
+    var generation = 0
     let timemap: [TimemapEntry]
     let mei: MEIIndex
     let pitches: [String: UInt8]
@@ -62,22 +67,66 @@ actor ScoreEngine {
     static let shared = ScoreEngine()
 
     private var toolkit: UnsafeMutableRawPointer?
-    /// The last score loaded with finger numbers, without its pages: a new layout of it (zoom, rotation) only
-    /// loads `source` and renders, instead of reading the MusicXML and Verovio's MEI again.
-    private var prepared: (data: Data, fingers: FingerDisplay, score: LoadedScore, source: String)?
 
-    /// Page height in layout units. One tall page fits the built-in scores; UI tests pass
-    /// `-scorePageHeight` to split a score into several pages, as a very long score would be.
-    nonisolated static var pageHeight: Int {
+    /// What Verovio read for a score, kept in memory so a new layout of it (zoom, rotation, the practice screen
+    /// after the piece's preview) does not read the file, parse it or index it again.
+    private struct Prepared {
+        enum Source {
+            case text(String)
+            case zip(Data)
+
+            var digest: SHA256.Digest {
+                switch self {
+                case .text(let text): SHA256.hash(data: Data(text.utf8))
+                case .zip(let data): SHA256.hash(data: data)
+                }
+            }
+        }
+
+        let data: Data
+        let fingers: FingerDisplay?
+        /// The score without its pages.
+        var score: LoadedScore
+        var source: Source
+        /// Bumped whenever `source` changes, so a stale `resident` never matches it.
+        var generation: Int
+        /// `source`'s digest when it was kept. Verovio reads a damaged source without complaint (an empty page),
+        /// so the source is read again only if it still has this digest.
+        let sealed: SHA256.Digest
+
+        init(data: Data, fingers: FingerDisplay?, score: LoadedScore, source: Source, generation: Int) {
+            self.data = data
+            self.fingers = fingers
+            self.score = score
+            self.source = source
+            self.generation = generation
+            sealed = source.digest
+        }
+
+        var isIntact: Bool { source.digest == sealed }
+    }
+
+    /// The last score loaded. It is only an optimisation: anything that does not match it, or a source Verovio
+    /// can no longer read, is a miss that loads the file again.
+    private var prepared: Prepared?
+    private var generations = 0
+    /// The prepared source the toolkit holds now and the width it is laid out for, so a new width only needs
+    /// `redoLayout` (no new read) and more pages of the same layout need nothing at all. `nil` once anything
+    /// else is loaded into the toolkit.
+    private var resident: (generation: Int, width: Int)?
+
+    /// Page height in layout units for a layout `width` units wide: about one screen, so the first page is
+    /// drawn without engraving the rest of a long score. UI tests pass `-scorePageHeight` to choose it.
+    nonisolated static func pageHeight(forWidth width: Int) -> Int {
         let height = UserDefaults.standard.integer(forKey: "scorePageHeight")
-        return height > 0 ? height : 60000
+        return height > 0 ? height : max(2000, width * 2)
     }
 
     /// Same options as fixtures/tools/export_verovio.py, so note ids match the shared fixtures.
     private static func layoutOptions(width: Int) -> String {
         """
-        {"xmlIdSeed": 1, "pageWidth": \(width), "pageHeight": \(pageHeight), "adjustPageHeight": true,
-         "header": "none", "footer": "none", "svgViewBox": true, "breaks": "auto"}
+        {"xmlIdSeed": 1, "pageWidth": \(width), "pageHeight": \(pageHeight(forWidth: width)),
+         "adjustPageHeight": true, "header": "none", "footer": "none", "svgViewBox": true, "breaks": "auto"}
         """
     }
 
@@ -98,30 +147,60 @@ actor ScoreEngine {
         String(cString: vrvToolkit_getVersion(try handle()))
     }
 
+    /// Verovio's own pitch of each note of the score last loaded, looked up one note at a time (slow: a full
+    /// search per id). Only for tests that check `LoadedScore.pitches` against it.
+    func verovioPitches(of ids: some Sequence<String>) throws -> [String: Int] {
+        let tk = try handle()
+        var pitches: [String: Int] = [:]
+        for id in ids {
+            let json = String(cString: vrvToolkit_getMIDIValuesForElement(tk, id))
+            if let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+                let pitch = (object["pitch"] as? NSNumber)?.intValue
+            {
+                pitches[id] = pitch
+            }
+        }
+        return pitches
+    }
+
+    /// The id a repeat-expansion copy was cloned from: Verovio names the copies of `id` in the timemap
+    /// `id-rend2`, `id-rend3`, … and they are not in its MEI export.
+    static func expansionBase(of id: String) -> String? {
+        guard let dash = id.range(of: "-rend", options: .backwards), !id[dash.upperBound...].isEmpty,
+            id[dash.upperBound...].allSatisfy(\.isNumber)
+        else { return nil }
+        return String(id[..<dash.lowerBound])
+    }
+
     /// - Parameter width: Verovio page width in layout units. Callers derive it from the view width
     ///   (see `ScoreZoom.layoutWidth`) so systems break to fit the screen.
     /// - Parameter fingers: finger numbers to engrave (A25); `nil` leaves them out, as Verovio reads the file.
-    func load(_ file: ScoreFile, width: Int, fingers: FingerDisplay? = nil) throws -> LoadedScore {
+    /// - Parameter pageLimit: how many pages to engrave now; the rest come from `pages(of:from:count:)`.
+    ///   `nil` engraves them all.
+    func load(_ file: ScoreFile, width: Int, fingers: FingerDisplay? = nil, pageLimit: Int? = nil) throws
+        -> LoadedScore
+    {
         var timer = PerfTimer()
         let data = try Data(contentsOf: file.url)
         let tk = try handle()
         timer.lap("readMs")
-        vrvToolkit_resetOptions(tk)
-        _ = vrvToolkit_setOptions(tk, Self.layoutOptions(width: width))
-        if let fingers, let cached = prepared, cached.data == data, cached.score.id == file.id,
-            cached.fingers == fingers
-        {
-            if vrvToolkit_loadData(tk, cached.source) {
+        if let cached = prepared, cached.data == data, cached.score.id == file.id, cached.fingers == fingers {
+            if layOut(cached, width: width, toolkit: tk) {
                 timer.lap("layoutMs")
                 var score = cached.score
                 score.layoutWidth = width
-                score.pages = try renderPages(tk)
+                score.pages = try renderPages(tk, limit: pageLimit)
+                score.pageCount = Int(vrvToolkit_getPageCount(tk))
+                score.generation = cached.generation
                 timer.lap("renderMs")
-                timer.report("relayout", pages: score.pages.count)
+                timer.report("relayout", pages: score.pages.count, of: score.pageCount)
                 return score
             }
             prepared = nil
         }
+        resident = nil
+        vrvToolkit_resetOptions(tk)
+        _ = vrvToolkit_setOptions(tk, Self.layoutOptions(width: width))
         let loaded: Bool
         var title = file.title
         var performance: PerformanceScore?
@@ -159,16 +238,17 @@ actor ScoreEngine {
         }
         let meiText = String(cString: vrvToolkit_getMEI(tk, "{}"))
         let mei = try MEIIndex(mei: Data(meiText.utf8))
-
-        var pitches: [String: UInt8] = [:]
-        for id in Set(timemap.flatMap { $0.on ?? [] }) {
-            let json = String(cString: vrvToolkit_getMIDIValuesForElement(tk, id))
-            if let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-                let pitch = (object["pitch"] as? NSNumber)?.intValue, (0...127).contains(pitch)
-            {
-                pitches[id] = UInt8(pitch)
-            }
+        // From the MEI, not `getMIDIValuesForElement` per note: Verovio searches the whole document for each id,
+        // which took ~18 s for the 3rd movement of the Moonlight Sonata (AppTests check the pitches are equal).
+        let played = Set(timemap.flatMap { $0.on ?? [] })
+        var midi = mei.pitchOfNote.filter { played.contains($0.key) }
+        let missing = played.filter { midi[$0] == nil }
+        for id in missing {
+            if let base = Self.expansionBase(of: id), let pitch = mei.pitchOfNote[base] { midi[id] = pitch }
         }
+        // Anything the MEI still lacks is looked up the slow way, so a score never loses a note's pitch.
+        for (id, pitch) in try verovioPitches(of: missing.filter { midi[$0] == nil }) { midi[id] = pitch }
+        let pitches = midi.filter { (0...127).contains($0.value) }.mapValues { UInt8($0) }
         timer.lap("indexMs")
 
         var score = LoadedScore(
@@ -181,64 +261,131 @@ actor ScoreEngine {
             layoutWidth: width,
             performance: performance
         )
+        var source: Prepared.Source =
+            switch file.format {
+            case .musicXML: .text(input)
+            case .compressed: .zip(data)
+            }
         if let fingering, let fingers {
             score.fingering = fingering
             score.baseMEI = meiText
+            score.fingerDisplay = fingers
             if fingers.show || meiText.contains("<fing") {
-                if let engraved = try engrave(score, fingers: fingers, toolkit: tk) {
-                    score.fingerDisplay = fingers
-                    prepared = (data, fingers, score, engraved.mei)
-                    score.pages = engraved.pages
-                    timer.lap("renderMs")
-                    timer.report("load", pages: score.pages.count)
-                    return score
+                if let engraved = engrave(score, fingers: fingers, toolkit: tk) {
+                    source = .text(engraved)
+                } else {
+                    // Verovio could not read its own MEI back: show the score as it was read (same note ids).
+                    guard vrvToolkit_loadData(tk, input) else {
+                        throw ScoreLoadError.loadFailed(String(cString: vrvToolkit_getLog(tk)))
+                    }
+                    score.fingering = nil
+                    score.baseMEI = nil
+                    score.fingerDisplay = nil
                 }
-                // Verovio could not read its own MEI back: show the score as it was read (same note ids).
-                guard vrvToolkit_loadData(tk, input) else {
-                    throw ScoreLoadError.loadFailed(String(cString: vrvToolkit_getLog(tk)))
-                }
-                score.fingering = nil
-                score.baseMEI = nil
-            } else {
-                score.fingerDisplay = fingers
-                prepared = (data, fingers, score, input)
             }
         }
-        score.pages = try renderPages(tk)
+        generations += 1
+        prepared = Prepared(data: data, fingers: fingers, score: score, source: source, generation: generations)
+        resident = (generations, width)
+        score.generation = generations
+        score.pages = try renderPages(tk, limit: pageLimit)
+        score.pageCount = Int(vrvToolkit_getPageCount(tk))
         timer.lap("renderMs")
-        timer.report("load", pages: score.pages.count)
+        timer.report("load", pages: score.pages.count, of: score.pageCount)
         return score
+    }
+
+    /// Pages `start ..< start + count` of `score`'s layout (0-based), engraved after its first pages were shown.
+    /// Throws if the score is no longer the one prepared (another score was loaded since), so the caller lays it
+    /// out again.
+    func pages(of score: LoadedScore, from start: Int, count: Int) throws -> [ScorePage] {
+        let tk = try handle()
+        guard let cached = prepared, cached.score.id == score.id, cached.generation == score.generation,
+            layOut(cached, width: score.layoutWidth, toolkit: tk)
+        else {
+            throw ScoreLoadError.loadFailed("The score was replaced while its pages were drawn.")
+        }
+        let total = Int(vrvToolkit_getPageCount(tk))
+        guard total == score.pageCount else {
+            throw ScoreLoadError.loadFailed("The score's layout changed while its pages were drawn.")
+        }
+        var pages: [ScorePage] = []
+        for page in max(0, start)..<min(total, start + count) {
+            pages.append(try renderPage(tk, page))
+        }
+        return pages
+    }
+
+    /// Puts `cached` in the toolkit at `width`: nothing to do if it is already there, `redoLayout` if only the
+    /// width changed, else a new read of its source. `false` if Verovio can no longer read the source.
+    private func layOut(_ cached: Prepared, width: Int, toolkit tk: UnsafeMutableRawPointer) -> Bool {
+        if let resident, resident.generation == cached.generation, resident.width == width { return true }
+        vrvToolkit_resetOptions(tk)
+        _ = vrvToolkit_setOptions(tk, Self.layoutOptions(width: width))
+        if let resident, resident.generation == cached.generation {
+            // Same note, measure and finger ids as a new read, and the same drawing.
+            vrvToolkit_redoLayout(tk, "{}")
+        } else {
+            guard cached.isIntact else {
+                resident = nil
+                return false
+            }
+            let read =
+                switch cached.source {
+                case .text(let text): vrvToolkit_loadData(tk, text)
+                case .zip(let data):
+                    data.withUnsafeBytes { buffer in
+                        vrvToolkit_loadZipDataBuffer(
+                            tk, buffer.bindMemory(to: UInt8.self).baseAddress, Int32(buffer.count))
+                    }
+                }
+            guard read, vrvToolkit_getPageCount(tk) > 0 else {
+                resident = nil
+                return false
+            }
+        }
+        resident = (cached.generation, width)
+        return true
+    }
+
+    /// Tests only: spoils the prepared source, as if it had been damaged, and takes it out of the toolkit.
+    func damagePreparedSource() {
+        prepared?.source = .text("<score-partwise><damaged")
+        resident = nil
     }
 
     /// The pages of `score` with `fingers` engraved; `nil` if it has no finger numbers or Verovio fails, so
     /// the pages on screen stay as they are.
     func redraw(_ score: LoadedScore, fingers: FingerDisplay) -> [ScorePage]? {
         guard score.fingering != nil, score.baseMEI != nil, let tk = try? handle() else { return nil }
+        resident = nil
         vrvToolkit_resetOptions(tk)
         _ = vrvToolkit_setOptions(tk, Self.layoutOptions(width: score.layoutWidth))
-        guard let engraved = try? engrave(score, fingers: fingers, toolkit: tk) else {
+        guard let engraved = engrave(score, fingers: fingers, toolkit: tk), let pages = try? renderPages(tk) else {
             prepared = nil
             return nil
         }
-        if var cached = prepared, cached.score.id == score.id {
-            cached.fingers = fingers
-            cached.score.fingerDisplay = fingers
-            cached.source = engraved.mei
-            prepared = cached
+        if let cached = prepared, cached.score.id == score.id {
+            generations += 1
+            var updated = Prepared(
+                data: cached.data, fingers: fingers, score: cached.score, source: .text(engraved),
+                generation: generations)
+            updated.score.fingerDisplay = fingers
+            prepared = updated
+            resident = (generations, score.layoutWidth)
         }
-        return engraved.pages
+        return pages.isEmpty ? nil : pages
     }
 
-    /// Loads Verovio's MEI of `score` with `fingers` written in as `<fing>` and renders it; `nil` if Verovio
+    /// Loads Verovio's MEI of `score` with `fingers` written in as `<fing>`; the MEI, or `nil` if Verovio
     /// cannot read it or draws no pages.
-    private func engrave(_ score: LoadedScore, fingers: FingerDisplay, toolkit tk: UnsafeMutableRawPointer) throws
-        -> (pages: [ScorePage], mei: String)?
+    private func engrave(_ score: LoadedScore, fingers: FingerDisplay, toolkit tk: UnsafeMutableRawPointer)
+        -> String?
     {
         guard let fingering = score.fingering, let base = score.baseMEI else { return nil }
         let mei = FingeringMEI.decorated(base, fingers: fingering.shown(fingers), index: score.mei)
-        guard vrvToolkit_loadData(tk, mei) else { return nil }
-        let pages = try renderPages(tk)
-        return pages.isEmpty ? nil : (pages, mei)
+        guard vrvToolkit_loadData(tk, mei), vrvToolkit_getPageCount(tk) > 0 else { return nil }
+        return mei
     }
 
     /// One note reading prompt (A36), engraved as one page fitted tightly around its clef and notes. Throws if
@@ -248,6 +395,8 @@ actor ScoreEngine {
             throw ScoreLoadError.loadFailed("The test asked the drill's engraving to fail.")
         }
         let tk = try handle()
+        // A later layout of the prepared score reads its source again.
+        resident = nil
         vrvToolkit_resetOptions(tk)
         _ = vrvToolkit_setOptions(
             tk,
@@ -256,7 +405,6 @@ actor ScoreEngine {
              "header": "none", "footer": "none", "svgViewBox": true, "breaks": "none",
              "pageMarginLeft": 20, "pageMarginRight": 20, "pageMarginTop": 20, "pageMarginBottom": 20}
             """)
-        // A later full score load reads its own source again, so the cached layout stays valid.
         guard vrvToolkit_loadData(tk, mei) else {
             throw ScoreLoadError.loadFailed(String(cString: vrvToolkit_getLog(tk)))
         }
@@ -266,16 +414,15 @@ actor ScoreEngine {
         return page
     }
 
-    private func renderPages(_ tk: UnsafeMutableRawPointer) throws -> [ScorePage] {
-        var pages: [ScorePage] = []
-        let count = vrvToolkit_getPageCount(tk)
-        if count > 0 {
-            for page in 1...count {
-                pages.append(
-                    try ScorePage(svg: Data(String(cString: vrvToolkit_renderToSVG(tk, Int32(page), false)).utf8)))
-            }
-        }
-        return pages
+    /// The first `limit` pages of the layout in the toolkit, or all of them.
+    private func renderPages(_ tk: UnsafeMutableRawPointer, limit: Int? = nil) throws -> [ScorePage] {
+        let count = Int(vrvToolkit_getPageCount(tk))
+        return try (0..<min(count, limit ?? count)).map { try renderPage(tk, $0) }
+    }
+
+    /// Page `index` (0-based) of the layout in the toolkit.
+    private func renderPage(_ tk: UnsafeMutableRawPointer, _ index: Int) throws -> ScorePage {
+        try ScorePage(svg: Data(String(cString: vrvToolkit_renderToSVG(tk, Int32(index + 1), false)).utf8))
     }
 
     /// R8 reading of a MusicXML score; an ambiguous repeat structure is rejected (R8.8).
@@ -300,10 +447,11 @@ private struct PerfTimer {
         last = now
     }
 
-    func report(_ kind: String, pages: Int) {
+    func report(_ kind: String, pages: Int, of total: Int) {
         guard PerfProbe.enabled else { return }
         var parts = parts
         parts["pages"] = Double(pages)
+        parts["pageCount"] = Double(total)
         PerfProbe.engine(kind, parts: parts)
     }
 }
