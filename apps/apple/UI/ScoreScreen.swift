@@ -1108,10 +1108,14 @@ struct ScoreScreen: View {
             return
         }
         let chords = (events + Array(repeating: pass, count: max(0, repeats - 1)).joined()).map(\.pitches)
+        // The benchmark plays a fixed number of notes (`-uiTestFakePieceNotes`): the same work every run, and no
+        // script to stop through the UI while notes arrive.
+        let limit = UserDefaults.standard.integer(forKey: "uiTestFakePieceNotes")
+        let played = limit > 0 ? Array(chords.prefix(limit)) : chords
         fakePiano.play(
             .playAlong(
-                name: "this piece", chords: chords, gapMs: gapMs,
-                wrongBefore: wrongNote ? min(1, chords.count - 1) : nil))
+                name: "this piece", chords: played, gapMs: gapMs,
+                wrongBefore: wrongNote ? min(1, played.count - 1) : nil))
     }
 
     /// Starts tempo practice from the script's `start` step and plays every event at its due time. In a running

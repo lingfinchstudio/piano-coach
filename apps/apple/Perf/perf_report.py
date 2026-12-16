@@ -5,7 +5,8 @@ test writes the spans in which it only waited (`<device>-<score>.quiet`). XCTest
 app's main thread, so the main-thread budget holds only stalls that start in those spans; the longest of all is
 shown too. This prints a table for the CI step summary and writes the numbers as JSON.
 
-A measurement that is absent, timed out, not a finite number, or (for notes) not accounted for is invalid: it shows
+A measurement that is absent, timed out, not a finite number, or (for notes) not accounted for, missing or
+excluded with no reason, or fewer than the notes the test plays, is invalid: it shows
 as "invalid", never as 0 or a blank, and is listed apart from valid results over budget. So is a device or score of
 the corpus with no records. With `--enforce` either fails the run.
 
@@ -37,6 +38,8 @@ BUDGETS = {
     "noteP95Ms": 20,
     "maxStallMs": 100,
 }
+# Notes the fake piano plays per score (PerfBenchmarkUITests.notes); fewer is an invalid measurement.
+NOTES = 20
 
 
 def percentile(values: list[float], fraction: float) -> float | None:
@@ -54,6 +57,10 @@ def is_time(value: object) -> bool:
         and math.isfinite(value)
         and value >= 0
     )
+
+
+def is_reason(value: object) -> bool:
+    return isinstance(value, str) and value.strip() != ""
 
 
 def read_lines(path: Path) -> list[dict]:
@@ -176,10 +183,19 @@ def summarise(path: Path) -> dict:
     )
     if not feedback:
         invalid.append("note feedback: no note timed")
+    if len(arrived) < NOTES:
+        invalid.append(f"note feedback: {len(arrived)} of {NOTES} notes played")
+    for name, rows in (("never shown", missing), ("excluded", excluded)):
+        unexplained = [r for r in rows if not is_reason(r.get("reason"))]
+        if unexplained:
+            invalid.append(
+                f"note feedback: {len(unexplained)} {name} with no reason given"
+            )
     if missing:
-        reasons = sorted({r.get("reason", "?") for r in missing})
+        reasons = sorted({r["reason"] for r in missing if is_reason(r.get("reason"))})
+        why = f" ({', '.join(reasons)})" if reasons else ""
         invalid.append(
-            f"note feedback: {len(missing)} of {len(arrived)} notes never shown ({', '.join(reasons)})"
+            f"note feedback: {len(missing)} of {len(arrived)} notes never shown{why}"
         )
     if arrived - accounted:
         invalid.append(

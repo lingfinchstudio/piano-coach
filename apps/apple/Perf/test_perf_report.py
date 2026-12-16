@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from perf_report import summarise
+from perf_report import NOTES, summarise
 
 ENGINE = {
     "readMs": 1,
@@ -20,7 +20,11 @@ ENGINE = {
 
 
 def complete() -> list[dict]:
-    """A score's records with every measurement valid: three notes, timed, missing-free and one excluded."""
+    """A score's records with every measurement valid: the benchmark's notes, timed but the last, excluded."""
+    timed = [
+        {"metric": "noteFeedback", "note": n, "ms": 12 + n} for n in range(NOTES - 1)
+    ]
+    timed[1]["coalesced"] = True
     return [
         {"metric": "coldStart", "ms": 900},
         {"metric": "open", "ms": 300},
@@ -31,12 +35,9 @@ def complete() -> list[dict]:
         {"metric": "engine", "kind": "relayout", "layoutMs": 10, "renderMs": 10},
         {"metric": "phase", "phase": "scroll", "maxStallMs": 20, "peakMB": 150},
         {"metric": "demoStart", "ms": 2},
-        {"metric": "noteArrived", "note": 0},
-        {"metric": "noteArrived", "note": 1},
-        {"metric": "noteArrived", "note": 2},
-        {"metric": "noteFeedback", "note": 0, "ms": 12},
-        {"metric": "noteFeedback", "note": 1, "ms": 14, "coalesced": True},
-        {"metric": "noteFeedbackExcluded", "note": 2, "reason": "chord"},
+        *({"metric": "noteArrived", "note": n} for n in range(NOTES)),
+        *timed,
+        {"metric": "noteFeedbackExcluded", "note": NOTES - 1, "reason": "chord"},
     ]
 
 
@@ -58,7 +59,7 @@ class NoteAccounting(unittest.TestCase):
         self.assertEqual(summary["invalid"], [])
         self.assertEqual(
             (summary["notes"], summary["notesExcluded"], summary["notesCoalesced"]),
-            (2, 1, 1),
+            (NOTES - 1, 1, 1),
         )
 
     def test_outcomes_without_arrivals_are_invalid(self):
@@ -76,11 +77,11 @@ class NoteAccounting(unittest.TestCase):
         self.assertTrue(self.invalid(records))
 
     def test_a_note_without_an_outcome_is_invalid(self):
-        records = complete() + [{"metric": "noteArrived", "note": 3}]
+        records = complete() + [{"metric": "noteArrived", "note": NOTES}]
         self.assertTrue(self.invalid(records))
 
     def test_an_outcome_for_another_note_is_invalid(self):
-        records = complete() + [{"metric": "noteFeedback", "note": 9, "ms": 5}]
+        records = complete() + [{"metric": "noteFeedback", "note": NOTES + 5, "ms": 5}]
         self.assertTrue(self.invalid(records))
 
     def test_a_repeated_or_missing_arrival_id_is_invalid(self):
@@ -88,6 +89,27 @@ class NoteAccounting(unittest.TestCase):
             self.invalid(complete() + [{"metric": "noteArrived", "note": 0}])
         )
         self.assertTrue(self.invalid(complete() + [{"metric": "noteArrived"}]))
+
+    def test_fewer_notes_than_the_benchmark_plays_is_invalid(self):
+        records = [
+            r for r in complete() if r.get("note") is None or r["note"] < NOTES - 1
+        ]
+        self.assertTrue(self.invalid(records))
+
+    def test_a_missing_or_excluded_note_without_a_reason_is_invalid(self):
+        for outcome, reason in (
+            ("noteFeedbackMissing", None),
+            ("noteFeedbackExcluded", " "),
+        ):
+            with self.subTest(outcome=outcome):
+                records = [r for r in complete() if r.get("note") != NOTES - 1]
+                last = {"metric": outcome, "note": NOTES - 1}
+                if reason is not None:
+                    last["reason"] = reason
+                records += [{"metric": "noteArrived", "note": NOTES - 1}, last]
+                self.assertTrue(
+                    any("no reason" in m for m in self.invalid(records)), outcome
+                )
 
 
 if __name__ == "__main__":

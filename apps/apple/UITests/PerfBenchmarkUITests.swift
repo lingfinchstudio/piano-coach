@@ -25,6 +25,9 @@ final class PerfBenchmarkUITests: XCTestCase {
         ("beethoven-moonlight-3", "Presto agitato", "Moonlight Sonata"),
     ]
 
+    /// Notes the fake piano plays per score; the shortest score (the scale) has 21.
+    static let notes = 20
+
     func testBenchmark() throws {
         let directory = try XCTUnwrap(
             ProcessInfo.processInfo.environment["PERF_DIR"].flatMap { $0.isEmpty ? nil : $0 },
@@ -46,7 +49,9 @@ final class PerfBenchmarkUITests: XCTestCase {
 
     private func measure(path: String, search: String, title: String) {
         app = XCUIApplication()
-        app.launchArguments = ["-fakePiano", "YES", "-uiTestFreshData", "YES"]
+        app.launchArguments = [
+            "-fakePiano", "YES", "-uiTestFreshData", "YES", "-uiTestFakePieceNotes", String(Self.notes),
+        ]
         app.launchEnvironment["PERF_PROBE_OUT"] = "\(path).jsonl"
         app.launch()
         let records = Records(path: path)
@@ -74,19 +79,15 @@ final class PerfBenchmarkUITests: XCTestCase {
         score.swipeDown()
         records.quiet(seconds: 1)
 
-        // The fake piano plays the piece in wait mode: every note's feedback is timed.
+        // The fake piano plays a fixed number of the piece's notes in wait mode, every one timed while the test only
+        // reads the records: XCTest's queries run on the app's main thread, and querying while notes arrived blocked
+        // it for ~150 ms a note.
         tap(app.buttons["fakePianoMenu"])
         tap(app.buttons["Play this piece"])
         XCTAssertTrue(
-            records.wait(for: "noteFeedback", count: 20, timeout: 30), "\(title): fewer than 20 notes answered")
-        // A short piece may have ended already, and with it the script.
-        tap(app.buttons["fakePianoMenu"])
-        let stop = app.buttons["Stop script"]
-        if stop.waitForExistence(timeout: 2) {
-            tap(stop)
-        } else {
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
-        }
+            records.wait(for: "noteFeedback", count: Self.notes, timeout: 60),
+            "\(title): fewer than \(Self.notes) notes answered")
+        records.quiet(seconds: 1)
 
         // Listen: the demo's first note.
         tap(app.buttons["demoToggle"])
