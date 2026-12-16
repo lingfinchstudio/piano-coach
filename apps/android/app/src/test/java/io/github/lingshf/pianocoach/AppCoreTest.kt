@@ -5,6 +5,7 @@ import io.github.lingshf.pianocoach.history.MemoryHistoryStore
 import io.github.lingshf.pianocoach.playback.Synth
 import io.github.lingshf.pianocoach.score.FingeringStore
 import io.github.lingshf.pianocoach.score.FingeringView
+import io.github.lingshf.pianocoach.score.FirstPage
 import io.github.lingshf.pianocoach.score.LoadedScore
 import io.github.lingshf.pianocoach.score.MemoryFingeringStore
 import io.github.lingshf.pianocoach.score.ScoreBackend
@@ -16,9 +17,12 @@ import io.github.lingshf.pianocoach.ui.PracticeMode
 import io.github.lingshf.pianocoach.ui.PracticeShortcut
 import io.github.lingshf.pianocoach.ui.Screen
 import io.github.lingshf.pianocoach.ui.settingsSummary
+import io.github.lingshf.pianocoach.ui.shownEngraving
+import io.github.lingshf.pianocoach.ui.shownPages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -29,6 +33,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import pianocoach.input.KeyEvent
@@ -125,7 +130,10 @@ class AppCoreTest {
             widthDp: Int,
             heightDp: Int,
             scale: Int,
-        ): List<ScorePage> = svgs?.let(ScorePage::of) ?: CompletableDeferred<List<ScorePage>>().also { renders += widthDp to it }.await()
+        ): List<ScorePage> {
+            early?.let { currentCoroutineContext()[FirstPage]?.onFirst?.invoke(it) }
+            return svgs?.let(ScorePage::of) ?: CompletableDeferred<List<ScorePage>>().also { renders += widthDp to it }.await()
+        }
 
         /** Engraved pages to return at once, through the engine's own page reading. */
         var svgs: List<String>? = null
@@ -146,6 +154,9 @@ class AppCoreTest {
             fingerings += fingering
             return render(score, widthDp, heightDp, scale)
         }
+
+        /** A first page to tell the caller of [render] before the rest. */
+        var early: ScorePage? = null
 
         override suspend fun noteAt(
             score: LoadedScore,
@@ -603,6 +614,55 @@ class AppCoreTest {
                     .layout.systems
                     .isNotEmpty(),
             )
+        }
+
+    @Test
+    fun theFirstPageIsShownBeforeTheRestAndNotDrawnAgain() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = harness(twinkle)
+            h.backend.finishLoad(twinkle)
+            runCurrent()
+            val first = ScorePage.of(1, File(fixtures, "verovio/twinkle.page1.svg").readText())
+            h.backend.early = first
+            h.core.setViewport(800, 600, 40)
+            runCurrent()
+            val shown = h.core.ui.value
+            assertEquals(listOf(first), shown.shownPages)
+            assertTrue("the engraving is not yet published", shown.pages.isEmpty())
+            assertEquals(shown.engraving + 1, shown.shownEngraving)
+
+            val rest = ScorePage("p2")
+            h.backend.renders
+                .last()
+                .second
+                .complete(listOf(first, rest))
+            runCurrent()
+            val done = h.core.ui.value
+            assertNull(done.earlyPages)
+            assertEquals(listOf(first, rest), done.shownPages)
+            assertEquals("the first page keeps its engraving, so it is not drawn again", shown.shownEngraving, done.shownEngraving)
+        }
+
+    @Test
+    fun aFirstPageWithoutTheMeasureFollowedIsNotShownEarly() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = harness(twinkle)
+            h.backend.svgs = listOf(File(fixtures, "verovio/twinkle.page1.svg").readText())
+            h.backend.finishLoad(twinkle)
+            runCurrent()
+            h.core.setViewport(800, 600, 40)
+            runCurrent()
+            h.core.navigate(Screen.PRACTICE)
+            runCurrent()
+            assertNotNull("practice follows a measure", h.core.ui.value.followMeasure)
+            val before = h.core.ui.value.pages
+
+            h.backend.svgs = null
+            h.backend.early = ScorePage("elsewhere")
+            h.core.setZoom(150)
+            runCurrent()
+            assertNull("a zoom would jump away from the measure followed", h.core.ui.value.earlyPages)
+            assertSame(before, h.core.ui.value.shownPages)
         }
 
     @Test

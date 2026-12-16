@@ -47,6 +47,15 @@ class PerfSummaryTest(unittest.TestCase):
         self.assertEqual(run(report)[0], 0)
         self.assertEqual(run(report, "--enforce")[0], 1)
 
+    def test_rounds_show_the_median_and_spread(self):
+        s = complete_score(
+            rounds=5, runs={"openFirstPageMs": [400, 900, 500, 450, 480]}
+        )
+        code, out = run({"device": "x", "scores": [s]}, "--enforce")
+        self.assertEqual(code, 0)
+        self.assertIn("median of 5 rounds", out)
+        self.assertIn("400–900", out)
+
     def test_invalid_data_fails_even_without_enforce(self):
         missing = complete_score()
         del missing["feedbackScreenMedianMs"]
@@ -72,6 +81,7 @@ class PerfSummaryTest(unittest.TestCase):
                 "device": "x",
                 "scores": [complete_score(feedbackEvents=3)],
             },
+            "no rounds": {"device": "x", "scores": [complete_score(rounds=0)]},
             "no counts": {
                 "device": "x",
                 "scores": [complete_score(feedbackRequested=None)],

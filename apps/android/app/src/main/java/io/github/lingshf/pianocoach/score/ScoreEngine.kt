@@ -40,6 +40,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.Executors
 import java.util.zip.ZipInputStream
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 
 /**
@@ -274,6 +277,15 @@ data class FingeringView(
     companion object {
         val OFF = FingeringView(FingeringDisplay.OFF)
     }
+}
+
+/**
+ * In the context of a [ScoreBackend.render], told its first page as soon as it is laid out, while the rest
+ * are still being drawn (perf pass). It may be called on any thread; the page is the result's first, the
+ * same object. A context element rather than a parameter, so backends that delegate render keep working.
+ */
+class FirstPage(val onFirst: (ScorePage) -> Unit) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<FirstPage>
 }
 
 /** What the app needs from the Score context; [ScoreEngine] is the Verovio implementation. */
@@ -678,6 +690,7 @@ class ScoreEngine(
         fingering: FingeringView,
     ): List<ScorePage> =
         withContext(thread) {
+            val onFirst = coroutineContext[FirstPage]?.onFirst
             val xml = drawn(raw(score.info), fingering)
             // A newer load or another fingering may have replaced the toolkit's score; ids stay the same on reload.
             val tk = if (current === score && heldXml == xml) toolkit() else loadInto(score.info, xml).also { current = score }
@@ -697,7 +710,9 @@ class ScoreEngine(
                 (1..tk.pageCount)
                     .map { n ->
                         val svg = StageTimes.time("toSvg") { tk.renderToSvg(n) }
-                        async(Dispatchers.Default) { StageTimes.time("pageLayout") { ScorePage.of(n, Fingering.colorSvg(svg, colors)) } }
+                        async(Dispatchers.Default) {
+                            StageTimes.time("pageLayout") { ScorePage.of(n, Fingering.colorSvg(svg, colors)) }.also { if (n == 1) onFirst?.invoke(it) }
+                        }
                     }.map { it.await() }
             }
         }
