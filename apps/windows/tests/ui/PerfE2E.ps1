@@ -3,7 +3,8 @@
   Performance baseline: runs the app's perf run (PIANOCOACH_PERF_RUN) on the fixed corpus and reports a table.
 .DESCRIPTION
   Starts PianoCoach.exe in test mode (fake piano) with scratch data folders and PIANOCOACH_PERF_RUN, waits for the JSON
-  it writes (MainWindow.Perf.cs: open, page turn, zoom, demo start, note → feedback, UI-thread block, memory), prints it
+  it writes (MainWindow.Perf.cs: a fresh launch's library import and first open, open, page turn, zoom, demo start,
+  note → feedback, UI-thread block, memory), prints it
   and appends a Markdown table to $GITHUB_STEP_SUMMARY when set. -Runs repeats the run (fresh data folders each time,
   one JSON per run) and the table shows the median with the spread (min–max) of the runs; one run has no spread, so it
   is reported as invalid. Every run must be complete: the corpus or any number missing fails (only a one-page score has
@@ -76,14 +77,25 @@ $all = @(foreach ($f in $files) {
 # Budgets (the user's targets): the heaviest score open < 1 s, page turn and zoom < 100 ms, note → feedback < 20 ms,
 # the UI thread never blocked > 100 ms.
 $budget = [ordered]@{
-    openMs = 1000; reopenMs = 1000; pageTurnMs = 100; zoomRelayoutMs = 100
+    openMs = 1000; reopenMs = 1000; importedOpenMs = 1000; pageTurnMs = 100; zoomRelayoutMs = 100
     noteFeedbackMaxMs = 20; noteScoreFeedbackMaxMs = 20; noteKeysFeedbackMaxMs = 20
-    openUiBlockMs = 100; reopenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
+    openUiBlockMs = 100; reopenUiBlockMs = 100; importedOpenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
+}
+# A fresh launch's library import, then its first open (MainWindow.Perf.cs PerfFreshImportAsync).
+$freshKeys = 'checkMs', 'openMs', 'verovioLoadMs', 'openUiBlockMs', 'checkPageWidth', 'openLoadPageWidth', 'openPageWidth', 'layoutsWritten', 'relayouts'
+# Its first open must draw the layout the import check kept, at a width the view keeps (ScoreView.Fits: within 10 units or 1%,
+# layout rounding): anything else is a failure, not a number.
+function Get-FreshImportFaults($fresh) {
+    if ($null -eq $fresh) { return }
+    if ($null -ne $fresh.checkPageWidth -and $null -ne $fresh.openPageWidth -and [Math]::Abs($fresh.openPageWidth - $fresh.checkPageWidth) -gt [Math]::Max(10, [Math]::Floor($fresh.checkPageWidth / 100))) { "the import check laid out at page width $($fresh.checkPageWidth), the open draws $($fresh.openPageWidth)" }
+    if ($fresh.layoutsWritten -gt 0) { "the first open missed the kept layout ($($fresh.layoutsWritten) written)" }
+    if ($fresh.relayouts -gt 0) { "the first open laid the score out again ($($fresh.relayouts) times: $(@($fresh.relayoutCauses) -join '; '))" }
 }
 # Missing only when every note of the score redrew it (then there is no keys-only note to time).
 $keysOnly = 'noteKeysFeedbackMedianMs', 'noteKeysFeedbackMaxMs'
 function Get-PerfGaps($run, [string[]]$corpus, [string[]]$keys) {
     foreach ($k in 'coldStartMs', 'peakWorkingSetMb') { if ($null -eq $run.$k) { "$k is missing" } }
+    foreach ($k in $freshKeys) { if ($null -eq $run.freshImport.$k) { "freshImport $k is missing" } }
     $names = @($run.scores | ForEach-Object { $_.score })
     if (($names -join ',') -ne ($corpus -join ',')) { "scores are [$($names -join ', ')], not the corpus [$($corpus -join ', ')]" }
     foreach ($s in @($run.scores)) {
@@ -109,6 +121,7 @@ $columns = [ordered]@{
     'pages' = 'pages'; 'notes' = 'notes'
     'openMs' = 'open → first page'; 'verovioLoadMs' = 'Verovio load'; 'firstDrawMs' = 'first draw'; 'svgDocumentsMs' = 'SVG docs'
     'openUiBlockMs' = 'open UI block'; 'reopenMs' = 'reopen → first page (kept layout)'; 'reopenUiBlockMs' = 'reopen UI block'
+    'importCheckMs' = 'import check (lays out for the first open)'; 'importedOpenMs' = 'first open after import'; 'importedOpenUiBlockMs' = 'first open after import UI block'
     'pageTurnMs' = 'page turn'; 'zoomFirstFrameMs' = 'zoom 1st frame'
     'zoomRelayoutMs' = 'zoom re-layout'; 'zoomTotalMs' = 'zoom total (incl. 250 ms debounce)'; 'zoomUiBlockMs' = 'zoom UI block'
     'demoStartMs' = 'demo start'; 'noteFeedbackMedianMs' = 'note → feedback p50'; 'noteFeedbackMaxMs' = 'note → feedback max'
@@ -133,7 +146,9 @@ foreach ($c in $columns.GetEnumerator()) {
     }
     $lines += "| $($c.Value) | $($cells -join ' | ') |"
 }
-$lines += '', "Budgets (worst run): open and reopen < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
+$f = { param($k) Cell @($all | ForEach-Object { $_.freshImport.$k }) $k }
+$lines += '', "Fresh launch → library import → first open ($($first.freshImport.score)): check $(& $f 'checkMs') ms, open → first page $(& $f 'openMs') ms (Verovio load $(& $f 'verovioLoadMs')), UI block $(& $f 'openUiBlockMs') ms; page width check/open load/view $(& $f 'checkPageWidth')/$(& $f 'openLoadPageWidth')/$(& $f 'openPageWidth'), layouts written $(& $f 'layoutsWritten'), re-layouts $(& $f 'relayouts')."
+$lines += '', "Budgets (worst run): open, reopen and first open after import < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
 $table = $lines -join "`n"
 Write-Host $table
 if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $table }
@@ -144,6 +159,8 @@ $missing = for ($i = 0; $i -lt $all.Count; $i++) {
     Get-PerfGaps $all[$i] $corpus ($columns.Keys + $budget.Keys | Select-Object -Unique) | ForEach-Object { "run $($i + 1): $_" }
 }
 if ($missing) { throw "Incomplete perf run:`n$($missing -join "`n")" }
+$faults = for ($i = 0; $i -lt $all.Count; $i++) { Get-FreshImportFaults $all[$i].freshImport | ForEach-Object { "run $($i + 1): $_" } }
+if ($faults) { throw "Fresh-launch import:`n$($faults -join "`n")" }
 
 if ($Budgets) {
     $over = for ($i = 0; $i -lt $all.Count; $i++) {

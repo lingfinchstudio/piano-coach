@@ -37,6 +37,9 @@ public sealed partial class ScorePreview : UserControl
     // The preview's glyphs are this fraction of the practice score's at 100 %.
     private const double Zoom = 0.8;
 
+    /// <summary>How many layouts the preview has asked for (perf diagnostics).</summary>
+    public int Layouts { get; private set; }
+
     /// <summary>How many systems are shown.</summary>
     public int Systems { get; set; } = 2;
 
@@ -81,6 +84,7 @@ public sealed partial class ScorePreview : UserControl
         }
 
         _laidOutWidth = width;
+        Layouts++;
         var generation = ++_generation;
         try
         {

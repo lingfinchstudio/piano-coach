@@ -132,12 +132,68 @@ public sealed partial class MainWindow
         var marks = Marks.Of(entry.Piece.Id); // read here: a warning about the file is shown on the UI thread
         var display = _fingering;
         var shown = await Task.Run(() => WithFingering(musicXml, marks, display));
+        await PagesLaidOutAsync();
+        var width = Score.WantedPageWidth;
+        // A score just added was laid out (and kept) by its check at the width its view was then estimated at: within
+        // what the view keeps anyway (layout rounding), the open reads that layout instead of laying the score out again.
+        if (_checkedWidth.TryRemove(musicXml, out var checkedWidth) && ScoreView.Fits(width, checkedWidth))
+        {
+            width = checkedWidth;
+        }
+
+        _perfLoadWidth = width;
         var loading = System.Diagnostics.Stopwatch.GetTimestamp();
-        var doc = await loader.LoadAsync(shown, Score.WantedPageWidth);
+        var doc = await loader.LoadAsync(shown, width);
         _perfLoadMs = System.Diagnostics.Stopwatch.GetElapsedTime(loading).TotalMilliseconds;
         _plainXmlOf.AddOrUpdate(doc, musicXml);
         return doc;
     }
+
+    // Before the window's first layout no view width is known (the score at launch would be laid out at the narrowest
+    // and again on its first open): a load waits for that layout, a little at most.
+    private Task PagesLaidOutAsync()
+    {
+        if (Pages.ActualWidth > 1)
+        {
+            return Task.CompletedTask;
+        }
+
+        var laidOut = new TaskCompletionSource();
+        SizeChangedEventHandler? changed = null;
+        changed = (_, e) =>
+        {
+            if (e.NewSize.Width > 1)
+            {
+                Pages.SizeChanged -= changed;
+                laidOut.TrySetResult();
+            }
+        };
+        Pages.SizeChanged += changed;
+        return Task.WhenAny(laidOut.Task, Task.Delay(2000));
+    }
+
+    /// <summary>
+    /// Loads a score about to be added (to check it) as its first open will: drawn with the fingering shown (it has no
+    /// marks yet) at the score view's width, so that open finds Verovio's layout already kept.
+    /// </summary>
+    private Func<string, Task<ScoreDocument>> NewScoreLoad(ScoreLoader loader)
+    {
+        var display = _fingering;
+        var width = Score.WantedPageWidth;
+        return async musicXml =>
+        {
+            if (_checkedWidth.Count > 32)
+            {
+                _checkedWidth.Clear(); // scores checked but never opened
+            }
+
+            _checkedWidth[musicXml] = width;
+            return await loader.LoadAsync(await Task.Run(() => WithFingering(musicXml, new Dictionary<int, FingerMark>(), display)), width);
+        };
+    }
+
+    // The page width each newly added score's check laid it out at, by its MusicXML, until its first open.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _checkedWidth = new(StringComparer.Ordinal);
 
     /// <summary>Called by <see cref="CommitScore"/>: the new score's fingering can now be changed.</summary>
     private void UseFingeringOf(ScoreDocument score)

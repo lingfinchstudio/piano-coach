@@ -84,6 +84,9 @@ public sealed partial class ScoreView : UserControl
     /// <summary>Raised when a new layout is shown, with the <see cref="Stopwatch"/> timestamp its Verovio work started.</summary>
     public event Action<long>? LaidOut;
 
+    /// <summary>What the last layout (<see cref="LaidOut"/>) was asked for: widths, view and zoom (perf diagnostics).</summary>
+    public string LastLayoutCause { get; private set; } = "";
+
     /// <summary>Pages in the current layout.</summary>
     public int PageCount => _pages.Count;
 
@@ -183,6 +186,9 @@ public sealed partial class ScoreView : UserControl
     /// <summary>Zoom in percent (<see cref="ScoreZoom.Min"/>–<see cref="ScoreZoom.Max"/>).</summary>
     public int ZoomPercent => _zoom;
 
+    /// <summary>Whether a layout <paramref name="laidOut"/> units wide still fits a view that wants <paramref name="wanted"/> (it is kept, not laid out again).</summary>
+    public static bool Fits(int wanted, int laidOut) => Math.Abs(wanted - laidOut) <= Math.Max(10, laidOut / 100);
+
     /// <summary>The Verovio page width (its units) that fills the view's width at the current zoom.</summary>
     public int WantedPageWidth => ScoreDocument.PageWidthFor(Width0 * 100 / _zoom);
 
@@ -200,12 +206,30 @@ public sealed partial class ScoreView : UserControl
         Unloaded += (_, _) => { _renderTimer?.Stop(); _canvas.RemoveFromVisualTree(); };
     }
 
+    private bool _layoutHeld;
+
+    /// <summary>
+    /// On while another score loads to replace this one: this one is not laid out again for a new width or zoom (that
+    /// layout would be thrown away, and would keep Verovio from the new score). <see cref="SetPages"/> turns it off; turned
+    /// off without one (the load failed), the score is laid out again if the view now asks for it.
+    /// </summary>
+    public bool HoldLayout
+    {
+        get => _layoutHeld;
+        set
+        {
+            _layoutHeld = value;
+            ScheduleRender();
+        }
+    }
+
     /// <summary>
     /// Shows a newly loaded score. <paramref name="render"/> lays it out again at a Verovio page width (for another view
     /// width or zoom); its results for an older score or layout are ignored.
     /// </summary>
     public void SetPages(IReadOnlyList<SvgForDirect2D.Page> pages, Func<int, Task<IReadOnlyList<SvgForDirect2D.Page>>>? render = null)
     {
+        _layoutHeld = false;
         _renderGeneration++;
         _renderTimer?.Stop();
         _renderer = render;
@@ -286,12 +310,13 @@ public sealed partial class ScoreView : UserControl
     // Lays the score out again (debounced) when the view's width or the zoom asks for another page width.
     private void ScheduleRender()
     {
-        if (_renderer is null || _pages.Count == 0 || _scroller.ActualWidth <= 1)
+        if (_layoutHeld || _renderer is null || _pages.Count == 0 || _scroller.ActualWidth <= 1)
         {
+            _renderTimer?.Stop();
             return;
         }
 
-        if (Math.Abs(WantedPageWidth - _laidOutWidth) <= Math.Max(10, _laidOutWidth / 100))
+        if (Fits(WantedPageWidth, _laidOutWidth))
         {
             _renderTimer?.Stop();
             return;
@@ -318,6 +343,7 @@ public sealed partial class ScoreView : UserControl
         var generation = ++_renderGeneration;
         var started = Stopwatch.GetTimestamp();
         var width = WantedPageWidth;
+        LastLayoutCause = $"wanted {width}, laid out {_laidOutWidth}, view {_scroller.ActualWidth:0.#} px shown {CanvasShown()}, zoom {_zoom}, held {_layoutHeld}";
         var (pages, error) = await ScoreRelayout.TryAsync(render, width);
         if (generation != _renderGeneration || render != _renderer)
         {
@@ -616,7 +642,61 @@ public sealed partial class ScoreView : UserControl
         }
     }
 
-    private double Width0 => Math.Max(1, _scroller.ActualWidth);
+    private double Width0 => ViewWidth();
+
+    /// <summary>
+    /// The width the view will have when shown, asked while it is not (a collapsed ancestor, such as the practice page
+    /// behind the library, leaves it unmeasured); 0 when unknown. A score imported off Practice is then laid out, and its
+    /// layout kept, at the width its first open draws.
+    /// </summary>
+    public Func<double>? HiddenWidth { get; set; }
+
+    private double ViewWidth()
+    {
+        if (_scroller.ActualWidth > 1 && CanvasShown())
+        {
+            return _scroller.ActualWidth;
+        }
+
+        return HiddenWidth?.Invoke() is double hidden && hidden > 1 ? hidden : Math.Max(1, _scroller.ActualWidth);
+    }
+
+    /// <summary>
+    /// The width the margins, padding and borders between <paramref name="ancestor"/> and this view take; null when it
+    /// is not an ancestor that passes its width straight down (through single columns only).
+    /// </summary>
+    public double? InsetWithin(FrameworkElement ancestor)
+    {
+        var inset = Across(Margin) + Inside(this);
+        for (var e = (FrameworkElement)this; Up(e) is { } parent; e = parent)
+        {
+            if (ReferenceEquals(parent, ancestor))
+            {
+                return inset + Inside(parent);
+            }
+
+            if (parent is Grid { ColumnDefinitions.Count: > 1 } or StackPanel { Orientation: Orientation.Horizontal } or ScrollViewer or Canvas)
+            {
+                return null;
+            }
+
+            inset += Across(parent.Margin) + Inside(parent);
+        }
+
+        return null;
+
+        static double Across(Thickness t) => t.Left + t.Right;
+        static double Inside(FrameworkElement e) => e switch
+        {
+            Control c => Across(c.Padding) + Across(c.BorderThickness),
+            Border b => Across(b.Padding) + Across(b.BorderThickness),
+            Grid g => Across(g.Padding) + Across(g.BorderThickness),
+            StackPanel s => Across(s.Padding) + Across(s.BorderThickness),
+            _ => 0,
+        };
+        static FrameworkElement? Up(FrameworkElement e) =>
+            (e.Parent ?? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e)) as FrameworkElement;
+    }
 
     private double PageHeight(int i) => _pages[i].Height * _draw;
 

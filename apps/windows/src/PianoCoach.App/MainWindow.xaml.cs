@@ -500,7 +500,7 @@ public sealed partial class MainWindow : Window
             });
 
             // Check that Verovio can read it and that it has notes to practise before keeping a copy.
-            var check = await _loader.LoadAsync(text);
+            var check = await NewScoreLoad(_loader)(text);
             if (!check.Timeline.ExpectedEvents(Hands.Both).Any())
             {
                 throw new FormatException("The score has no notes to practise.");
@@ -613,6 +613,7 @@ public sealed partial class MainWindow : Window
 
         if (!Equals(entry, _selection.CurrentKey))
         {
+            Score.HoldLayout = true;
             LeaveQuickFixForAnotherScore();
             if (_demo.Active)
             {
@@ -658,6 +659,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             SetLoading(_selection.Loading);
+            Score.HoldLayout = _selection.Loading;
         }
     }
 
