@@ -464,7 +464,9 @@ private fun SvgPage(
                     .testTag("score-measure"),
             )
         }
-        Canvas(Modifier.fillMaxSize()) {
+        // The page and its rings are drawn in layers of their own: playing a page's Picture back into a
+        // display list takes long, so it happens once per picture, not with every ring or a page nearby.
+        Canvas(Modifier.fillMaxSize().graphicsLayer {}) {
             val pic = picture ?: return@Canvas
             drawIntoCanvas { canvas ->
                 val c = canvas.nativeCanvas
@@ -473,7 +475,9 @@ private fun SvgPage(
                 c.drawPicture(pic)
                 c.restore()
             }
-            if (rings.isEmpty()) return@Canvas
+        }
+        Canvas(Modifier.fillMaxSize().graphicsLayer {}) {
+            if (picture == null || rings.isEmpty()) return@Canvas
             for (r in rings) {
                 val b = r.head
                 val h = (b.bottom - b.top) * size.height
