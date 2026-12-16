@@ -18,8 +18,21 @@ final class TempoController {
     /// Click on every played quarter after the count-in (R14.4); a change applies to the next run.
     var metronome = false
 
-    /// The session behind the queue that feeds it played notes in arrival order.
-    private(set) var input: TempoInputQueue?
+    /// The session behind the queue that feeds it played notes in arrival order. Every write through `input`
+    /// tells observers; the clock grades into `queue` itself and tells them only when something shown changed,
+    /// not on every 10 ms tick (each one re-evaluated the whole practice screen).
+    private(set) var input: TempoInputQueue? {
+        get {
+            _ = revision
+            return queue
+        }
+        set {
+            queue = newValue
+            revision &+= 1
+        }
+    }
+    @ObservationIgnored private var queue: TempoInputQueue?
+    private var revision = 0
     var session: TempoSession? { input?.session }
     /// The tempo ladder of the running session and its finished passes (R11); `nil` without the ladder. Kept after
     /// it finishes or is ended, for its report.
@@ -27,8 +40,10 @@ final class TempoController {
     private(set) var lastResult: TempoSession.Result?
     private(set) var setupError: String?
     private(set) var pausedForDeviceLoss = false
-    /// Song time of the last clock tick, for the beat display.
-    private(set) var songMs = 0.0
+    /// Song time of the last clock tick; observers see only the count-in beat it gives.
+    @ObservationIgnored private var songMs = 0.0 {
+        didSet { updateCountInBeat() }
+    }
     /// When the running pass started (`timeline` time), set anew by every start, restart and ladder pass; its events
     /// are due `session.due` after it. Takes are timed from it (P17).
     private(set) var runStartedAtMs: Int64?
@@ -64,9 +79,12 @@ final class TempoController {
     var currentNoteIDs: Set<String> { Set(currentEvent?.noteIDs ?? []) }
     var expectedPitches: Set<UInt8> { Set(currentEvent?.pitches ?? []) }
 
-    /// 1-based count-in beat while counting in, else `nil`.
-    var countInBeat: Int? {
-        session?.countInBeat(atSongMs: songMs)
+    /// 1-based count-in beat while counting in, else `nil`; set only when it changes.
+    private(set) var countInBeat: Int?
+
+    private func updateCountInBeat() {
+        let beat = queue?.session.countInBeat(atSongMs: songMs)
+        if beat != countInBeat { countInBeat = beat }
     }
 
     var liveReport: TempoReport? {
@@ -185,7 +203,8 @@ final class TempoController {
     /// `inputDelivered()` once.
     func enqueue(_ message: NoteMessage, arrival: InputTimeline.Receipt) {
         guard case .on(let pitch, _) = message else { return }
-        input?.enqueue(pitch: pitch, atMs: arrival.atMs, order: arrival.token)
+        // In place and unobserved: nothing shown changes until the note is graded (`inputDelivered`).
+        queue?.enqueue(pitch: pitch, atMs: arrival.atMs, order: arrival.token)
     }
 
     /// Grades what is ready after an arrival was handed over (runs while paused too).
@@ -212,9 +231,17 @@ final class TempoController {
 
     /// Grades the arrival-ordered prefix of queued notes and misses windows closed by the watermark.
     private func consume() {
-        guard input != nil else { return }
+        guard queue != nil else { return }
+        let nextBefore = queue?.session.nextEventIndex
+        let finishedBefore = queue?.session.isFinished
         let mark = timeline.watermark()
-        let results = input?.advance(firstPending: mark.firstPending, watermarkMs: mark.watermark) ?? []
+        let results = queue?.advance(firstPending: mark.firstPending, watermarkMs: mark.watermark) ?? []
+        // A miss closes the earliest open window, so it moves `nextEventIndex`; a played note returns a result.
+        if !results.isEmpty || queue?.session.nextEventIndex != nextBefore
+            || queue?.session.isFinished != finishedBefore
+        {
+            revision &+= 1
+        }
         if let last = results.last(where: { $0 != .ignored }) { lastResult = last }
     }
 
@@ -264,6 +291,7 @@ final class TempoController {
         input?.clear()
         let now = timeline.now()
         input?.session.start(atMs: now)
+        updateCountInBeat()
         runStartedAtMs = now
         runClock()
     }

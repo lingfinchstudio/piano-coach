@@ -38,9 +38,13 @@ struct PianoCoachApp: App {
                     midi.outputRefusal = { [fakePiano] id in fakePiano.refusal(for: id) }
                     if settings.fakePianoEnabled { fakePiano.plugIn() } else { fakePiano.unplug() }
                 }
-                // All notes off to the connected piano when the app leaves, demo or not (R7).
+                // All notes off to the connected piano when the app leaves, demo or not (R7). The speaker's engine
+                // stops too: it is the app's one sampler and outlives the screens that use it.
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .background { midi.cleanUpConnectedPiano() }
+                    if phase == .background {
+                        midi.cleanUpConnectedPiano()
+                        SamplerOutput.shared.suspend()
+                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                     midi.cleanUpConnectedPiano()
