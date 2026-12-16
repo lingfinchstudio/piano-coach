@@ -21,10 +21,12 @@ import io.github.lingshf.pianocoach.input.FakePiano
 import io.github.lingshf.pianocoach.score.ScoreInfo
 import io.github.lingshf.pianocoach.score.ScorePage
 import io.github.lingshf.pianocoach.score.StageTimes
+import io.github.lingshf.pianocoach.ui.AppUiState
 import io.github.lingshf.pianocoach.ui.AppViewModel
 import io.github.lingshf.pianocoach.ui.PageRenderer
 import io.github.lingshf.pianocoach.ui.ReadState
 import io.github.lingshf.pianocoach.ui.Screen
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -53,6 +55,12 @@ class PerfBenchmarkTest {
 
     private val vm: AppViewModel get() = ViewModelProvider(compose.activity)[AppViewModel::class.java]
     private val piano: FakePiano get() = checkNotNull(vm.fakePiano) { "debug builds have the fake piano" }
+
+    /**
+     * The app state, taken on the test thread for the watchdog: reaching [vm] goes through the activity scenario,
+     * which waits for the main thread, so the watchdog of a stuck main thread must never touch it.
+     */
+    @Volatile private var uiState: StateFlow<AppUiState>? = null
 
     /** A page's picture ready on the main thread, with its time in ms of [now]. */
     private class Picture(
@@ -136,6 +144,8 @@ class PerfBenchmarkTest {
         condition: () -> Boolean,
     ) {
         val end = SystemClock.uptimeMillis() + timeoutMs
+        if (uiState == null) uiState = vm.ui
+        val waiter = Thread.currentThread()
         // A2: the loop itself can block (a frame waits for a stuck main thread), so it never reaches its own
         // timeout; the watchdog then logs where every thread is.
         val watchdog =
@@ -143,9 +153,12 @@ class PerfBenchmarkTest {
                 {
                     try {
                         Thread.sleep(timeoutMs + WATCHDOG_GRACE_MS)
-                        Log.e(TAG, "Still waiting ${timeoutMs + WATCHDOG_GRACE_MS} ms for: $what; the wait itself is blocked\n${diagnostics()}")
+                        Log.e(TAG, "Still waiting ${timeoutMs + WATCHDOG_GRACE_MS} ms for: $what; the wait itself is blocked\n${diagnostics(waiter)}")
                     } catch (e: InterruptedException) {
                         Log.v(TAG, "Done waiting for: $what (${e.javaClass.simpleName})")
+                    } catch (e: Throwable) {
+                        // An exception escaping this thread would end the instrumentation process.
+                        Log.e(TAG, "The watchdog for: $what failed", e)
                     }
                 },
                 "perf-watchdog",
@@ -157,7 +170,7 @@ class PerfBenchmarkTest {
             var nextFrame = 0L
             while (!condition()) {
                 if (SystemClock.uptimeMillis() > end) {
-                    val report = diagnostics()
+                    val report = diagnostics(waiter)
                     Log.e(TAG, "Timed out after $timeoutMs ms waiting for: $what\n$report")
                     throw AssertionError("Timed out after $timeoutMs ms waiting for: $what\n$report")
                 }
@@ -172,21 +185,24 @@ class PerfBenchmarkTest {
         }
     }
 
-    /** What a stuck wait needs to be told apart: the app state, the pages near the view and their pictures, and the busy threads. */
-    private fun diagnostics(): String {
-        val u = vm.ui.value
-        val shown = PageRenderer.near
-        val ready = readyPages(shown.pages)
-        val nearIndexes = shown.pages.indices.filter { shown.pages[it] in shown.near }
-        val missing = nearIndexes.filter { shown.pages[it] !in ready }
+    /**
+     * What a stuck wait needs to be told apart: the busy threads (first, as they never block), the app state, the
+     * pages near the view and their pictures. Safe on any thread: it never waits for the main thread.
+     */
+    private fun diagnostics(waiter: Thread): String {
         val threads =
             Thread
                 .getAllStackTraces()
-                .filterKeys { t -> t.name == "main" || t.name == "verovio" || t.name.startsWith("DefaultDispatcher") }
+                .filterKeys { t -> t === waiter || t.name == "main" || t.name == "verovio" || t.name.startsWith("DefaultDispatcher") }
                 .entries
                 .joinToString("\n") { (t, stack) ->
                     "  ${t.name} (${t.state}):\n" + stack.take(STACK_FRAMES).joinToString("\n") { "    at $it" }
                 }
+        val u = uiState?.value ?: return "app state not read yet\n$threads"
+        val shown = PageRenderer.near
+        val ready = readyPages(shown.pages)
+        val nearIndexes = shown.pages.indices.filter { shown.pages[it] in shown.near }
+        val missing = nearIndexes.filter { shown.pages[it] !in ready }
         return "screen ${u.screen}, read ${u.pieceRead}, loading ${u.loading}, pages ${u.pages.size}, engraving ${u.engraving}, " +
             "error ${u.error}; shown column ${if (shown.pages === u.pages) "is" else "is not"} the current pages, " +
             "${shown.pages.size} pages, near ${nearIndexes.map { it + 1 }}, without a picture ${missing.map { it + 1 }}, " +
