@@ -12,8 +12,8 @@ import java.util.zip.CRC32
  * Engraved pages kept on disk between opens (perf pass): a score engraved again at the same size and
  * zoom, with the same fingering, skips Verovio's layout and drawing. Entries are keyed by everything
  * the SVG depends on ([key]); the folder is kept under [maxBytes], least recently used out first. An
- * entry that cannot be read back whole is removed and the score engraved again. Not thread-safe for
- * the same key; [ScoreEngine] reads on its Verovio thread and writes on one other.
+ * entry that cannot be read back whole is removed and the score engraved again. Stores from one
+ * thread only; [ScoreEngine] reads on its Verovio thread and stores on one other.
  */
 class PageCache(
     private val dir: File,
@@ -37,7 +37,7 @@ class PageCache(
         pages: List<String>,
     ) {
         dir.mkdirs()
-        val tmp = File.createTempFile(key, TMP_SUFFIX, dir)
+        val tmp = File.createTempFile(TMP_PREFIX, TMP_SUFFIX, dir)
         try {
             DataOutputStream(tmp.outputStream().buffered()).use { out ->
                 val crc = CRC32()
@@ -90,6 +90,8 @@ class PageCache(
     }
 
     private fun trim() {
+        // Only the writer stores, so a temporary file left now is one a killed process never renamed.
+        dir.listFiles { f -> f.name.endsWith(TMP_SUFFIX) }?.forEach { it.delete() }
         val files =
             dir
                 .listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) }
@@ -107,6 +109,7 @@ class PageCache(
         const val MAX_BYTES = 48L * 1024 * 1024
         private const val MAGIC = 0x50434731 // "PCG1"
         private const val SUFFIX = ".pages"
+        private const val TMP_PREFIX = "pages-"
         private const val TMP_SUFFIX = ".tmp"
 
         /** Off in the benchmark's cold rounds, so an open there always engraves; writes still happen. */

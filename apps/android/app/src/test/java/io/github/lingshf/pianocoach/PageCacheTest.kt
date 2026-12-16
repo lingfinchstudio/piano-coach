@@ -73,6 +73,15 @@ class PageCacheTest {
     }
 
     @Test
+    fun aTemporaryFileLeftByAKilledWriteIsRemovedOnTheNextStore() {
+        val cache = PageCache(folder.root)
+        val left = File(folder.root, "pages-123.tmp").apply { writeText("half") }
+        cache.put("a", pages)
+        assertFalse(left.exists())
+        assertEquals(pages, cache.get("a"))
+    }
+
+    @Test
     fun theKeyChangesWithEveryPartAndWhereThePartsSplit() {
         val key = PageCache.key("v1", "app", "{zoom:100}", "<xml/>")
         assertEquals(key, PageCache.key("v1", "app", "{zoom:100}", "<xml/>"))
