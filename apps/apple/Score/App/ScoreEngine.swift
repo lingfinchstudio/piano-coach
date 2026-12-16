@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Practice
 import ScoreCore
@@ -73,6 +74,13 @@ actor ScoreEngine {
         enum Source {
             case text(String)
             case zip(Data)
+
+            var digest: SHA256.Digest {
+                switch self {
+                case .text(let text): SHA256.hash(data: Data(text.utf8))
+                case .zip(let data): SHA256.hash(data: data)
+                }
+            }
         }
 
         let data: Data
@@ -82,6 +90,20 @@ actor ScoreEngine {
         var source: Source
         /// Bumped whenever `source` changes, so a stale `resident` never matches it.
         var generation: Int
+        /// `source`'s digest when it was kept. Verovio reads a damaged source without complaint (an empty page),
+        /// so the source is read again only if it still has this digest.
+        let sealed: SHA256.Digest
+
+        init(data: Data, fingers: FingerDisplay?, score: LoadedScore, source: Source, generation: Int) {
+            self.data = data
+            self.fingers = fingers
+            self.score = score
+            self.source = source
+            self.generation = generation
+            sealed = source.digest
+        }
+
+        var isIntact: Bool { source.digest == sealed }
     }
 
     /// The last score loaded. It is only an optimisation: anything that does not match it, or a source Verovio
@@ -304,6 +326,10 @@ actor ScoreEngine {
             // Same note, measure and finger ids as a new read, and the same drawing.
             vrvToolkit_redoLayout(tk, "{}")
         } else {
+            guard cached.isIntact else {
+                resident = nil
+                return false
+            }
             let read =
                 switch cached.source {
                 case .text(let text): vrvToolkit_loadData(tk, text)
