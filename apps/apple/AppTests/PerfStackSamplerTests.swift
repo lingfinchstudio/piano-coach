@@ -42,6 +42,25 @@ final class PerfStackSamplerTests: XCTestCase {
         XCTAssertTrue(hot.contains { $0.contains("spinMainThread") }, "\(hot)")
     }
 
+    func testAStallThatHasNotEndedIsWrittenWhileItLasts() throws {
+        #if !arch(arm64)
+            throw XCTSkip("stacks are sampled on arm64 only")
+        #endif
+        let records = Records()
+        let sampler = PerfStackSampler(sink: { records.add($0) }, phase: { "test" })
+        sampler.start()
+        defer { sampler.stop() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+
+        XCTAssertGreaterThan(Self.spinMainThread(seconds: 3.5), 0)
+        // Still inside the stall: the run loop has not run since, so only the ongoing record can be there.
+        let stall = try XCTUnwrap(records.stalls.first, "nothing written during the stall")
+        XCTAssertEqual(stall["ongoing"] as? Bool, true)
+        XCTAssertGreaterThanOrEqual(stall["ms"] as? Double ?? 0, 3000)
+        let hot = try XCTUnwrap(stall["hot"] as? [String])
+        XCTAssertTrue(hot.contains { $0.contains("spinMainThread") }, "\(hot)")
+    }
+
     /// Keeps the main thread busy without waiting for events.
     @inline(never)
     private static func spinMainThread(seconds: Double) -> Int {

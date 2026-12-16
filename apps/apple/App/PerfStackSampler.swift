@@ -5,8 +5,9 @@ import os
 /// Where the main thread is during a long stall, for the benchmark (`PerfProbe`, on only when it is): once the main
 /// thread has been busy for `threshold` without waiting for events, its stack is sampled every `interval`; when the
 /// stall ends, one `stallStack` record gives the frames most samples share (`hot`, most shared and nearest the leaf
-/// first) and one sample in full (`stack`, leaf first). Stacks are walked through frame pointers, on arm64 only (the
-/// CI simulators and Apple silicon Macs); elsewhere nothing is sampled.
+/// first) and one sample in full (`stack`, leaf first). A stall still going after `ongoing` is also written once while
+/// it lasts (`"ongoing": true`), so a main thread that hangs for good is caught too. Stacks are walked through frame
+/// pointers, on arm64 only (the CI simulators and Apple silicon Macs); elsewhere nothing is sampled.
 ///
 /// The main thread is suspended only to copy its return addresses into a buffer made in advance: nothing that
 /// allocates or takes a lock runs meanwhile, as the main thread may hold the malloc or a runtime lock.
@@ -17,6 +18,8 @@ final class PerfStackSampler: @unchecked Sendable {
     static let interval: UInt64 = 50_000_000
     static let maxDepth = 96
     static let maxSamples = 200
+    /// A stall still going after this is reported once while it lasts (`ongoing`), in case it never ends.
+    static let ongoing: UInt64 = 3_000_000_000
 
     private let sink: @Sendable ([String: Any]) -> Void
     private let phase: @Sendable () -> String
@@ -32,6 +35,7 @@ final class PerfStackSampler: @unchecked Sendable {
     private var samples: [[UInt]] = []
     private var sampledStall: UInt64 = 0
     private var lastSample: UInt64 = 0
+    private var reportedOngoing = false
 
     init(sink: @escaping @Sendable ([String: Any]) -> Void, phase: @escaping @Sendable () -> String) {
         self.sink = sink
@@ -87,18 +91,29 @@ final class PerfStackSampler: @unchecked Sendable {
             samples = []
             sampledStall = since
             lastSample = 0
+            reportedOngoing = false
         }
         guard samples.count < Self.maxSamples, now - lastSample >= Self.interval else { return }
         lastSample = now
         if let trace = sample() { samples.append(trace) }
+        // A main thread that never returns to its run loop never ends its stall: say where it is so far.
+        if !reportedOngoing, now - since >= Self.ongoing, !samples.isEmpty {
+            reportedOngoing = true
+            write(samples, ms: Double(now - since) / 1_000_000, ongoing: true)
+        }
     }
 
     /// The stall that began at `stall` ended after `ms`: its samples are written as one record.
     private func flush(stall: UInt64, ms: Double) {
         guard stall == sampledStall, !samples.isEmpty else { return }
-        let stacks = samples.map { trace in trace.enumerated().map { Self.symbol($0.element, leaf: $0.offset == 0) } }
-        samples = []
+        let samples = samples
+        self.samples = []
         sampledStall = 0
+        write(samples, ms: ms, ongoing: false)
+    }
+
+    private func write(_ samples: [[UInt]], ms: Double, ongoing: Bool) {
+        let stacks = samples.map { trace in trace.enumerated().map { Self.symbol($0.element, leaf: $0.offset == 0) } }
         var counts: [String: Int] = [:]
         var depths: [String: Int] = [:]
         for stack in stacks {
@@ -111,7 +126,7 @@ final class PerfStackSampler: @unchecked Sendable {
             a.value != b.value ? a.value > b.value : depths[a.key, default: 0] < depths[b.key, default: 0]
         }
         sink([
-            "metric": "stallStack", "phase": phase(), "ms": ms, "samples": stacks.count,
+            "metric": "stallStack", "phase": phase(), "ms": ms, "samples": stacks.count, "ongoing": ongoing,
             "hot": hot.prefix(30).map { "\($0.value) \($0.key)" },
             "stack": Array(stacks[stacks.count / 2].prefix(48)),
         ])
