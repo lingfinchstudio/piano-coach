@@ -3,7 +3,8 @@
   Performance baseline: runs the app's perf run (PIANOCOACH_PERF_RUN) on the fixed corpus and reports a table.
 .DESCRIPTION
   Starts PianoCoach.exe in test mode (fake piano) with scratch data folders and PIANOCOACH_PERF_RUN, waits for the JSON
-  it writes (MainWindow.Perf.cs: open, page turn, zoom, demo start, note → feedback, UI-thread block, memory), prints it
+  it writes (MainWindow.Perf.cs: a fresh launch's library import and first open, open, page turn, zoom, demo start,
+  note → feedback, UI-thread block, memory), prints it
   and appends a Markdown table to $GITHUB_STEP_SUMMARY when set. -Runs repeats the run (fresh data folders each time,
   one JSON per run) and the table shows the median with the spread (min–max) of the runs; one run has no spread, so it
   is reported as invalid. Every run must be complete: the corpus or any number missing fails (only a one-page score has
@@ -80,10 +81,20 @@ $budget = [ordered]@{
     noteFeedbackMaxMs = 20; noteScoreFeedbackMaxMs = 20; noteKeysFeedbackMaxMs = 20
     openUiBlockMs = 100; reopenUiBlockMs = 100; importedOpenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
 }
+# A fresh launch's library import, then its first open (MainWindow.Perf.cs PerfFreshImportAsync).
+$freshKeys = 'checkMs', 'openMs', 'verovioLoadMs', 'openUiBlockMs', 'checkPageWidth', 'openPageWidth', 'layoutsWritten', 'relayouts'
+# Its first open must draw the layout the import check kept, at the width it draws: anything else is a failure, not a number.
+function Get-FreshImportFaults($fresh) {
+    if ($null -eq $fresh) { return }
+    if ($null -ne $fresh.checkPageWidth -and $fresh.checkPageWidth -ne $fresh.openPageWidth) { "the import check laid out at page width $($fresh.checkPageWidth), the open draws $($fresh.openPageWidth)" }
+    if ($fresh.layoutsWritten -gt 0) { "the first open missed the kept layout ($($fresh.layoutsWritten) written)" }
+    if ($fresh.relayouts -gt 0) { "the first open laid the score out again ($($fresh.relayouts) times)" }
+}
 # Missing only when every note of the score redrew it (then there is no keys-only note to time).
 $keysOnly = 'noteKeysFeedbackMedianMs', 'noteKeysFeedbackMaxMs'
 function Get-PerfGaps($run, [string[]]$corpus, [string[]]$keys) {
     foreach ($k in 'coldStartMs', 'peakWorkingSetMb') { if ($null -eq $run.$k) { "$k is missing" } }
+    foreach ($k in $freshKeys) { if ($null -eq $run.freshImport.$k) { "freshImport $k is missing" } }
     $names = @($run.scores | ForEach-Object { $_.score })
     if (($names -join ',') -ne ($corpus -join ',')) { "scores are [$($names -join ', ')], not the corpus [$($corpus -join ', ')]" }
     foreach ($s in @($run.scores)) {
@@ -134,6 +145,8 @@ foreach ($c in $columns.GetEnumerator()) {
     }
     $lines += "| $($c.Value) | $($cells -join ' | ') |"
 }
+$f = { param($k) Cell @($all | ForEach-Object { $_.freshImport.$k }) $k }
+$lines += '', "Fresh launch → library import → first open ($($first.freshImport.score)): check $(& $f 'checkMs') ms, open → first page $(& $f 'openMs') ms (Verovio load $(& $f 'verovioLoadMs')), UI block $(& $f 'openUiBlockMs') ms; page width check/open $(& $f 'checkPageWidth')/$(& $f 'openPageWidth'), layouts written $(& $f 'layoutsWritten'), re-layouts $(& $f 'relayouts')."
 $lines += '', "Budgets (worst run): open, reopen and first open after import < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
 $table = $lines -join "`n"
 Write-Host $table
@@ -145,6 +158,8 @@ $missing = for ($i = 0; $i -lt $all.Count; $i++) {
     Get-PerfGaps $all[$i] $corpus ($columns.Keys + $budget.Keys | Select-Object -Unique) | ForEach-Object { "run $($i + 1): $_" }
 }
 if ($missing) { throw "Incomplete perf run:`n$($missing -join "`n")" }
+$faults = for ($i = 0; $i -lt $all.Count; $i++) { Get-FreshImportFaults $all[$i].freshImport | ForEach-Object { "run $($i + 1): $_" } }
+if ($faults) { throw "Fresh-launch import:`n$($faults -join "`n")" }
 
 if ($Budgets) {
     $over = for ($i = 0; $i -lt $all.Count; $i++) {

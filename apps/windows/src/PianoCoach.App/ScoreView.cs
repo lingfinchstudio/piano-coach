@@ -616,7 +616,61 @@ public sealed partial class ScoreView : UserControl
         }
     }
 
-    private double Width0 => Math.Max(1, _scroller.ActualWidth);
+    private double Width0 => ViewWidth();
+
+    // The view's width: its own while it is shown; while a collapsed ancestor (the practice page behind the library)
+    // leaves it unmeasured, the width it will get, from the nearest shown ancestor less the margins, padding and borders
+    // between them. A score imported off Practice is then laid out (and its layout kept) at the width its open draws.
+    private double ViewWidth()
+    {
+        if (_scroller.ActualWidth > 1 && CanvasShown())
+        {
+            return _scroller.ActualWidth;
+        }
+
+        var inset = Across(Margin) + Inside(this);
+        for (var e = (FrameworkElement)this; Up(e) is { } parent; e = parent)
+        {
+            if (parent.ActualWidth > 1 && Shown(parent))
+            {
+                return Math.Max(1, parent.ActualWidth - Inside(parent) - inset);
+            }
+
+            // Only a single column passes its width straight down.
+            if (parent is Grid { ColumnDefinitions.Count: > 1 } or StackPanel { Orientation: Orientation.Horizontal } or ScrollViewer or Canvas)
+            {
+                break;
+            }
+
+            inset += Across(parent.Margin) + Inside(parent);
+        }
+
+        return Math.Max(1, _scroller.ActualWidth);
+
+        static double Across(Thickness t) => t.Left + t.Right;
+        static double Inside(FrameworkElement e) => e switch
+        {
+            Control c => Across(c.Padding) + Across(c.BorderThickness),
+            Border b => Across(b.Padding) + Across(b.BorderThickness),
+            Grid g => Across(g.Padding) + Across(g.BorderThickness),
+            StackPanel s => Across(s.Padding) + Across(s.BorderThickness),
+            _ => 0,
+        };
+        static FrameworkElement? Up(FrameworkElement e) =>
+            (e.Parent ?? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e)) as FrameworkElement;
+        static bool Shown(FrameworkElement e)
+        {
+            for (DependencyObject? d = e; d is not null; d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d))
+            {
+                if (d is UIElement { Visibility: not Visibility.Visible })
+                {
+                    return false;
+                }
+            }
+
+            return e.XamlRoot is not null;
+        }
+    }
 
     private double PageHeight(int i) => _pages[i].Height * _draw;
 

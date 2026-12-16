@@ -81,6 +81,7 @@ public sealed partial class MainWindow
         { IsBackground = true, Name = "Perf watchdog" };
         watchdog.Start();
         var results = new List<Dictionary<string, object?>>();
+        Dictionary<string, object?>? fresh = null;
         string? error = null;
         try
         {
@@ -89,6 +90,7 @@ public sealed partial class MainWindow
                 ?? throw new InvalidOperationException($"Perf run: corpus score {n} is missing")).ToList();
             // Start from a score outside the corpus, so every corpus score really loads.
             var other = Scores.First(s => !corpus.Contains(s));
+            fresh = await PerfFreshImportAsync(corpus[^1]);
             if (corpus.Any(e => Equals(e, _selection.CurrentKey)))
             {
                 OpenPractice(other);
@@ -147,12 +149,62 @@ public sealed partial class MainWindow
         {
             ["coldStartMs"] = Math.Round(coldMs),
             ["peakWorkingSetMb"] = Math.Round(process.PeakWorkingSet64 / 1048576.0),
+            ["freshImport"] = fresh,
             ["scores"] = results,
             ["error"] = error,
         }, PerfJson);
         await File.WriteAllTextAsync(path + ".tmp", json);
         File.Move(path + ".tmp", path, overwrite: true);
         _log.Info($"Perf run written to {path}");
+    }
+
+    // A fresh launch's import from the library, then its first open: the practice page has never been laid out, so the
+    // check must lay the score out at the width the open will draw it at (not the collapsed view's), and the open must
+    // find that layout kept (no layout written) and draw it without laying it out again.
+    private async Task<Dictionary<string, object?>> PerfFreshImportAsync(ScoreEntry source)
+    {
+        ShowScreen(Screen.Library);
+        await Task.Delay(500);
+        if (PracticePage.ActualWidth > 1)
+        {
+            throw new InvalidOperationException("Perf run: the practice page was laid out before the fresh-launch import");
+        }
+
+        var layouts = Path.Combine(DataDir, "Layouts");
+        int Kept() => Directory.Exists(layouts) ? Directory.GetFiles(layouts, "*.layout").Length : 0;
+        void Forget()
+        {
+            if (Directory.Exists(layouts))
+            {
+                Array.ForEach(Directory.GetFiles(layouts, "*.layout"), File.Delete);
+            }
+        }
+
+        var r = new Dictionary<string, object?> { ["score"] = Path.GetFileNameWithoutExtension(source.Path) };
+        await Task.Run(Forget);
+        var text = await Task.Run(() => ScoreImport.MusicXml(File.ReadAllBytes(source.Path)));
+        var checkWidth = Score.WantedPageWidth;
+        var checking = Stopwatch.GetTimestamp();
+        await NewScoreLoad(_loader!)(text);
+        r["checkMs"] = Ms(checking, Stopwatch.GetTimestamp());
+        var stored = await Task.Run(() => ScoreImport.Store(ImportedScoresDir, "fresh-" + Path.GetFileName(source.Path), text));
+        var imported = ScoreEntry.Import(stored, null, await Task.Run(() => ScoreFacts.Read(text)));
+        AddImported(imported);
+        var kept = await Task.Run(Kept);
+        var layoutsBefore = _perfLayouts.Count;
+        var (t0, first) = await PerfOpenAsync(imported);
+        r["openMs"] = Ms(t0, first.At);
+        r["verovioLoadMs"] = Math.Round(_perfLoadMs, 1);
+        // Long enough for a re-layout the view's real width would ask for (250 ms debounce, then Verovio).
+        await Task.Delay(3000);
+        r["openUiBlockMs"] = PerfLag();
+        r["checkPageWidth"] = checkWidth;
+        r["openPageWidth"] = Score.WantedPageWidth;
+        r["layoutsWritten"] = await Task.Run(Kept) - kept;
+        r["relayouts"] = _perfLayouts.Count - layoutsBefore;
+        // The corpus' own opens below start cold.
+        await Task.Run(Forget);
+        return r;
     }
 
     private static async Task PerfWait(Func<bool> done, int timeoutMs)

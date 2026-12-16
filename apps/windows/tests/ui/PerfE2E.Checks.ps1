@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Checks that PerfE2E.ps1 fails closed: a complete run passes (over budget too, without -Budgets), while a missing
-  number (in any of several runs), an empty or partial corpus, or a missing page turn fails. Runs PerfE2E.ps1 -From on
+  number (in any of several runs), an empty or partial corpus, a missing page turn, or a fresh-launch import whose first open\n  missed its kept layout or laid it out again fails. Runs PerfE2E.ps1 -From on
   made-up runs; no app.
 #>
 $ErrorActionPreference = 'Stop'
@@ -23,6 +23,7 @@ function Score($name, $pages) {
 function Run() {
     [ordered]@{
         coldStartMs = 1000; peakWorkingSetMb = 300; error = $null
+        freshImport = [ordered]@{ score = 'beethoven-moonlight-3'; checkMs = 2000; openMs = 300; verovioLoadMs = 50; openUiBlockMs = 40; checkPageWidth = 2400; openPageWidth = 2400; layoutsWritten = 0; relayouts = 0 }
         scores = @((Score 'twinkle' 1), (Score 'debussy-clair-de-lune' 4), (Score 'chopin-nocturne-op9-no2' 3), (Score 'beethoven-moonlight-3' 11))
     }
 }
@@ -52,6 +53,16 @@ $r = Run; $r.scores[0].noteKeysFeedbackMaxMs = $null
 $cases['missing keys-only feedback'] = @{ Run = $r; Pass = $false }
 $r = Run; $r.scores[2].noteScoreFeedbackMaxMs = $null
 $cases['missing score-redraw feedback'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.Remove('freshImport')
+$cases['missing fresh-launch import'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.freshImport.openMs = $null
+$cases['missing fresh-launch first open'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.freshImport.checkPageWidth = 500
+$cases['fresh-launch import checked at another width'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.freshImport.layoutsWritten = 1
+$cases['fresh-launch first open missed the kept layout'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.freshImport.relayouts = 1
+$cases['fresh-launch first open laid out again'] = @{ Run = $r; Pass = $false }
 $cases['three complete runs'] = @{ Runs = @((Run), (Run), (Run)); Pass = $true; Budgets = $true }
 $r = Run; $r.scores[3].noteScoreSurfaceMaxMs = $null
 $cases['one of three runs missing a number'] = @{ Runs = @((Run), $r, (Run)); Pass = $false }
