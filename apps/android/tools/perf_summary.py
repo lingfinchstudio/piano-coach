@@ -3,7 +3,8 @@
 Usage: perf_summary.py PERF_DIR [--enforce]
 
 Reads PERF_DIR/perf.json and PERF_DIR/coldstart.txt and prints the table, each value checked
-against its budget. Exit codes:
+against its budget. When the benchmark measured several rounds, each time is the median of them
+and the spread of the slowest paths is shown. Exit codes:
   2  the data is invalid or incomplete (no perf.json, empty corpus, a budgeted metric missing or
      not a finite number, fewer samples than requested). Always, with or without --enforce.
   1  a value is over its budget, only with --enforce.
@@ -70,6 +71,9 @@ def problems(report):
             found.append(f"score {i}: not an object")
             continue
         name = s.get("id", f"score {i}")
+        rounds = s.get("rounds", 1)
+        if not finite(rounds) or rounds < 1:
+            found.append(f"{name}: rounds = {rounds!r}")
         for key, label, budget in METRICS:
             if key not in s:
                 if budget is not None:
@@ -93,6 +97,31 @@ def cell(value, budget):
         return text, False
     over = value > budget
     return (f"**{text}** ❌" if over else f"{text} ✅"), over
+
+
+# Times whose spread across rounds is shown: the slowest paths.
+SPREAD = ["openLoadMs", "openFirstPageMs", "zoomFirstPageMs", "feedbackScreenMedianMs"]
+
+
+def spread_table(scores):
+    """The fastest and slowest round of each of the SPREAD times, when there were several rounds."""
+    if not any(isinstance(s.get("runs"), dict) for s in scores):
+        return []
+    labels = {key: label for key, label, _ in METRICS}
+    lines = [
+        "",
+        "Spread across rounds (fastest–slowest, ms):",
+        "",
+        "| Metric | " + " | ".join(s.get("id", "?") for s in scores) + " |",
+        "|---|" + "---|" * len(scores),
+    ]
+    for key in SPREAD:
+        row = []
+        for s in scores:
+            xs = [x for x in (s.get("runs") or {}).get(key, []) if finite(x)]
+            row.append(f"{min(xs):.0f}–{max(xs):.0f}" if xs else "–")
+        lines.append(f"| {labels.get(key, key)} | " + " | ".join(row) + " |")
+    return lines
 
 
 def stage_table(scores):
@@ -164,6 +193,14 @@ def main(argv):
         "Highlight set: the UI state, before any audio output is confirmed. "
         "Pages near the view: those on screen and a screen above and below; only they are drawn.",
     ]
+    rounds = sorted({s.get("rounds", 1) for s in scores if finite(s.get("rounds", 1))})
+    if rounds and rounds != [1]:
+        lines += [
+            "",
+            f"Times are the median of {'/'.join(f'{r:.0f}' for r in rounds)} rounds; "
+            "memory is the peak of them. The note → highlight rows are of one round of 12 notes.",
+        ]
+    lines += spread_table(scores)
     cold = folder / "coldstart.txt"
     if cold.exists():
         times = [int(x) for x in cold.read_text().split() if x.strip().isdigit()]
