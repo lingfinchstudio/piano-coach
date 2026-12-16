@@ -94,6 +94,8 @@ final class SamplerOutput: NoteOutput {
     @ObservationIgnored private var sampler = AVAudioUnitSampler()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var sounding: Set<UInt8> = []
+    /// The sustain pedal as last sent, so the loaded sampler takes it over.
+    @ObservationIgnored private var pedalDown = false
     @ObservationIgnored private var loading: Task<Void, Never>?
 
     /// A sampler in the engine that the loading task reads the SoundFont into; nothing plays it until then.
@@ -120,7 +122,7 @@ final class SamplerOutput: NoteOutput {
         await loading?.value
     }
 
-    /// Notes from now on sound in `next`; the built-in tone's notes are let go.
+    /// Notes from now on sound in `next`, with the pedal as it is; the built-in tone's notes are let go.
     private func install(_ next: AVAudioUnitSampler, _ loaded: (sound: PianoSound, warning: String?)) {
         let old = sampler
         old.sendController(64, withValue: 0, onChannel: 0)
@@ -129,6 +131,9 @@ final class SamplerOutput: NoteOutput {
         }
         sounding.removeAll()
         sampler = next
+        if pedalDown {
+            next.sendController(64, withValue: 127, onChannel: 0)
+        }
         engine.detach(old)
         sound = loaded.sound
         soundWarning = loaded.warning
@@ -181,6 +186,7 @@ final class SamplerOutput: NoteOutput {
     }
 
     func sustain(_ down: Bool) {
+        pedalDown = down
         sampler.sendController(64, withValue: down ? 127 : 0, onChannel: 0)
     }
 
