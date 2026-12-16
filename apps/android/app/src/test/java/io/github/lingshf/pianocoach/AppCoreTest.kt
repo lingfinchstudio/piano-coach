@@ -702,9 +702,10 @@ class AppCoreTest {
 
             h.backend.pending(twinkle.info.asset).completeExceptionally(IllegalStateException("broken file"))
             runCurrent()
-            assertNull(h.core.ui.value.earlyPages)
-            assertTrue(h.core.ui.value.shownPages.isEmpty())
-            assertEquals("broken file", h.core.ui.value.error)
+            val failed = h.core.ui.value
+            assertNull(failed.earlyPages)
+            assertTrue(failed.shownPages.isEmpty())
+            assertEquals("broken file", failed.error)
         }
 
     @Test
@@ -719,7 +720,8 @@ class AppCoreTest {
             h.backend.finishLoad(twinkle)
             runCurrent()
             assertNull("drawn for the old size", h.core.ui.value.earlyPages)
-            assertEquals(1200, h.backend.renders.last().first)
+            val (width, _) = h.backend.renders.last()
+            assertEquals(1200, width)
         }
 
     @Test
