@@ -13,7 +13,7 @@ import java.util.zip.CRC32
  * zoom, with the same fingering, skips Verovio's layout and drawing. Entries are keyed by everything
  * the SVG depends on ([key]); the folder is kept under [maxBytes], least recently used out first. An
  * entry that cannot be read back whole is removed and the score engraved again. Stores from one
- * thread only; [ScoreEngine] reads on its Verovio thread and stores on one other.
+ * thread only; [ScoreEngine] reads on its Verovio thread and stores and sweeps on one other.
  */
 class PageCache(
     private val dir: File,
@@ -55,7 +55,7 @@ class PageCache(
         } finally {
             tmp.delete()
         }
-        trim()
+        sweep()
     }
 
     /** Removes every entry. */
@@ -89,9 +89,13 @@ class PageCache(
         }
     }
 
-    private fun trim() {
-        // Only the writer stores, so a temporary file left now is one a killed process never renamed.
-        dir.listFiles { f -> f.name.endsWith(TMP_SUFFIX) }?.forEach { it.delete() }
+    /**
+     * Removes the temporary files a killed store left and keeps the folder under its size. A temporary file
+     * is only taken as left once it is [STALE_TMP_MS] old, as another engine may still be writing it.
+     */
+    fun sweep() {
+        val stale = System.currentTimeMillis() - STALE_TMP_MS
+        dir.listFiles { f -> f.name.endsWith(TMP_SUFFIX) && f.lastModified() < stale }?.forEach { it.delete() }
         val files =
             dir
                 .listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) }
@@ -111,6 +115,9 @@ class PageCache(
         private const val SUFFIX = ".pages"
         private const val TMP_PREFIX = "pages-"
         private const val TMP_SUFFIX = ".tmp"
+
+        /** Longer than any store takes; a temporary file this old belongs to no store still running. */
+        const val STALE_TMP_MS = 60_000L
 
         /** Off in the benchmark's cold rounds, so an open there always engraves; writes still happen. */
         @Volatile var reads = true

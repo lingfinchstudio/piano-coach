@@ -40,6 +40,9 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -401,7 +404,23 @@ class ScoreEngine(
 
     /** Engraved pages kept between opens (perf pass); only read on [thread], only written on [cacheWriter]. */
     private val pageCache by lazy { PageCache(File(context.cacheDir, PAGE_CACHE_DIR)) }
-    private val cacheWriter = Executors.newSingleThreadExecutor { r -> Thread(r, "page-cache") }
+
+    // One thread, so stores stay in order; it ends when idle, so an engine left to the GC leaves no thread
+    // behind, and nothing is ever refused, even a store from a render that outlived close().
+    private val cacheWriter =
+        ThreadPoolExecutor(1, 1, CACHE_WRITER_IDLE_S, TimeUnit.SECONDS, LinkedBlockingQueue()) { r -> Thread(r, "page-cache") }
+            .apply { allowCoreThreadTimeOut(true) }
+
+    init {
+        // A store a killed process left half written, or a smaller size limit, is dealt with now, not at the next store.
+        cacheWriter.execute {
+            try {
+                pageCache.sweep()
+            } catch (e: Exception) {
+                Log.w(TAG, "could not sweep the kept pages", e)
+            }
+        }
+    }
 
     /** This install of the app: a new build may engrave differently, so it never reads an older one's pages. */
     private val appBuild by lazy {
@@ -858,6 +877,7 @@ class ScoreEngine(
         const val VEROVIO_VERSION = "6.4.1"
         private const val TAG = "ScoreEngine"
         internal const val PAGE_CACHE_DIR = "pages"
+        private const val CACHE_WRITER_IDLE_S = 10L
         private const val SCORES_DIR = "scores"
         private const val IMPORT_DIR = "imported"
         private const val DETAILS_EXTENSION = "details.json"
