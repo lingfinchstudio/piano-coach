@@ -614,7 +614,11 @@ class PerfBenchmarkTest {
             PageRenderer.image = SHIPPED
         }
         val combined = { image: PageImage ->
-            CORPUS.associateWith { combine(rounds.getValue(image).getValue(it)).put("id", it.first).put("size", it.second) }
+            CORPUS.associateWith {
+                combine(rounds.getValue(image).getValue(it))
+                    .put("id", it.first)
+                    .put("size", it.second)
+            }
         }
         val results = combined(SHIPPED)
         val baseline = combined(PageImage.entries.single { it != SHIPPED })
