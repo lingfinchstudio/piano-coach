@@ -361,7 +361,7 @@ private struct PageCanvas: View, Equatable {
                     Canvas { context, _ in
                         PerfProbe.feedbackDrawn(matched: matched, highlighted: highlighted)
                         context.scaleBy(x: scale, y: scale)
-                        for item in page.items {
+                        for item in page.items(of: matched.union(highlighted)) {
                             guard let id = item.noteID else { continue }
                             if matched.contains(id) {
                                 PageInk.draw(item, in: &context, color: .green)
