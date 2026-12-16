@@ -18,6 +18,10 @@ struct PianoCoachApp: App {
     @State private var fingering = FingeringModel()
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        PerfProbe.start()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -117,6 +121,7 @@ struct RootView: View {
         } message: {
             Text(profiles.takes.error ?? "")
         }
+        .onAppear { PerfProbe.firstFrame() }
         .tint(Style.accent)
         .preferredColorScheme(appearance.colorScheme)
         .sheet(isPresented: $profiles.showProfiles) {

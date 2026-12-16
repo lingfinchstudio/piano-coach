@@ -102,17 +102,22 @@ actor ScoreEngine {
     ///   (see `ScoreZoom.layoutWidth`) so systems break to fit the screen.
     /// - Parameter fingers: finger numbers to engrave (A25); `nil` leaves them out, as Verovio reads the file.
     func load(_ file: ScoreFile, width: Int, fingers: FingerDisplay? = nil) throws -> LoadedScore {
+        var timer = PerfTimer()
         let data = try Data(contentsOf: file.url)
         let tk = try handle()
+        timer.lap("readMs")
         vrvToolkit_resetOptions(tk)
         _ = vrvToolkit_setOptions(tk, Self.layoutOptions(width: width))
         if let fingers, let cached = prepared, cached.data == data, cached.score.id == file.id,
             cached.fingers == fingers
         {
             if vrvToolkit_loadData(tk, cached.source) {
+                timer.lap("layoutMs")
                 var score = cached.score
                 score.layoutWidth = width
                 score.pages = try renderPages(tk)
+                timer.lap("renderMs")
+                timer.report("relayout", pages: score.pages.count)
                 return score
             }
             prepared = nil
@@ -133,6 +138,7 @@ actor ScoreEngine {
                 input = withIDs
                 fingering = read
             }
+            timer.lap("parseMs")
             loaded = vrvToolkit_loadData(tk, input)
             title = ScoreImport.title(ofMusicXML: text) ?? title
         case .compressed:
@@ -144,6 +150,7 @@ actor ScoreEngine {
         guard loaded else {
             throw ScoreLoadError.loadFailed(String(cString: vrvToolkit_getLog(tk)))
         }
+        timer.lap("layoutMs")
         let timemapJSON = String(
             cString: vrvToolkit_renderToTimemap(tk, #"{"includeMeasures": true, "includeRests": false}"#))
         let timemap = try TimemapEntry.decode(Data(timemapJSON.utf8))
@@ -162,6 +169,7 @@ actor ScoreEngine {
                 pitches[id] = UInt8(pitch)
             }
         }
+        timer.lap("indexMs")
 
         var score = LoadedScore(
             id: file.id,
@@ -181,6 +189,8 @@ actor ScoreEngine {
                     score.fingerDisplay = fingers
                     prepared = (data, fingers, score, engraved.mei)
                     score.pages = engraved.pages
+                    timer.lap("renderMs")
+                    timer.report("load", pages: score.pages.count)
                     return score
                 }
                 // Verovio could not read its own MEI back: show the score as it was read (same note ids).
@@ -195,6 +205,8 @@ actor ScoreEngine {
             }
         }
         score.pages = try renderPages(tk)
+        timer.lap("renderMs")
+        timer.report("load", pages: score.pages.count)
         return score
     }
 
@@ -273,6 +285,26 @@ actor ScoreEngine {
         } catch {
             throw ScoreLoadError.unsupported(error.message)
         }
+    }
+}
+
+/// Milliseconds spent in each part of a score load, for the benchmark (`PerfProbe`); nothing when it is off.
+private struct PerfTimer {
+    private var last = DispatchTime.now().uptimeNanoseconds
+    private var parts: [String: Double] = [:]
+
+    mutating func lap(_ part: String) {
+        guard PerfProbe.enabled else { return }
+        let now = DispatchTime.now().uptimeNanoseconds
+        parts[part, default: 0] += Double(now - last) / 1_000_000
+        last = now
+    }
+
+    func report(_ kind: String, pages: Int) {
+        guard PerfProbe.enabled else { return }
+        var parts = parts
+        parts["pages"] = Double(pages)
+        PerfProbe.engine(kind, parts: parts)
     }
 }
 

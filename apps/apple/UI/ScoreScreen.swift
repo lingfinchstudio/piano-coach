@@ -166,6 +166,7 @@ struct ScoreScreen: View {
                 zoom = ScoreZoomPreference.zoom(for: id)
             }
             .onDisappear {
+                PerfProbe.enter("browse")
                 fakePiano.stop()
                 demo.stop()
                 saveRunningLadder()
@@ -1284,6 +1285,7 @@ struct ScoreScreen: View {
 
     /// A connected piano plays the demo itself (no sound here); with no piano it plays on this device.
     private func playDemo() {
+        PerfProbe.demoRequested()
         // A chosen section that is never played in that order plays nothing, rather than the whole piece.
         if demoLoaded?.range == .unplayable, let section = practice.section {
             demo.stop()
@@ -1626,6 +1628,8 @@ struct ScoreScreen: View {
 
     private func attachMIDI() {
         midi.onNotes = { messages, arrival in
+            let probed = PerfProbe.enabled ? (practice.currentNoteIDs, practice.matchedNoteIDs) : nil
+            defer { if let probed { probeFeedback(current: probed.0, matched: probed.1) } }
             guard mode == .practice else {
                 for case .off(let pitch) in messages { capture.noteOff(arrival.atMs, pitch: pitch) }
                 return
@@ -1648,9 +1652,21 @@ struct ScoreScreen: View {
         fakePiano.onControl = handleFakeControl
     }
 
+    /// Tells the benchmark what the note just graded changed on screen, from the highlight before it.
+    private func probeFeedback(current: Set<String>, matched: Set<String>) {
+        guard mode == .practice else { return PerfProbe.noteShows(.excluded("not practising")) }
+        guard !tempo.isActive else { return PerfProbe.noteShows(.excluded("tempo mode")) }
+        guard let session = practice.session, !session.isFinished else {
+            return PerfProbe.noteShows(.excluded("session ended"))
+        }
+        let now = practice.currentNoteIDs
+        PerfProbe.noteShows(now != current ? .current(now) : .matched(practice.matchedNoteIDs.subtracting(matched)))
+    }
+
     private func load(viewWidth: Double) async {
         let width = ScoreZoom.layoutWidth(forViewWidth: viewWidth, percent: zoom)
         guard viewWidth > 0, width != layoutWidth else { return }
+        PerfProbe.layoutStarted(score == nil ? "open" : "zoom", score: file.id)
         do {
             // UI tests pass `-uiTestScoreLoadDelay` (seconds) to hold the first layout, so taps really land
             // while the score loads.
@@ -1668,6 +1684,7 @@ struct ScoreScreen: View {
             let firstLayout = score == nil
             let sessionRunning = practice.session != nil
             score = loaded
+            PerfProbe.layoutShown(pages: loaded.pages.map(\.id))
             layoutWidth = width
             loadError = nil
             renderError = nil

@@ -107,6 +107,44 @@ public sealed class LayoutCacheTests : IDisposable
         AssertKeptLayoutIsRead(tk, () => Assert.Equal(Snapshot(fresh), Snapshot(ScoreDocument.Load(tk, xml, cache: cache))));
     }
 
+    // A damaged timemap fails first while the pages still normalize: only their damage is a miss, never running out of
+    // memory or being cancelled (injected, not provoked).
+    [Theory]
+    [InlineData("damage", false)]
+    [InlineData("oom", true)]
+    [InlineData("cancel", true)]
+    [InlineData("nested oom", true)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201", Justification = "Injected failure; no memory is exhausted.")]
+    public void OnlyDamageWhileNormalizingKeptPagesIsAMiss(string kind, bool fatal)
+    {
+        Exception failure = kind switch
+        {
+            "damage" => new FormatException("bad kept text"),
+            "oom" => new OutOfMemoryException(),
+            "cancel" => new OperationCanceledException(),
+            _ => new AggregateException(new AggregateException(new OutOfMemoryException())),
+        };
+        var layout = new VerovioLayout("!", "", new ThrowingPages(failure), new Dictionary<string, int>(), new Dictionary<string, int>());
+
+        var thrown = Record.Exception(() => Assert.Null(ScoreDocument.FromLayout("", "<score-partwise/>", layout)));
+
+        Assert.Equal(fatal, thrown is not null && IsFatal(thrown));
+    }
+
+    private static bool IsFatal(Exception e) => e is OutOfMemoryException or OperationCanceledException
+        || (e is AggregateException all && all.InnerExceptions.Any(IsFatal));
+
+    private sealed class ThrowingPages(Exception failure) : IReadOnlyList<string>
+    {
+        public int Count => 1;
+
+        public string this[int index] => throw failure;
+
+        public IEnumerator<string> GetEnumerator() => throw failure;
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -31,8 +31,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -220,6 +224,13 @@ private fun ColumnScope.ScoreColumn(
         val viewportPx = constraints.maxHeight
         val spans = remember(pages, measure, widthPx) { measure?.let { ScoreFollow.spans(pages.map { it.layout }, it, widthPx) } }
         val margin = with(LocalDensity.current) { FOLLOW_MARGIN.toPx() }
+        // Only the pages on screen, and a screen's worth above and below, are parsed and drawn: a long
+        // score has dozens of pages, and drawing them all held the first one back by seconds (perf pass).
+        val heights = remember(pages) { mutableStateMapOf<Int, Int>() }
+        val near by remember(pages, widthPx, viewportPx) {
+            derivedStateOf { nearPages(pages, heights, widthPx, scroll.value, viewportPx) }
+        }
+        SideEffect { PageRenderer.near = near.mapTo(HashSet()) { pages[it] } }
         // With reduce motion the score jumps to the next system rather than scrolling there.
         val still = reduceMotion()
         LaunchedEffect(spans, following, viewportPx) {
@@ -240,7 +251,16 @@ private fun ColumnScope.ScoreColumn(
         ) {
             pages.forEachIndexed { i, page ->
                 val css = remember(page, highlight) { highlight.cssFor(page.layout.noteIds) }
-                SvgPage(page, engraving, css, measure, onPageError, Modifier.testTag("score-page-$i"), onNoteTap)
+                SvgPage(
+                    page,
+                    engraving,
+                    css,
+                    measure,
+                    i in near,
+                    onPageError,
+                    Modifier.testTag("score-page-$i").onSizeChanged { heights[i] = it.height },
+                    onNoteTap,
+                )
             }
         }
         if (!following) {
@@ -259,10 +279,42 @@ private fun ColumnScope.ScoreColumn(
 const val PAGE_DRAWN = "drawn"
 const val PAGE_DRAWING = "drawing"
 
+/** A page away from the viewport: not drawn until it comes near. */
+const val PAGE_AWAY = "away"
+
+/**
+ * The indices of [pages] within one viewport above and below the visible part of the column scrolled
+ * to [scroll]; a page not yet measured is taken to be as tall as its layout says.
+ */
+internal fun nearPages(
+    pages: List<ScorePage>,
+    heights: Map<Int, Int>,
+    widthPx: Float,
+    scroll: Int,
+    viewportPx: Int,
+): Set<Int> {
+    val from = scroll - viewportPx
+    val to = scroll + 2 * viewportPx
+    var top = 0
+    val near = HashSet<Int>()
+    for ((i, page) in pages.withIndex()) {
+        if (top >= to) break
+        val h = heights[i] ?: (widthPx / layoutAspect(page)).roundToInt()
+        if (top + h > from) near += i
+        top += h
+    }
+    return near
+}
+
+private fun layoutAspect(page: ScorePage): Float = page.layout.aspect.takeIf { page.layout.systems.isNotEmpty() && it > 0f } ?: 1f
+
 object PageRenderer {
     @OptIn(ExperimentalCoroutinesApi::class)
     val dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
     val pending = AtomicInteger(0)
+
+    /** The pages near the viewport, which are the ones drawn; the benchmark waits for them. */
+    @Volatile var near: Set<ScorePage> = emptySet()
 
     /** Told on the main thread each time a page's picture is ready to draw, with its CSS; the benchmark times by it. */
     @Volatile var onPicture: ((page: ScorePage, css: String) -> Unit)? = null
@@ -289,6 +341,7 @@ private fun SvgPage(
     engraving: Int,
     css: String,
     measure: String?,
+    near: Boolean,
     onPageError: (page: ScorePage, reason: String) -> Unit,
     modifier: Modifier,
     onNoteTap: ((String) -> Unit)? = null,
@@ -306,10 +359,21 @@ private fun SvgPage(
     // Until a page is parsed, its layout gives the shape; the last picture stays until the next is ready.
     var svg by remember(page.svg, engraving) { mutableStateOf<SVG?>(null) }
     var picture by remember(page.svg, engraving) { mutableStateOf<Picture?>(null) }
-    LaunchedEffect(page.svg, engraving) {
+    // The shape stays once known, so a page leaving and coming back does not move the ones below it.
+    var ratio by remember(page.svg, engraving) { mutableFloatStateOf(layoutAspect(page)) }
+    LaunchedEffect(page.svg, engraving, near) {
+        if (!near) {
+            // Away from the viewport a page keeps nothing but its shape.
+            svg = null
+            picture = null
+            return@LaunchedEffect
+        }
+        if (svg != null) return@LaunchedEffect
         PageRenderer.pending.incrementAndGet()
         try {
-            svg = PageRenderer.offMain { StageTimes.time("svgParse") { SVG.getFromString(page.svg) } }
+            val parsed = PageRenderer.offMain { StageTimes.time("svgParse") { SVG.getFromString(page.svg) } }
+            ratio = size(parsed).let { (w, h) -> w / h }
+            svg = parsed
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -333,10 +397,6 @@ private fun SvgPage(
             PageRenderer.pending.decrementAndGet()
         }
     }
-    val ratio =
-        svg?.let { size(it).let { (w, h) -> w / h } }
-            ?: page.layout.aspect.takeIf { page.layout.systems.isNotEmpty() }
-            ?: 1f
     val box = measure?.let { m -> page.layout.systems.firstNotNullOfOrNull { s -> s.measures[m]?.let { it to s.box.height } } }
     // Says whether the page shows notes yet, for tests and accessibility services.
     val drawn = picture != null
@@ -345,7 +405,14 @@ private fun SvgPage(
             .fillMaxWidth()
             .aspectRatio(ratio)
             .then(taps)
-            .semantics { stateDescription = if (drawn) PAGE_DRAWN else PAGE_DRAWING },
+            .semantics {
+                stateDescription =
+                    when {
+                        drawn -> PAGE_DRAWN
+                        near -> PAGE_DRAWING
+                        else -> PAGE_AWAY
+                    }
+            },
     ) {
         box?.let { (b, systemHeight) ->
             // Behind the notes: a tint over the measure, a little above and below its staff lines.
