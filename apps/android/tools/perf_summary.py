@@ -16,8 +16,8 @@ and the spread of the slowest paths is shown. Exit codes:
 The endpoints are what the benchmark can observe, not the photons or the sound:
 "ring drawn" is when a frame's Canvas records the drawing of the ring around the next
 note (the feedback a player sees first), before that frame is rendered and presented;
-"picture ready" is when the page's Picture (with the highlight) is recorded and handed
-to Compose, before the Canvas draws it; "highlight set" is the UI state with the first
+"picture ready" is when the page's Picture (with the highlight) is recorded, and drawn into its
+GPU bitmap when pages are drawn as bitmaps, and handed to Compose, before the Canvas draws it; "highlight set" is the UI state with the first
 demo note, before any audio output is confirmed. The note times are pooled over every
 round, so a p95 is of at least MIN_NOTES notes.
 """
@@ -51,6 +51,16 @@ METRICS = [
     ),
     ("feedbackDrawnP95Ms", "Note → ring around the next note drawn, p95 (ms)", 20),
     ("feedbackDrawnMaxMs", "Note → ring around the next note drawn, max (ms)", None),
+    (
+        "feedbackToFrameP95Ms",
+        "Ring drawn, split: note → start of the frame that drew it, p95 (ms)",
+        None,
+    ),
+    (
+        "feedbackFrameWorkP95Ms",
+        "Ring drawn, split: frame start → ring recorded, p95 (ms)",
+        None,
+    ),
     (
         "feedbackScreenMedianMs",
         "Note → next note re-coloured, picture ready, median (ms)",
@@ -137,7 +147,7 @@ def problems(report):
                     found.append(f"{name}: {label} missing")
             elif not finite(s[key]):
                 found.append(f"{name}: {label} is not a finite number ({s[key]!r})")
-        for key in ("openStages", "zoomStages"):
+        for key, _ in STAGES:
             if key in s and not isinstance(s[key], dict):
                 found.append(f"{name}: {key} = {s[key]!r} is not a mapping")
         notes = s.get("feedbackRequested")
@@ -171,6 +181,66 @@ SPREAD = [
     "feedbackDrawnP95Ms",
     "feedbackDrawnMaxMs",
 ]
+
+# (key, title) of the per-stage time tables.
+STAGES = [
+    ("openStages", "Open"),
+    ("pageTurnStages", "Page turns (three)"),
+    ("zoomStages", "Zoom in and back"),
+]
+
+# Times compared between the shipped way and the baseline of an "ab" section.
+AB = [
+    "openFirstPageMs",
+    "openMainBlockMs",
+    "pageTurnMs",
+    "pageTurnMainBlockMs",
+    "zoomFirstPageMs",
+    "zoomMainBlockMs",
+    "demoMainBlockMs",
+]
+
+
+def ab_cell(s, key):
+    """A score's median and fastest–slowest round of [key], or "–"/"invalid"."""
+    if not isinstance(s, dict) or key not in s:
+        return "–"
+    if not finite(s[key]):
+        return "invalid"
+    text = f"{s[key]:.0f}"
+    runs = s.get("runs")
+    xs = runs.get(key) if isinstance(runs, dict) else None
+    if isinstance(xs, list) and xs and all(finite(x) for x in xs):
+        text += f" ({min(xs):.0f}–{max(xs):.0f})"
+    return text
+
+
+def ab_table(report, scores):
+    """The shipped way against a baseline measured in the same rounds on the same runner (report["ab"])."""
+    ab = report.get("ab") if isinstance(report, dict) else None
+    if ab is None:
+        return []
+    other = ab.get("scores") if isinstance(ab, dict) else None
+    if not isinstance(other, list):
+        return ["", f"**A/B:** invalid section ({ab!r:.80})."]
+    by_id = {score_id(s): s for s in other if isinstance(s, dict)}
+    labels = {key: label for key, label, _ in METRICS}
+    shipped, baseline = (str(ab.get(k, "?")) for k in ("shipped", "baseline"))
+    lines = [
+        "",
+        f"A/B of {ab.get('variable', '?')}, the same rounds interleaved on this runner: "
+        f"{shipped} (shipped, the table above) / {baseline}; median (fastest–slowest round), ms:",
+        "",
+        "| Metric | " + " | ".join(score_id(s) for s in scores) + " |",
+        "|---|" + "---|" * len(scores),
+    ]
+    for key in AB:
+        row = [
+            f"{ab_cell(s, key)} / {ab_cell(by_id.get(score_id(s)), key)}"
+            for s in scores
+        ]
+        lines.append(f"| {labels.get(key, key)} | " + " | ".join(row) + " |")
+    return lines
 
 
 def score_id(s):
@@ -208,9 +278,9 @@ def spread_table(scores):
 
 
 def stage_table(scores):
-    """Where an open and a zoom went: ms summed per stage (stages overlap across threads)."""
+    """Where an open, a page turn and a zoom went: ms summed per stage (stages overlap across threads)."""
     lines = []
-    for key, title in (("openStages", "Open"), ("zoomStages", "Zoom in and back")):
+    for key, title in STAGES:
         stages = [s.get(key) for s in scores]
         names = sorted({str(n) for st in stages if isinstance(st, dict) for n in st})
         if not names:
@@ -293,6 +363,7 @@ def main(argv):
             f"together ({notes or '?'} per score); their spread is of each round's.",
         ]
     lines += spread_table(scores)
+    lines += ab_table(report, scores)
     cold = folder / "coldstart.txt"
     if cold.exists():
         times = [int(x) for x in cold.read_text().split() if x.strip().isdigit()]
