@@ -398,15 +398,22 @@ public sealed partial class MainWindow
     /// <summary>Another score was picked: fixes made so far are saved rather than lost.</summary>
     private void LeaveQuickFixForAnotherScore()
     {
-        if (_quickFix is { Dirty: true })
+        if (_quickFix is null)
+        {
+            return;
+        }
+
+        if (_quickFix.Dirty)
         {
             SaveQuickFix();
         }
 
-        StopQuickFix();
+        // Not drawn again with its fingering: the score is being replaced (that layout would be thrown away, and would
+        // keep Verovio from the new score).
+        StopQuickFix(redraw: false);
     }
 
-    private void StopQuickFix()
+    private void StopQuickFix(bool redraw = true)
     {
         _quickFix = null;
         _quickFixEntry = null;
@@ -415,6 +422,9 @@ public sealed partial class MainWindow
         _quickFixRender++;
         QuickFixPanel.Visibility = Visibility.Collapsed;
         Score.NoteClicked -= OnQuickFixClicked; // picking notes stays on for setting fingers
-        _ = RedrawFingeringAsync();
+        if (redraw)
+        {
+            _ = RedrawFingeringAsync();
+        }
     }
 }
