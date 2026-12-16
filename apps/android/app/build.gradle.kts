@@ -199,6 +199,8 @@ android {
     if (asan) {
         sourceSets["debug"].jniLibs.srcDirs(generatedAsanJniLibs)
         sourceSets["debug"].resources.srcDirs(generatedAsanResources)
+        // The main manifest keeps the libraries in the APK (extractNativeLibs="false"); wrap.sh needs them extracted.
+        sourceSets["debug"].manifest.srcFile("src/asan/AndroidManifest.xml")
     }
 
     buildFeatures {
