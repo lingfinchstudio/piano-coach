@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Piano Coach redesign mockups</title>
+<!-- Open with #home, #library, #piece, #practice, #practice-dark, #report, #history, #settings,
+     #onboarding, #disconnected, #phone-practice, #phone-piece. Without a hash every screen is shown. -->
+<style>
+:root{
+  --accent:#2F5BD3; --accent-hover:#244AB3; --accent-soft:#E8EEFC; --on-accent:#fff;
+  --bg:#F6F7F9; --surface:#FFFFFF; --surface-2:#F0F2F5; --line:#E1E4EA; --text:#16181D; --text-2:#5B6270; --text-3:#8A909C;
+  --ok:#2B8A3E; --ok-soft:#E6F4EA; --err:#C92A2A; --err-soft:#FDECEC; --time:#D9822B; --time-soft:#FCF1E4;
+  --star:#E3A008; --cur:rgba(47,91,211,.12); --loop:rgba(47,91,211,.07);
+  --r-s:6px; --r-m:10px; --r-l:14px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+  --ink:#1B1E24;
+  font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+}
+.dark{
+  --accent:#7C9CF5; --accent-hover:#93AEF7; --accent-soft:#232C45; --on-accent:#0D1220;
+  --bg:#111317; --surface:#1A1D23; --surface-2:#22262E; --line:#2E333C; --text:#ECEEF2; --text-2:#A6ADBA; --text-3:#7A818D;
+  --ok:#5CC07A; --ok-soft:#1C2E22; --err:#F07171; --err-soft:#3A1F22; --time:#F0A85C; --time-soft:#3A2C1C;
+  --cur:rgba(124,156,245,.18); --loop:rgba(124,156,245,.09); --ink:#D9DCE3;
+  --shadow:none;
+}
+*{box-sizing:border-box} body{margin:0;background:#C9CED6;padding:24px;display:flex;flex-direction:column;gap:32px;align-items:center}
+body.single{padding:0;background:transparent;gap:0}
+.label{font:600 14px/1.2 system-ui;color:#333;align-self:flex-start} body.single .label{display:none}
+.frame{width:1280px;height:800px;background:var(--bg);color:var(--text);display:flex;overflow:hidden;position:relative;font-size:14px}
+.frame.phone{width:844px;height:390px}
+.frame.phone-portrait{width:390px;height:844px;flex-direction:column}
+/* nav */
+.nav{width:220px;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:15px;padding:6px 10px 18px}
+.logo{width:28px;height:28px;border-radius:8px;background:var(--accent);display:grid;place-items:center}
+.logo i{display:block;width:14px;height:14px;background:linear-gradient(90deg,#fff 0 30%,transparent 30% 35%,#fff 35% 65%,transparent 65% 70%,#fff 70%);border-radius:2px}
+.navi{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;color:var(--text-2);font-weight:500;margin-bottom:2px}
+.navi.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.navi svg{width:18px;height:18px}
+.spacer{flex:1}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.topbar{height:56px;display:flex;align-items:center;gap:12px;padding:0 28px;flex-shrink:0}
+.topbar h1{font-size:22px;font-weight:650;margin:0;letter-spacing:-.01em}
+.pill{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text-2);font-size:13px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)} .dot.off{background:var(--text-3)} .dot.warn{background:var(--time)}
+.avatar{width:32px;height:32px;border-radius:50%;background:#DCE3F5;color:#2F3D63;display:grid;place-items:center;font-weight:650;font-size:13px}
+.dark .avatar{background:#2C3550;color:#C8D3F5}
+.content{flex:1;padding:4px 28px 28px;overflow:hidden;display:flex;flex-direction:column;gap:20px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--shadow)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-weight:550;font-size:14px;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.lg{height:44px;padding:0 22px;font-size:15px;border-radius:10px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text-2)}
+.btn svg{width:16px;height:16px}
+.muted{color:var(--text-2)} .faint{color:var(--text-3)} .small{font-size:12.5px}
+.h2{font-size:15px;font-weight:650;margin:0}
+.row{display:flex;align-items:center;gap:12px}
+.seg{display:inline-flex;background:var(--surface-2);border-radius:9px;padding:3px;gap:2px}
+.seg span{padding:6px 14px;border-radius:7px;color:var(--text-2);font-weight:550;font-size:13.5px;white-space:nowrap}
+.seg span.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.dark .seg span.on{background:#323844}
+.stars{color:var(--star);letter-spacing:2px} .stars .e{color:var(--line)}
+.tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;background:var(--surface-2);color:var(--text-2);font-size:12px;font-weight:550}
+.lvl{background:var(--accent-soft);color:var(--accent)}
+.chip{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--line);border-radius:15px;font-size:13px;color:var(--text-2);background:var(--surface)}
+.chip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
+.score-bg{background:#FFFFFF;border-radius:var(--r-m)} .dark .score-bg{background:#16181D}
+svg.score text{font-family:"Segoe UI",system-ui;}
+/* practice */
+.p-top{height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.p-top .title{font-weight:650;font-size:15px}
+.p-score{flex:1;padding:12px 20px;overflow:hidden;position:relative}
+.p-bar{height:56px;display:flex;align-items:center;gap:6px;padding:0 12px;border-top:1px solid var(--line);background:var(--surface)}
+.tb{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:8px;color:var(--text);font-weight:550;font-size:13.5px;white-space:nowrap}
+.tb.on{background:var(--accent-soft);color:var(--accent)}
+.tb svg{width:18px;height:18px}
+.tb.play{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+.sep{width:1px;height:28px;background:var(--line);margin:0 4px}
+.status{flex:1;text-align:center;font-size:13px;color:var(--text-2);line-height:1.3}
+.status b{color:var(--text);font-weight:600}
+.toast{position:absolute;left:50%;transform:translateX(-50%);top:14px;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-radius:10px;background:var(--text);color:var(--bg);font-size:13.5px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.toast .btn{height:30px;background:transparent;border-color:rgba(255,255,255,.35);color:inherit}
+.dark .toast .btn{border-color:rgba(0,0,0,.25)}
+.kbd{height:96px;background:var(--surface);border-top:1px solid var(--line);display:flex;padding:6px 12px 8px;position:relative}
+.metric{padding:16px 18px} .metric .v{font-size:26px;font-weight:650;letter-spacing:-.01em;margin-top:4px} .metric .s{font-size:12.5px;color:var(--text-2);margin-top:2px}
+.listrow{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--line)}
+.listrow:first-child{border-top:none}
+.set-row{display:flex;align-items:center;gap:16px;padding:14px 18px;border-top:1px solid var(--line)} .set-row:first-child{border-top:none}
+.set-row .grow{flex:1}
+.toggle{width:40px;height:22px;border-radius:11px;background:var(--accent);position:relative} .toggle::after{content:"";position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.toggle.offt{background:var(--line)} .toggle.offt::after{right:auto;left:3px}
+.heat{display:flex;gap:3px;align-items:flex-end;height:44px}
+.heat i{flex:1;border-radius:3px;background:var(--surface-2)}
+.bar-chart{display:flex;gap:10px;align-items:flex-end;height:120px}
+.bar-chart div{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--text-3)}
+.bar-chart b{display:block;width:100%;border-radius:6px 6px 3px 3px;background:var(--accent);opacity:.85}
+.popover{position:absolute;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(16,24,40,.18);padding:14px}
+</style>
+</head>
+<body>
+<script>
+// ---------- icons ----------
+const I={
+ home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>',
+ lib:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="m16.5 5 3.5 14.5"/></svg>',
+ hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19h16M7 16V10M12 16V6M17 16v-4"/></svg>',
+ set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
+ play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+ pause:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.5" height="14" rx="1"/><rect x="13.5" y="5" width="3.5" height="14" rx="1"/></svg>',
+ restart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4"/></svg>',
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>',
+ more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
+ hand:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 10.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-.5a6 6 0 0 1-4.9-2.6L3.8 14a1.6 1.6 0 0 1 2.6-1.8L8 14"/></svg>',
+ tempo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3h6l3.5 17h-13z"/><path d="M12 15 16 6"/></svg>',
+ loop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg>',
+ metro:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>',
+ ear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
+ kb:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M7 6v7M12 6v7M17 6v7"/></svg>',
+ search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
+ filter:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
+ plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
+ chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>',
+ down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>',
+ piano:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M8 13v6M12 13v6M16 13v6"/></svg>',
+ warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/></svg>',
+ check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+ x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+};
+// ---------- schematic grand-staff score ----------
+function rnd(seed){let s=seed;return()=>{s=(s*9301+49297)%233280;return s/233280}}
+function score({w=1180,systems=3,mps=6,first=1,cur=null,loop=null,heat={},played=0,wrong=[],late=[],seed=7,fingers=true,sysGap=150}){
+  const r=rnd(seed), left=60, sw=w-left-10, mw=sw/mps, lg=8; let h=systems*sysGap+34;
+  let o=`<svg class="score" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
+  let idx=0;
+  for(let s=0;s<systems;s++){
+    const y0=38+s*sysGap, y1=y0+70;
+    for(let m=0;m<mps;m++){
+      const mn=first+s*mps+m, x=left+m*mw;
+      if(loop && mn>=loop[0] && mn<=loop[1]) o+=`<rect x="${x}" y="${y0-14}" width="${mw}" height="${118}" fill="var(--loop)"/>`;
+      if(heat[mn]) o+=`<rect x="${x}" y="${y0-14}" width="${mw}" height="${118}" fill="${heat[mn]>2?'rgba(201,42,42,.13)':'rgba(217,130,43,.13)'}"/>`;
+      if(cur===mn) o+=`<rect x="${x}" y="${y0-14}" width="${mw}" height="${118}" rx="4" fill="var(--cur)"/>`;
+    }
+    if(loop){
+      const a=loop[0]-(first+s*mps), b=loop[1]-(first+s*mps);
+      if(a>=0&&a<mps){const x=left+a*mw;o+=`<rect x="${x-1}" y="${y0-22}" width="3" height="134" fill="var(--accent)"/><rect x="${x-1}" y="${y0-34}" width="20" height="16" rx="3" fill="var(--accent)"/><text x="${x+9}" y="${y0-22}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--on-accent)">A</text>`}
+      if(b>=0&&b<mps){const x=left+(b+1)*mw;o+=`<rect x="${x-2}" y="${y0-22}" width="3" height="134" fill="var(--accent)"/><rect x="${x-19}" y="${y0-34}" width="20" height="16" rx="3" fill="var(--accent)"/><text x="${x-9}" y="${y0-22}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--on-accent)">B</text>`}
+    }
+    for(const yy of [y0,y1]) for(let l=0;l<5;l++) o+=`<line x1="${left-30}" x2="${left+sw}" y1="${yy+l*lg}" y2="${yy+l*lg}" stroke="var(--ink)" stroke-width="1" opacity=".75"/>`;
+    o+=`<path d="M${left-38} ${y0} q-10 26 0 52 q-10 26 0 52" stroke="var(--ink)" fill="none" stroke-width="2"/>`;
+    o+=`<text x="${left-26}" y="${y0+30}" font-size="34" fill="var(--ink)" font-family="serif">𝄞</text><text x="${left-26}" y="${y1+24}" font-size="26" fill="var(--ink)" font-family="serif">𝄢</text>`;
+    o+=`<line x1="${left-30}" x2="${left-30}" y1="${y0}" y2="${y1+32}" stroke="var(--ink)" stroke-width="1.4"/>`;
+    for(let m=0;m<=mps;m++){const x=left+m*mw;o+=`<line x1="${x}" x2="${x}" y1="${y0}" y2="${y1+32}" stroke="var(--ink)" stroke-width="${m==mps?2:1}" opacity=".85"/>`}
+    o+=`<text x="${left-30}" y="${y0-8}" font-size="11" fill="var(--text-3)">${first+s*mps}</text>`;
+    for(let m=0;m<mps;m++){
+      const mn=first+s*mps+m, x=left+m*mw;
+      for(let n=0;n<4;n++){
+        const nx=x+18+n*(mw-28)/4, ny=y0+(Math.floor(r()*9)-1)*lg/2+4, ly=y1+(Math.floor(r()*7))*lg/2;
+        idx++;
+        let col='var(--ink)';
+        if(idx<=played) col='var(--ok)';
+        if(wrong.includes(idx)) col='var(--err)';
+        if(late.includes(idx)) col='var(--time)';
+        o+=`<ellipse cx="${nx}" cy="${ny}" rx="5.2" ry="4" transform="rotate(-20 ${nx} ${ny})" fill="${col}"/><line x1="${nx+4.6}" x2="${nx+4.6}" y1="${ny}" y2="${ny-26}" stroke="${col}" stroke-width="1.2"/>`;
+        if(n%2==0) o+=`<ellipse cx="${nx}" cy="${ly}" rx="5.2" ry="4" transform="rotate(-20 ${nx} ${ly})" fill="${idx<=played?'var(--ok)':'var(--ink)'}"/><line x1="${nx-4.6}" x2="${nx-4.6}" y1="${ly}" y2="${ly+24}" stroke="${idx<=played?'var(--ok)':'var(--ink)'}" stroke-width="1.2"/>`;
+        if(fingers && n%2==1) o+=`<text x="${nx}" y="${y0-4}" text-anchor="middle" font-size="10" fill="var(--text-3)" font-style="italic">${1+Math.floor(r()*5)}</text>`;
+      }
+    }
+  }
+  return o+'</svg>';
+}
+function keyboard({w=1256,from=21,to=108,lit=[],hint=[]}){
+  const white=[];for(let k=from;k<=to;k++){if(![1,3,6,8,10].includes(k%12))white.push(k)}
+  const ww=w/white.length;let o=`<svg width="${w}" height="82" viewBox="0 0 ${w} 82">`;
+  white.forEach((k,i)=>{const c=lit.includes(k)?'var(--ok)':hint.includes(k)?'var(--accent-soft)':'#fff';o+=`<rect x="${i*ww}" y="0" width="${ww-1}" height="80" rx="2" fill="${c}" stroke="#C9CED6"/>`;if(k%12==0)o+=`<text x="${i*ww+ww/2}" y="74" font-size="8" text-anchor="middle" fill="#8A909C">C${k/12-1}</text>`});
+  white.forEach((k,i)=>{if([0,2,5,7,9].includes(k%12)&&k+1<=to){const b=k+1;const c=lit.includes(b)?'var(--ok)':hint.includes(b)?'var(--accent)':'#1E2127';o+=`<rect x="${(i+1)*ww-ww*0.32}" y="0" width="${ww*0.64}" height="50" rx="2" fill="${c}"/>`}});
+  return o+'</svg>';
+}
+// ---------- shared chrome ----------
+function nav(on){
+  const it=(k,ic,t)=>`<div class="navi ${on==k?'on':''}">${I[ic]}${t}</div>`;
+  return `<div class="nav"><div class="brand"><div class="logo"><i></i></div>Piano Coach</div>
+   ${it('home','home','首页')}${it('lib','lib','曲库')}${it('hist','hist','记录')}<div class="spacer"></div>${it('set','set','设置')}</div>`;
+}
+function topBar(title,extra=''){
+  return `<div class="topbar"><h1>${title}</h1><div class="spacer"></div>${extra}<span class="pill"><span class="dot"></span>FP-10 · 蓝牙</span><div class="avatar">LS</div></div>`;
+}
+const screens={};
+// ---------- Home ----------
+screens.home=()=>`<div class="frame">${nav('home')}<div class="main">${topBar('首页')}
+<div class="content">
+ <div style="display:grid;grid-template-columns:1.7fr 1fr;gap:20px">
+  <div class="card" style="padding:22px 24px;display:flex;gap:24px">
+   <div style="flex:1;display:flex;flex-direction:column">
+    <div class="small faint" style="font-weight:600;letter-spacing:.04em">继续练习</div>
+    <div style="font-size:26px;font-weight:650;margin-top:8px;letter-spacing:-.01em">致爱丽丝</div>
+    <div class="muted">Für Elise · 贝多芬 Beethoven</div>
+    <div class="row" style="margin-top:14px;gap:8px"><span class="tag lvl">4 级</span><span class="tag">a 小调 · 3/8</span><span class="stars">★★<span class="e">★</span></span></div>
+    <div style="margin-top:16px;padding:12px 14px;border-radius:10px;background:var(--surface-2)">
+      <div class="small faint">下一步建议</div>
+      <div style="font-weight:600;margin-top:3px">右手 · 第 9–12 小节 · 75 %</div>
+      <div class="small muted" style="margin-top:2px">上次这里错了 4 次</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="row" style="margin-top:18px"><span class="btn primary lg">${I.play}开始练习</span><span class="btn lg">换一首</span></div>
+   </div>
+   <div class="score-bg" style="width:330px;padding:8px;overflow:hidden;border:1px solid var(--line)">${score({w:312,systems:2,mps:2,first:9,cur:10,loop:[9,12],seed:3,sysGap:140,fingers:false})}</div>
+  </div>
+  <div class="card" style="padding:22px 24px;display:flex;flex-direction:column">
+   <div class="small faint" style="font-weight:600;letter-spacing:.04em">今天</div>
+   <div class="row" style="margin-top:12px;gap:18px">
+    <svg width="92" height="92" viewBox="0 0 92 92"><circle cx="46" cy="46" r="38" stroke="var(--surface-2)" stroke-width="10" fill="none"/><circle cx="46" cy="46" r="38" stroke="var(--accent)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="${2*Math.PI*38*0.6} 999" transform="rotate(-90 46 46)"/><text x="46" y="44" text-anchor="middle" font-size="20" font-weight="650" fill="var(--text)">12</text><text x="46" y="60" text-anchor="middle" font-size="11" fill="var(--text-2)">/ 20 分钟</text></svg>
+    <div><div style="font-size:20px;font-weight:650">连续 5 天</div><div class="muted small" style="margin-top:4px">本周练了 4 天 · 共 1 小时 38 分</div></div>
+   </div>
+   <div class="row" style="margin-top:18px;gap:6px">${['一','二','三','四','五','六','日'].map((d,i)=>`<div style="flex:1;text-align:center"><div style="height:30px;border-radius:6px;background:${i<4?'var(--accent)':i==4?'var(--accent-soft)':'var(--surface-2)'};opacity:${i<4?.85:1}"></div><div class="small faint" style="margin-top:4px">${d}</div></div>`).join('')}</div>
+  </div>
+ </div>
+ <div class="row" style="justify-content:space-between"><div class="h2">最近练习</div><span class="btn ghost">全部曲目 ${I.chev}</span></div>
+ <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+  ${[['小星星','Twinkle, Twinkle, Little Star','1 级',3,'昨天'],['茉莉花','Jasmine Flower','2 级',2,'2 天前'],['G 大调小步舞曲','Minuet in G','3 级',1,'3 天前'],['吉诺佩蒂 第1号','Gymnopédie No. 1','4 级',0,'上周']].map(p=>`<div class="card" style="padding:16px"><div class="row" style="justify-content:space-between"><span class="tag lvl">${p[2]}</span><span class="small faint">${p[4]}</span></div><div style="font-weight:650;margin-top:12px;font-size:15px">${p[0]}</div><div class="small muted">${p[1]}</div><div class="stars small" style="margin-top:10px">${'★'.repeat(p[3])}<span class="e">${'★'.repeat(3-p[3])}</span></div></div>`).join('')}
+ </div>
+ <div class="row" style="justify-content:space-between"><div class="h2">基本功</div><span class="small faint">每项约 1 分钟</span></div>
+ <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px">
+  ${['识谱','找键','节奏','听音弹奏','音程与和弦','音阶'].map(t=>`<div class="card" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between"><span style="font-weight:600">${t}</span><span class="faint" style="width:16px;height:16px">${I.chev}</span></div>`).join('')}
+ </div>
+</div></div></div>`;
+// ---------- Library ----------
+screens.library=()=>`<div class="frame">${nav('lib')}<div class="main">${topBar('曲库',`<span class="btn">${I.plus}导入</span>`)}
+<div class="content" style="gap:16px">
+ <div class="row">
+  <div style="flex:1;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface);display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--text-3)"><span style="width:18px;height:18px">${I.search}</span>搜索曲名、作曲家或拼音（mlh = 茉莉花）</div>
+  <span class="btn" style="height:40px">${I.filter}筛选 · 2</span>
+  <span class="btn" style="height:40px">按级别 ${I.down}</span>
+ </div>
+ <div class="row" style="gap:8px"><div class="seg"><span>全部</span><span class="on">1 级</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div><div class="spacer"></div><span class="chip on">儿歌 ${I.x}</span><span class="chip on">中国 ${I.x}</span><span class="small faint">8 首</span></div>
+ <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+ ${[['小星星','Twinkle, Twinkle, Little Star','法国民谣','C 大调 · 4/4 · 短',3],['两只老虎','Two Tigers','中国民歌','C 大调 · 4/4 · 短',2],['欢乐颂','Ode to Joy','贝多芬 Beethoven','C 大调 · 4/4 · 短',2],['玛丽有只小羊羔','Mary Had a Little Lamb','美国民谣','C 大调 · 4/4 · 短',1],['小毛驴','Little Donkey','中国儿歌','C 大调 · 2/4 · 短',0],['找朋友','Finding Friends','中国儿歌','F 大调 · 2/4 · 短',0],['卖报歌','Newspaper Song','聂耳 Nie Er','C 大调 · 2/4 · 短',0],['摇篮曲','Lullaby','勃拉姆斯 Brahms','F 大调 · 3/4 · 中',1]].map((p,i)=>`
+  <div class="card" style="overflow:hidden">
+   <div class="score-bg" style="height:96px;overflow:hidden;border-radius:0;border-bottom:1px solid var(--line);padding:4px 0 0 6px">${score({w:420,systems:1,mps:3,seed:11+i,fingers:false})}</div>
+   <div style="padding:12px 14px 14px"><div class="row" style="justify-content:space-between"><span style="font-weight:650;font-size:15px">${p[0]}</span><span class="stars small">${'★'.repeat(p[4])}<span class="e">${'★'.repeat(3-p[4])}</span></span></div>
+   <div class="small muted">${p[1]}</div><div class="small faint" style="margin-top:8px">${p[2]}</div><div class="row" style="margin-top:8px;gap:6px"><span class="tag lvl">1 级</span><span class="tag">${p[3]}</span></div></div>
+  </div>`).join('')}
+ </div>
+</div></div>
+<div class="popover" style="right:150px;top:116px;width:330px">
+ <div class="row" style="justify-content:space-between"><b>筛选</b><span class="small" style="color:var(--accent)">清除</span></div>
+ ${[['时期',['巴洛克','古典','浪漫','近现代','传统民间']],['类型',['儿歌','民歌','节日','名曲','舞曲','练习曲']],['地区',['中国','日本','欧洲','美洲']],['技巧',['五指位置','分手','双手合奏','音阶','和弦','踏板']],['长度',['短','中','长']]].map(f=>`<div class="small faint" style="margin:12px 0 6px">${f[0]}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${f[1].map(c=>`<span class="chip ${c=='儿歌'||c=='中国'?'on':''}" style="height:26px">${c}</span>`).join('')}</div>`).join('')}
+</div></div>`;
+// ---------- Piece page ----------
+screens.piece=()=>`<div class="frame">${nav('lib')}<div class="main">
+<div class="topbar"><span style="width:20px;height:20px;color:var(--text-2)">${I.back}</span><span class="muted">曲库</span><div class="spacer"></div><span class="pill"><span class="dot"></span>FP-10 · 蓝牙</span><div class="avatar">LS</div></div>
+<div class="content" style="flex-direction:row;gap:20px;padding-top:0">
+ <div style="flex:1;display:flex;flex-direction:column;gap:14px;min-width:0">
+  <div><div style="font-size:28px;font-weight:650;letter-spacing:-.01em">致爱丽丝</div><div class="muted" style="font-size:15px">Für Elise · 贝多芬 Ludwig van Beethoven</div>
+  <div class="row" style="margin-top:10px;gap:8px"><span class="tag lvl">4 级 中级</span><span class="tag">a 小调</span><span class="tag">3/8</span><span class="tag">约 3 分钟</span><span class="small faint">最佳</span><span class="stars">★★<span class="e">★</span></span></div></div>
+  <div class="card score-bg" style="flex:1;padding:12px 16px;overflow:hidden;position:relative">
+   <div class="row small muted" style="margin-bottom:4px"><span>在乐谱上拖动选择要练的小节</span><div class="spacer"></div><span class="chip on" style="height:26px">第 9–12 小节 ${I.x}</span></div>
+   ${score({w:610,systems:4,mps:4,first:1,loop:[9,12],heat:{10:4,11:2},seed:5,sysGap:136})}
+  </div>
+ </div>
+ <div style="width:340px;display:flex;flex-direction:column;gap:14px">
+  <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:18px">
+   <div><div class="small faint" style="margin-bottom:8px;font-weight:600">手</div><div class="seg" style="width:100%;display:flex"><span style="flex:1;text-align:center">左手</span><span class="on" style="flex:1;text-align:center">右手</span><span style="flex:1;text-align:center">双手</span></div>
+     <div class="row small muted" style="margin-top:8px;gap:8px"><span class="toggle"></span>另一只手由钢琴弹出</div></div>
+   <div><div class="small faint" style="margin-bottom:8px;font-weight:600">段落</div><div class="seg" style="width:100%;display:flex"><span style="flex:1;text-align:center">整首</span><span class="on" style="flex:1;text-align:center">第 9–12 小节</span></div></div>
+   <div><div class="small faint" style="margin-bottom:8px;font-weight:600">方式</div><div class="seg" style="width:100%;display:flex"><span class="on" style="flex:1;text-align:center">等我弹</span><span style="flex:1;text-align:center">跟节拍</span></div>
+     <div class="small muted" style="margin-top:8px">按自己的速度，弹对了才往下走。</div></div>
+   <div><div class="row" style="justify-content:space-between"><span class="small faint" style="font-weight:600">速度</span><span style="font-weight:650">75 % · 54 BPM</span></div>
+     <div style="position:relative;height:24px;margin-top:6px"><div style="position:absolute;top:10px;left:0;right:0;height:4px;border-radius:2px;background:var(--surface-2)"></div><div style="position:absolute;top:10px;left:0;width:60%;height:4px;border-radius:2px;background:var(--accent)"></div><div style="position:absolute;top:3px;left:calc(60% - 9px);width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--accent)"></div></div>
+     <div class="row small faint" style="justify-content:space-between"><span>50</span><span>75</span><span>90</span><span>100 %</span></div></div>
+   <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:14px"><span class="muted">更多：节拍器、逐步提速、分块…</span><span class="faint" style="width:16px;height:16px">${I.chev}</span></div>
+   <span class="btn primary lg" style="width:100%">${I.play}开始练习</span>
+   <div class="row" style="gap:8px"><span class="btn" style="flex:1">${I.ear}试听</span><span class="btn" style="flex:1">演奏一遍</span><span class="btn" style="width:40px;padding:0">${I.more}</span></div>
+  </div>
+  <div class="card" style="padding:16px 18px"><div class="small faint" style="font-weight:600">容易错的地方</div><div class="row" style="margin-top:10px;gap:10px"><span class="tag" style="background:var(--err-soft);color:var(--err)">第 10 小节 · 4</span><span class="tag" style="background:var(--time-soft);color:var(--time)">第 11 小节 · 2</span></div></div>
+ </div>
+</div></div></div>`;
+// ---------- Practice ----------
+const practice=(dark)=>`<div class="frame ${dark?'dark':''}" style="flex-direction:column">
+<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝</span><span class="faint">·</span><span class="muted">第 9–12 小节</span><div class="spacer"></div><span class="pill"><span class="dot"></span>FP-10</span><span style="width:20px;height:20px;color:var(--text-2)">${I.more}</span></div>
+<div class="p-score score-bg" style="border-radius:0">
+ ${score({w:1236,systems:4,mps:6,first:7,cur:10,loop:[9,12],played:15,wrong:[13],late:[11],seed:5,sysGap:166})}
+ <div class="popover" style="left:24px;bottom:14px;padding:10px 14px;display:flex;gap:16px;align-items:center;font-size:12.5px"><span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:50%;background:var(--ok);display:inline-block"></i>正确</span><span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:50%;background:var(--err);display:inline-block"></i>弹错</span><span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:50%;background:var(--time);display:inline-block"></i>早或晚</span></div>
+</div>
+${dark?`<div class="popover" style="left:206px;bottom:64px;width:300px;display:flex;flex-direction:column;gap:12px;z-index:5"><div class="row" style="justify-content:space-between"><b>速度</b><span style="font-weight:650">75 % · 54 BPM</span></div><div class="seg" style="display:flex"><span style="flex:1;text-align:center">50</span><span class="on" style="flex:1;text-align:center">75</span><span style="flex:1;text-align:center">90</span><span style="flex:1;text-align:center">100</span></div><div class="row" style="justify-content:space-between"><span>节拍器</span><span class="toggle"></span></div><div class="row" style="justify-content:space-between"><span>预备拍</span><span class="muted">1 小节</span></div><div class="row" style="justify-content:space-between"><span>逐步提速</span><span class="toggle offt"></span></div><div class="small muted">从下一遍开始生效</div></div>`:''}
+<div class="p-bar">
+ <span class="tb play">${I.pause}</span><span class="tb">${I.restart}</span><div class="sep"></div>
+ <span class="tb on">${I.hand}右手</span><span class="tb ${dark?'on':''}">${I.tempo}75 % · 节拍</span><span class="tb on">${I.loop}9–12</span><span class="tb">${I.ear}示范</span>
+ <div class="status"><b>第 2 遍 / 共 3 遍</b> · 第 10 小节<br><span class="small">连续弹对 1 遍</span></div>
+ <span class="tb">${I.kb}</span><span class="tb">${I.more}</span>
+</div></div>`;
+screens.practice=()=>practice(false);
+screens['practice-dark']=()=>practice(true);
+// ---------- Report ----------
+screens.report=()=>`<div class="frame" style="flex-direction:column">
+<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝 · 第 9–12 小节</span><div class="spacer"></div><span class="pill"><span class="dot"></span>FP-10</span></div>
+<div style="flex:1;display:flex;gap:24px;padding:28px 40px;overflow:hidden">
+ <div style="flex:1;display:flex;flex-direction:column;gap:18px;min-width:0">
+  <div class="row" style="gap:18px"><div class="stars" style="font-size:44px;line-height:1">★★<span class="e">★</span></div><div><div style="font-size:24px;font-weight:650">很好，比上次多一颗星</div><div class="muted">还差一点：第 10 小节的右手</div></div></div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px">
+   <div class="card metric"><div class="small faint">准确</div><div class="v">92 %</div><div class="s">48 个音里错 4 个</div></div>
+   <div class="card metric"><div class="small faint">节奏</div><div class="v">86 %</div><div class="s">平均偏晚 18 ms</div></div>
+   <div class="card metric"><div class="small faint">遍数</div><div class="v">3</div><div class="s">连续弹对 2 遍</div></div>
+   <div class="card metric"><div class="small faint">用时</div><div class="v">4:12</div><div class="s">今天共 16 分钟</div></div>
+  </div>
+  <div class="card" style="padding:16px 18px">
+   <div class="row" style="justify-content:space-between"><b>各小节</b><span class="small faint">颜色越深错得越多</span></div>
+   <div class="row" style="gap:6px;margin-top:12px">${[[9,0],[10,4],[11,2],[12,0]].map(m=>`<div style="flex:1;text-align:center"><div style="height:40px;border-radius:8px;background:${m[1]>2?'var(--err-soft)':m[1]>0?'var(--time-soft)':'var(--ok-soft)'};display:grid;place-items:center;font-weight:650;color:${m[1]>2?'var(--err)':m[1]>0?'var(--time)':'var(--ok)'}">${m[1]||'✓'}</div><div class="small faint" style="margin-top:4px">${m[0]}</div></div>`).join('')}</div>
+  </div>
+  <div class="card score-bg" style="padding:8px 14px;overflow:hidden">${score({w:760,systems:1,mps:4,first:9,heat:{10:4,11:2},wrong:[7,10,13],late:[5],played:16,seed:5})}</div>
+  <div class="row" style="gap:6px"><span class="btn ghost">${I.play}听我弹的</span><span class="btn ghost">和示范对比</span><span class="btn ghost">☆ 保留这次</span><div class="spacer"></div><span class="btn ghost">详细数据 ${I.down}</span></div>
+ </div>
+ <div style="width:300px;display:flex;flex-direction:column;gap:12px">
+  <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:10px">
+   <b>接下来</b>
+   <span class="btn primary lg" style="width:100%">${I.restart}再来一次</span>
+   <span class="btn lg" style="width:100%">只练第 10–11 小节</span>
+   <span class="btn lg" style="width:100%">提速到 90 %</span>
+   <span class="btn ghost" style="width:100%">返回</span>
+  </div>
+  <div class="card" style="padding:16px 18px"><div class="small faint">这首曲子</div><div class="row" style="justify-content:space-between;margin-top:8px"><span>最佳</span><span class="stars">★★<span class="e">★</span></span></div><div class="row" style="justify-content:space-between;margin-top:6px"><span>练过</span><span>9 次 · 1 小时 12 分</span></div></div>
+ </div>
+</div></div>`;
+// ---------- History ----------
+screens.history=()=>`<div class="frame">${nav('hist')}<div class="main">${topBar('记录',`<div class="seg"><span>周</span><span class="on">月</span><span>全部</span></div>`)}
+<div class="content">
+ <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+  ${[['本月练习','9 小时 20 分','比上月多 1 小时 5 分'],['练习天数','21 天','连续 5 天'],['新拿到的星','14 颗','3 首达到三星'],['平均准确','91 %','上月 87 %']].map(m=>`<div class="card metric"><div class="small faint">${m[0]}</div><div class="v">${m[1]}</div><div class="s">${m[2]}</div></div>`).join('')}
+ </div>
+ <div class="card" style="padding:18px 20px">
+  <div class="row" style="justify-content:space-between"><b>每天练习分钟</b><span class="small faint">目标 20 分钟</span></div>
+  <div style="position:relative;margin-top:14px">
+   <div style="position:absolute;left:0;right:0;top:${120-120*20/45}px;border-top:1px dashed var(--text-3);opacity:.6"></div>
+   <div class="bar-chart">${[22,30,0,18,25,41,12,0,26,20,33,15,28,24,0,19,22,35,27,12,21,30,18,0,25,29,20,16,12,0].map((v,i)=>`<div><b style="height:${v*120/45}px;opacity:${v>=20?.9:.4}"></b></div>`).join('')}</div>
+  </div>
+  <div class="row small faint" style="justify-content:space-between;margin-top:6px"><span>11 月 17 日</span><span>12 月 16 日</span></div>
+ </div>
+ <div class="card" style="flex:1;overflow:hidden">
+  <div class="row" style="padding:14px 16px;border-bottom:1px solid var(--line)"><b style="flex:1">曲目进度</b><span class="small faint" style="width:120px">最佳</span><span class="small faint" style="width:140px">最近</span><span class="small faint" style="width:150px">最容易错</span></div>
+  ${[['致爱丽丝','Für Elise',2,'今天','第 10 小节'],['小星星','Twinkle, Twinkle, Little Star',3,'昨天','—'],['茉莉花','Jasmine Flower',2,'2 天前','第 6 小节'],['G 大调小步舞曲','Minuet in G',1,'3 天前','第 13 小节']].map(p=>`<div class="listrow"><div style="flex:1"><div style="font-weight:600">${p[0]}</div><div class="small muted">${p[1]}</div></div><span class="stars" style="width:120px">${'★'.repeat(p[2])}<span class="e">${'★'.repeat(3-p[2])}</span></span><span class="muted" style="width:140px">${p[3]}</span><span style="width:150px;color:${p[4]=='—'?'var(--text-3)':'var(--accent)'}">${p[4]}${p[4]=='—'?'':' · 去练'}</span></div>`).join('')}
+ </div>
+</div></div></div>`;
+// ---------- Settings ----------
+screens.settings=()=>`<div class="frame">${nav('set')}<div class="main">${topBar('设置')}
+<div class="content" style="flex-direction:row;gap:24px">
+ <div style="width:200px;display:flex;flex-direction:column;gap:2px">${['钢琴','练习','显示','用户','曲谱工具','关于'].map((t,i)=>`<div class="navi ${i==0?'on':''}" style="padding:8px 12px">${t}</div>`).join('')}</div>
+ <div style="flex:1;display:flex;flex-direction:column;gap:18px;max-width:720px">
+  <div><div class="h2" style="margin-bottom:10px">钢琴</div><div class="card">
+   <div class="set-row"><span class="dot"></span><div class="grow"><div style="font-weight:600">Roland FP-10</div><div class="small muted">蓝牙 MIDI · 已连接 · 延迟 9 ms</div></div><span class="btn">断开</span></div>
+   <div class="set-row"><div class="grow"><div>输入</div><div class="small muted">从哪台设备接收你的弹奏</div></div><span class="btn">FP-10 ${I.down}</span></div>
+   <div class="set-row"><div class="grow"><div>示范和伴奏从哪里出声</div><div class="small muted">钢琴本身的声音最好</div></div><div class="seg"><span class="on">钢琴</span><span>电脑</span></div></div>
+   <div class="set-row"><div class="grow"><div>测试连接</div><div class="small muted">弹一个键，看是否收到</div></div><span class="btn">开始测试</span></div>
+  </div></div>
+  <div><div class="h2" style="margin-bottom:10px">练习</div><div class="card">
+   <div class="set-row"><div class="grow">每日目标</div><span class="btn">20 分钟 ${I.down}</span></div>
+   <div class="set-row"><div class="grow">开始前预备拍</div><span class="toggle"></span></div>
+   <div class="set-row"><div class="grow">弹对时自动翻页</div><span class="toggle"></span></div>
+   <div class="set-row"><div class="grow"><div>连接钢琴时隐藏屏幕键盘</div></div><span class="toggle"></span></div>
+  </div></div>
+  <div><div class="h2" style="margin-bottom:10px">显示</div><div class="card">
+   <div class="set-row"><div class="grow">外观</div><div class="seg"><span class="on">跟随系统</span><span>浅色</span><span>深色</span></div></div>
+   <div class="set-row"><div class="grow">显示指法</div><span class="toggle"></span></div>
+  </div></div>
+ </div>
+</div></div></div>`;
+// ---------- Onboarding ----------
+screens.onboarding=()=>`<div class="frame" style="align-items:center;justify-content:center">
+<div class="card" style="width:560px;padding:36px 40px;display:flex;flex-direction:column;gap:20px">
+ <div class="row small faint" style="gap:6px"><i style="width:28px;height:4px;border-radius:2px;background:var(--accent);display:inline-block"></i><i style="width:28px;height:4px;border-radius:2px;background:var(--accent);display:inline-block"></i><i style="width:28px;height:4px;border-radius:2px;background:var(--line);display:inline-block"></i><span style="margin-left:8px">第 2 步，共 3 步</span></div>
+ <div><div style="font-size:24px;font-weight:650">弹一个键试试</div><div class="muted" style="margin-top:6px">已找到 <b>Roland FP-10</b>（蓝牙）。在钢琴上弹任意一个键，确认能收到。</div></div>
+ <div style="border-radius:12px;background:var(--surface-2);padding:18px;display:flex;flex-direction:column;align-items:center;gap:12px">
+  <div style="overflow:hidden;width:480px">${keyboard({w:480,from:48,to:84,lit:[60]})}</div>
+  <div class="row" style="color:var(--ok);font-weight:600;gap:6px"><span style="width:18px;height:18px">${I.check}</span>收到了：中央 C（C4）</div>
+ </div>
+ <div class="row"><span class="btn ghost">没有钢琴，先用屏幕键盘</span><div class="spacer"></div><span class="btn primary lg">下一步</span></div>
+</div></div>`;
+// ---------- Disconnected / error state ----------
+screens.disconnected=()=>`<div class="frame" style="flex-direction:column">
+<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝</span><span class="faint">·</span><span class="muted">第 9–12 小节</span><div class="spacer"></div><span class="pill" style="color:var(--time)"><span class="dot warn"></span>正在重新连接…</span><span style="width:20px;height:20px;color:var(--text-2)">${I.more}</span></div>
+<div class="p-score score-bg" style="border-radius:0;opacity:1">
+ <div style="opacity:.45">${score({w:1236,systems:4,mps:6,first:7,cur:10,loop:[9,12],played:15,seed:5,sysGap:166})}</div>
+ <div class="toast"><span style="width:18px;height:18px;color:var(--time)">${I.warn}</span>钢琴断开了，练习已暂停。进度已保存到第 10 小节。<span class="btn">重新连接</span><span class="btn">用屏幕键盘继续</span></div>
+</div>
+<div class="p-bar">
+ <span class="tb play">${I.play}</span><span class="tb">${I.restart}</span><div class="sep"></div>
+ <span class="tb on">${I.hand}右手</span><span class="tb">${I.tempo}75 % · 节拍</span><span class="tb on">${I.loop}9–12</span><span class="tb">${I.ear}示范</span>
+ <div class="status"><b>已暂停</b> · 第 10 小节<br><span class="small">连上后按 空格 继续</span></div>
+ <span class="tb">${I.kb}</span><span class="tb">${I.more}</span>
+</div></div>`;
+// ---------- Phone (Android landscape practice, portrait piece page) ----------
+screens['phone-practice']=()=>`<div class="frame phone" style="flex-direction:column">
+<div class="p-top" style="height:40px"><span style="width:20px;height:20px;color:var(--text-2)">${I.back}</span><span class="title" style="font-size:14px">致爱丽丝</span><span class="muted small">· 9–12</span><div class="spacer"></div><span class="dot"></span><span style="width:18px;height:18px;color:var(--text-2)">${I.more}</span></div>
+<div class="p-score score-bg" style="border-radius:0;padding:6px 10px">${score({w:820,systems:2,mps:4,first:9,cur:10,loop:[9,12],played:9,wrong:[7],seed:5,sysGap:140,fingers:false})}</div>
+<div class="p-bar" style="height:50px;gap:2px"><span class="tb play" style="width:40px;height:40px">${I.pause}</span><span class="tb">${I.restart}</span><span class="tb on">${I.hand}</span><span class="tb">${I.tempo}75%</span><span class="tb on">${I.loop}</span><span class="tb">${I.kb}</span><div class="status small"><b>第 2/3 遍</b> · 第 10 小节</div><span class="tb">${I.more}</span></div>
+</div>`;
+screens['phone-piece']=()=>`<div class="frame phone-portrait">
+<div class="topbar" style="padding:0 16px;height:52px"><span style="width:20px;height:20px">${I.back}</span><div class="spacer"></div><span class="dot"></span><div class="avatar" style="width:28px;height:28px">LS</div></div>
+<div style="padding:0 16px;display:flex;flex-direction:column;gap:14px;flex:1;overflow:hidden">
+ <div><div style="font-size:24px;font-weight:650">致爱丽丝</div><div class="muted">Für Elise · 贝多芬</div><div class="row" style="margin-top:8px;gap:6px"><span class="tag lvl">4 级</span><span class="tag">a 小调 · 3/8</span><span class="stars small">★★<span class="e">★</span></span></div></div>
+ <div class="card score-bg" style="height:170px;overflow:hidden;padding:6px">${score({w:420,systems:1,mps:3,first:9,loop:[9,11],heat:{10:4},seed:5})}<div class="small muted" style="padding:0 6px">点小节选择段落</div></div>
+ <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:14px">
+  <div class="seg" style="display:flex"><span style="flex:1;text-align:center">左手</span><span class="on" style="flex:1;text-align:center">右手</span><span style="flex:1;text-align:center">双手</span></div>
+  <div class="seg" style="display:flex"><span style="flex:1;text-align:center">整首</span><span class="on" style="flex:1;text-align:center">第 9–11 小节</span></div>
+  <div class="seg" style="display:flex"><span class="on" style="flex:1;text-align:center">等我弹</span><span style="flex:1;text-align:center">跟节拍</span></div>
+  <div class="row" style="justify-content:space-between"><span class="muted">速度</span><div class="seg"><span>50</span><span class="on">75</span><span>90</span><span>100</span></div></div>
+  <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px"><span class="muted">更多设置</span><span class="faint" style="width:16px;height:16px">${I.chev}</span></div>
+ </div>
+ <div class="spacer"></div>
+</div>
+<div style="padding:12px 16px 20px;display:flex;gap:10px;border-top:1px solid var(--line);background:var(--surface)"><span class="btn lg" style="width:52px;padding:0">${I.ear}</span><span class="btn primary lg" style="flex:1">${I.play}开始练习</span></div>
+</div>`;
+// ---------- render ----------
+const order=['home','library','piece','practice','practice-dark','report','history','settings','onboarding','disconnected','phone-practice','phone-piece'];
+const want=location.hash.slice(1);
+if(want){document.body.classList.add('single');document.body.innerHTML=screens[want]();}
+else document.body.innerHTML=order.map(k=>`<div class="label">#${k}</div>${screens[k]()}`).join('');
+</script>
+</body>
+</html>

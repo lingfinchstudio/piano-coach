@@ -16,42 +16,221 @@ matter most.**
 - One task per screen. A control the player does not need right now is not on screen; it lives one tap away
   (popover, sheet, menu) or in Settings.
 
+
 ## Navigation
 
+Redesign of December 2026: the mockups, flows and benchmark are in
+[design/redesign-2026-12](design/redesign-2026-12/flows.md) and [benchmark.md](benchmark.md); the ordered work is in
+[backlog.md](backlog.md#redesign-programme-december-2026). Mockup images show the intended layout and wording; this
+page is the rule when they differ.
+
 Top level: **Home**, **Library**, **History**, with **Settings** at the bottom of the navigation. Every screen shows,
-top right, a piano status pill (tap: reconnect popover), the profile avatar (tap: switch profile) and Settings.
+top right, a piano status pill ("FP-10", tap: reconnect popover) and the profile avatar (tap: switch profile).
 
 | Screen | Contents |
 | --- | --- |
-| Home | Continue the last piece (one tap to practise), today's practice time against the daily goal, recent pieces |
-| Library | Search, level and filter chips, piece list or cards (see Library); "+" menu for import (MusicXML, PDF via OMR) |
-| Piece detail | Titles, composer, level, length, best stars; score preview; practice settings card; **Start** and **Listen**; ⋯ menu for quick fix, open in MuseScore/Audiveris, save as, delete |
+| Home | **Continue** card with the next-step suggestion and **Start**; Today (goal ring, streak, week); recent pieces; a compact row of drill tiles (see Home) |
+| Library | Search, level picker, **Filters** button with the facet popover, active filter chips, sort, card grid; **Import** in the top bar (see Library) |
+| Piece page | Titles, tags, best stars, the score with a draggable section, the practice card (hands, section, mode, tempo, **More**), **Start**, **Listen**, ⋯, trouble spots (see Piece page) |
 | Practice | Focused practice screen (below) |
-| Report | Stars, best-ever note, time, accuracy, **Most mistakes** (up to three measures, "m. 7 · 3", lightly tinted on the score); **Again**, **Practise these measures** (only when there are mistakes), **Back** |
-| History | Per-profile sessions, practice days, progress per piece; per piece, **Most mistakes** over all its saved sessions with **Practise these measures** |
-| Settings | Piano (input, output, demo output), profiles, score tools, display (theme, zoom default), about and attributions |
+| Report | Stars and a one-line headline, four metric tiles, a measure strip, the score with coloured notes, take actions, **Next** column (see Report) |
+| History | Week/month/all, four metrics, daily-minutes chart, per-piece progress (see History) |
+| Settings | Piano, Practice, Display, Profiles, Score tools, About (see Settings) |
 
-Flow: Home or Library → Piece detail → Practice → Report → Detail or Home. Continuing the last piece takes at most
-2 taps from launch.
+Flow: Home or Library → Piece page → Practice → Report → Piece page. Continuing the last piece takes at most
+2 taps from launch (Home → **Start** on the Continue card is 1).
+
+```mermaid
+flowchart TD
+  A[Launch] --> B{Piano connected?}
+  B -- no, first run --> C[Connect and test key]
+  B -- yes --> D[Home]
+  C --> D
+  D -- Continue --> F[Practice screen]
+  D --> E[Library]
+  E --> G[Piece page]
+  G --> H[Choose hands, section, mode, tempo]
+  H --> F
+  F --> I[Play: notes coloured live]
+  I --> J[Report]
+  J -- Again --> F
+  J -- Practise these measures --> F
+  J -- Back --> G
+```
+
+## Language
+
+- **One language for the app chrome.** Labels, buttons, headings, messages and reports use the app language only
+  (Chinese or English, from the system). No "Practice 练习" style double labels.
+- **Content stays bilingual.** Piece titles and composers show both languages as in Library "Titles"; that is the only
+  place two languages appear together.
+- Numbers use the locale's format; measures are "第 9–12 小节" / "m. 9–12".
 
 ## Practice settings
 
-The settings card on the detail screen holds: hands (left, right, both), section (all or measure range), mode (wait or
-tempo), tempo presets 50/75/90/100 % and **More** (custom tempo, tempo ladder, practise in chunks, hands in turn, goal and metronome). The same settings open
-from the practice screen's summary chip, which pauses practice first. Changes apply to the next pass.
+Hands (left, right, both), section (whole piece or a measure range), mode (wait or tempo) and tempo (presets 50/75/90/100 %
+and a slider) are the four main settings. They are on the piece page's practice card and, during practice, on the
+practice toolbar. **More** holds custom tempo, tempo ladder, practise in chunks, hands in turn, goal, count-in and
+metronome. Settings are saved per piece and profile (A32/W33/AN31).
+
+- **Section from the score.** Tap a measure to select it; drag across measures, or shift-tap, to extend; drag the A or
+  B handle to adjust. The section shows as a chip ("第 9–12 小节 ×"); × returns to the whole piece. This works the
+  same on the piece page and the practice screen. Mistake hotspots are lightly tinted on the piece page's score.
+- **When changes apply.** Toolbar changes (hands, tempo, section, metronome) do not pause practice; they apply at the
+  next pass, and the status line says "下一遍生效" until then. **More** opens a sheet that pauses practice, because
+  ladder, chunks, hands in turn and goal start a new session when changed. After any popover or sheet closes, the next
+  played note goes to Practice as usual (no lost input, W37).
+- **Mode explanation.** Under the mode choice, one line: wait "等你弹对再往下走" ("Waits for the right notes"), tempo
+  "按节拍往下走，评节奏" ("Moves at the tempo and grades timing").
+- **Proposed, pending the user's decision:** a toggle "另一只手由钢琴弹出" ("Piano plays the other hand"). Today one-hand
+  practice and hands in turn do not play the other hand (R13.3); this toggle would change that and is not built until
+  the user decides (backlog G-L1).
 
 ## Practice screen
 
-- **Top bar** (≤ 48 px/pt/dp): back, title, settings summary chip (e.g. "Right · 75 % · m. 5–12"), piano status dot, ⋯.
+![Practice screen](design/redesign-2026-12/practice.png)
+
+- **Top bar** (≤ 48 px/pt/dp): back, title · section, piano status pill, ⋯.
 - **Score** fills the rest: at least 75 % of a 1280×800 window with a piano connected. Without a piano the on-screen
   keyboard may take space (the score keeps at least 60 %), and one click on the keyboard toggle hides it and restores
-  75 %. Follow keeps the current measure and the next system visible (D10); after the player scrolls away, a "Back to current" button appears.
-- **Bottom transport** (≤ 56): play/pause, restart, progress ("Pass 2/3 · m. 8"), demo, keyboard toggle, ⋯ (zoom).
+  75 %. Follow keeps the current measure and the next system visible (D10); after the player scrolls away, a
+  "跟随" (Follow) button appears.
+- **Live note colours.** Each played expected note turns green (correct) or, in tempo mode, amber (early or late); a
+  wrong note shows a red mark at its place; the current measure is tinted; the section has A and B handles. A small
+  legend (正确 / 弹错 / 早或晚) sits in the score's bottom-left corner and can be hidden in ⋯. Colours are never the
+  only signal: the report and status line say the same in words. Colours reset when a new pass starts.
+- **Bottom toolbar** (≤ 56), exactly these 8 controls: play/pause, restart | hands, tempo (shows "75 %"; its popover has
+  presets, BPM, metronome, count-in and ladder), section ("9–12"; tap to clear or adjust), demo | keyboard toggle, ⋯
+  (zoom, legend, More settings, End). The centre shows status text, not a control: "第 2 遍 / 共 3 遍 · 第 10 小节"
+  and a second line ("连续弹对 1 遍", "下一遍生效", the ladder or chunk step).
 - At most 8 persistent controls. The on-screen keyboard is hidden by default when a piano is connected.
-- Errors and notices are a transient banner, never a permanent panel. When the piano disconnects, practice pauses and
-  the banner offers **Reconnect**.
+- Errors and notices are a transient banner, never a permanent panel (see Stability and performance).
 - A finished practice opens the report. Shortcuts where there is a keyboard: Space play/pause, R restart, D demo,
-  H hands, [ ] section, Esc back. Animations stay still with the system's reduce-motion setting.
+  H hands, T tempo, [ ] section, M metronome, Esc back. Animations stay still with the system's reduce-motion setting.
+- **Phone.** Landscape: the same toolbar with icons only (labels in tooltips/accessibility names); portrait shows a
+  also works with the same icon toolbar (landscape is recommended), and the piece page keeps **Start** sticky at the bottom.
+
+![Tempo popover, dark theme](design/redesign-2026-12/practice-dark.png)
+
+## Home
+
+![Home](design/redesign-2026-12/home.png)
+
+- **Continue card** (largest item): the last piece's titles, level, key, best stars, a score thumbnail and a
+  **下一步建议** (next step) box, for example "右手 · 第 9–12 小节 · 75 %" with its reason in one line ("上次这里错了 4 次").
+  **Start** practises the suggestion; **换一首** opens the Library. The suggestion is the last session's settings with
+  its section replaced by its Practise these measures range (R10) when it had one; otherwise the last settings unchanged.
+  It never invents a new rule and never changes settings until Start.
+- **Today:** a ring with minutes against the daily goal (D11), the streak of practice days and seven bars for this week.
+- **Recent pieces:** up to 4 cards (thumbnail, titles, stars, last practised).
+- **Drills:** one row of compact tiles (Note reading, Keyboard geography, Rhythm, Play it back, Scales, Intervals,
+  Sight-reading, Performance where the platform has them), not full-width rows.
+- Empty state (no history): "从曲库选一首开始" with **打开曲库**.
+
+## Library (layout)
+
+![Library](design/redesign-2026-12/library.png)
+
+The catalog rules are in Library below; this is the layout.
+
+- Search box, the level picker (全部, 1–6) and a **筛选** (Filters) button with a count badge. The button opens a popover
+  with the facet chips (period, type, origin, skill, length); active filters appear as removable chips under the bar.
+  Facet chips are not all shown on the page.
+- Sort menu (level, title, recently practised). Card grid: score thumbnail, both titles, composer, level and key tags,
+  best stars. **导入** (Import) is in the top bar.
+
+## Piece page
+
+![Piece page](design/redesign-2026-12/piece.png)
+
+- Left: titles, composer, tags, best stars, the score (section selection as in Practice settings) and a
+  **容易错的地方** (trouble spots) card listing the 1–3 hotspot measures over all saved sessions, each with **去练**
+  (practise it: sets the section to that R10 range).
+- Right: the practice card (hands segmented control, section chip, mode with its explanation line, tempo slider with
+  BPM, **更多**), a large **开始练习** (Start), then **试听** (Listen), **演奏一遍** (Perform, where P20 exists) and ⋯
+  (quick fix, open in MuseScore/Audiveris, save as, delete).
+- The whole card is visible without scrolling at 1280×800 and on iPad landscape.
+
+## Report
+
+![Report](design/redesign-2026-12/report.png)
+
+Actions and range keep [report-completion.md](report-completion.md) and R10; this is the layout.
+
+- **Headline:** stars and one sentence that compares or points the way: "很好，比上次多一颗星", "还差一点：第 10 小节的右手",
+  "全部弹对". Built from the counts already in the report, never new grading.
+- **Tiles:** 准确 (accuracy, "48 个音里错 4 个"), 节奏 (tempo mode only: on-time share and mean offset), 遍数 (passes and
+  clean streak), 用时 (time and today's total).
+- **Measure strip:** one cell per section measure (performance order, written number shown), tinted by its mistake
+  count; tap scrolls the score to it. The 1–3 hotspot measures (R10, formerly the **Most mistakes** list) are outlined
+  in the strip and tinted on the score. The score below shows the pass's coloured notes.
+- **Take actions** (P17 where it exists): **听我弹的**, **和示范对比**, **保留这次**. **详细数据** folds out the existing
+  per-note/timing data; it is closed by default.
+- **Next column:** **再来一次** (Again, primary), **只练第 10–11 小节** (Practise these measures, R10 range, only when
+  offered), **提速到 90 %** (only after a clean pass below 100 % and not with the tempo ladder: the next tempo preset, same section and hands),
+  **返回** (Back). A "这首曲子" card shows the best stars and the time practised.
+
+## History (layout)
+
+![History](design/redesign-2026-12/history.png)
+
+- Week / month / all segmented control; four metrics (time, practice days and streak, new stars, average accuracy);
+  a daily-minutes bar chart with a dashed daily-goal line; a piece table (best stars, recent, most-missed measure with
+  **去练**). Session rows and delete keep their current rules (R4.4).
+
+## Settings (layout)
+
+![Settings](design/redesign-2026-12/settings.png)
+
+- Sub-navigation: 钢琴 (Piano), 练习 (Practice), 显示 (Display), 用户 (Profiles), 曲谱工具 (Score tools), 关于 (About).
+- **Piano:** the connected device with its connection type and **断开**, the input picker, demo output (钢琴/电脑, within
+  D8), **测试连接** (play a key, see it named).
+- **Practice:** daily goal, count-in, auto follow, hide the on-screen keyboard when a piano is connected.
+- **Display:** theme (system, light, dark), fingering, note colours legend, default zoom.
+
+## First run
+
+![First run](design/redesign-2026-12/onboarding.png)
+
+Three steps, each skippable: 1. find the piano (USB or Bluetooth list, explicit pick, D5); 2. "弹一个键" and the app
+answers "收到了：中央 C"; 3. done, to Home. **没有钢琴，先用屏幕键盘** goes to Home with the on-screen keyboard. It runs once
+per device and again from Settings ▸ Piano ▸ 测试连接.
+
+## Stability and performance
+
+The player must never see a hang or lose work. These are product rules; budgets are enforced in CI (backlog ST items).
+
+| State | What the player sees | Rule |
+| --- | --- | --- |
+| Opening a piece | The first page within 1 s, the rest filling in | Never a blank or frozen window; a spinner only after 300 ms |
+| Page turn, zoom | Within 100 ms | Layout off the UI thread; no UI-thread block over 100 ms anywhere |
+| Note feedback | Colour and cursor within 20 ms of the note | Measured note-to-draw in CI, median and p95 |
+| Load error or timeout (10 s) | "这首曲子打不开：<cause>" with **重试** and **返回** | Never a crash; the library stays usable |
+| Piano lost | Practice pauses; banner "钢琴断开了，练习已暂停。进度已保存到第 10 小节。" with **重新连接** and **用屏幕键盘继续**; the pill shows "正在重新连接…" | Pass, streak and position are kept; reconnect never swaps devices (D5); Space resumes |
+| Demo output fault | As D8: falls back to device audio with a notice | Never silent, all notes released |
+| Bad imported file | Import error naming the cause (R8.3) | Never practised in a guessed order |
+| App backgrounded or closed | Practice pauses; finished passes saved (R4.4) | Reopening never shows a half-drawn screen |
+
+![Piano disconnected](design/redesign-2026-12/disconnected.png)
+
+```mermaid
+stateDiagram-v2
+  [*] --> Loading
+  Loading --> Ready: score shown < 1 s
+  Loading --> LoadError: timeout or bad file
+  LoadError --> Loading: Try again
+  Ready --> CountIn: Play
+  CountIn --> Playing
+  Playing --> Paused: Space / controls
+  Paused --> Playing: Space
+  Playing --> Disconnected: piano lost
+  Disconnected --> Paused: reconnected
+  Disconnected --> Paused: use screen keyboard
+  Playing --> PassDone: end of section
+  PassDone --> Playing: next pass
+  PassDone --> Report: goal or last pass
+  Report --> [*]
+```
 
 ## Platforms
 
@@ -79,7 +258,7 @@ The catalog and its rules are D12 in [domain.md](domain.md); the data is `fixtur
 
 - **Titles.** Every card and list row shows both titles: the title in the app's language large, the other one
   smaller underneath (for example "茉莉花" over "Jasmine Flower"). Composer the same way.
-- **Browse.** A level picker 1–6 with the level names, plus filter chips for each tag facet (period,
+- **Browse.** A level picker 1–6 with the level names, plus filter chips (in the Filters popover) for each tag facet (period,
   type, origin, skill) and for length (short, medium, long). Filters within a facet are OR, across facets AND. Sort
   by level (default), title or recently practised. Each row shows the level badge, key, metre and length.
 - **Search.** One box matches Chinese title, English title, composer and pinyin (whole syllables, or the initials:
@@ -455,6 +634,21 @@ library pieces are a later part.
 ## Visual style
 
 - One palette and type scale for every platform, in light and dark themes, following the Principle.
+- **Tokens** (platforms map them to their own theme APIs):
+
+  | Token | Light | Dark | Use |
+  | --- | --- | --- | --- |
+  | accent | #2F5BD3 | #7C9CF5 | Primary button, selection, section, current measure tint |
+  | bg / surface | #F6F7F9 / #FFFFFF | #111317 / #1A1D23 | Page / cards, bars |
+  | line | #E1E4EA | #2E333C | Borders, staff lines on cards |
+  | text / secondary / faint | #16181D / #5B6270 / #8A909C | #ECEEF2 / #A6ADBA / #7A818D | Text levels |
+  | ok / err / timing | #2B8A3E / #C92A2A / #D9822B | #5CC07A / #F07171 / #F0A85C | Correct, wrong, early or late |
+  | star | #E3A008 | #E3A008 | Stars only |
+
+- Radii 6 (chips), 10 (buttons, inputs), 14 (cards); spacing on a 4-point grid; one shadow level for cards and one for
+  popovers. Type: the platform UI font (Segoe UI Variable / Microsoft YaHei UI, SF Pro / PingFang SC, Roboto / Noto Sans
+  SC); sizes 12, 14 (body), 16, 20, 28 (headline); numbers in tiles 28 semibold.
+- The score is always on a plain surface (white in light, near-black in dark with light notes); no paper textures.
 - Empty, loading and error states each have one short sentence that says what to do next.
 - Built-in pieces from PDMX show their attribution line (`fixtures/complex/SOURCES.md`) on the detail and About
   screens.
@@ -464,10 +658,16 @@ library pieces are a later part.
 - **Unit tests:** create, rename and delete profiles; data isolated between profiles; the `fixtures/stars/stars.json`
   cases (R9).
 - **E2E with the fake piano:** launch → continue the last piece in ≤ 2 taps; pick a piece, change hands and tempo on
-  the detail screen, practise, open the settings chip (practice pauses), finish, see the report and its stars; switch
+  the piece page, practise, change tempo from the toolbar (practice keeps going, the change applies at the next pass,
+  the next note is still graded), open **More** (practice pauses), finish, see the report and its stars; switch
   profile and see none of the first profile's history.
+- **Stability E2E:** open every built-in piece in turn and practise one pass of each with the fake piano, no crash or
+  hang; unplug the fake piano mid-pass (practice pauses, position kept, **用屏幕键盘继续** resumes); open a malformed
+  file (error with **重试**, library still usable). Budgets from Stability and performance are measured and reported
+  as median and spread; missing data is reported as invalid, never as 0 ms.
 - **Layout checks:** at most 8 persistent practice controls; with a piano connected the score covers ≥ 75 % of a
   1280×800 window (Windows, iPad landscape) and of an Android phone in landscape. Without a piano, with the on-screen
   keyboard shown, it covers ≥ 60 %, and hiding the keyboard (one click) restores ≥ 75 %.
-- **Screenshots in CI:** Home, Library, Detail, Practice, Report and Settings on every platform, light and dark, for
-  review and QA.
+- **Screenshots in CI:** Home, Library, Piece page, Practice, Report, History and Settings on every platform, light and
+  dark, for review and QA, compared side by side with the mockups in `design/redesign-2026-12/`.
+- **Language check:** no screen shows a two-language label outside piece titles and composers.
