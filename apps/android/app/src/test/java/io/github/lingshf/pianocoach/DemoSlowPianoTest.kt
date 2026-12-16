@@ -93,7 +93,9 @@ class DemoSlowPianoTest {
                 core.toggleDemo()
                 until("the start's check to reach the piano") { piano.waiting.get() > 0 }
                 assertFalse(core.ui.value.demoPlaying)
+                assertTrue("Listen shows Stop while the piano is checked", core.ui.value.demoStarting)
                 core.toggleDemo()
+                assertFalse(core.ui.value.demoStarting)
                 piano.release()
                 until("the start's check to go out") { allNotesOff in piano.sent }
                 demoThreadIdle()
