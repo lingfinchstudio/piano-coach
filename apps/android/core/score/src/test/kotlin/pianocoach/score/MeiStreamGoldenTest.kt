@@ -37,11 +37,11 @@ class MeiStreamGoldenTest {
         assertEquals(setOf("stacc", "acc", "ten"), index.articulations["n1"])
         assertEquals(listOf("n1", "n2", "n3"), index.together["n1"])
         assertEquals("mf", index.marks.first { it.kind == ExpectedEventBuilder.MarkKind.DYNAMIC }.text)
-        assertEquals(1, index.notes.getValue("n1").hand)
-        assertEquals(2, index.notes.getValue("n3").hand)
-        assertEquals(0, index.notes.getValue("n5").hand)
+        assertEquals(1, index.notes.getValue("n1").staff)
+        assertEquals(2, index.notes.getValue("n3").staff)
+        assertEquals(0, index.notes.getValue("n5").staff)
         assertTrue(index.notes.getValue("n4").tieEnd)
-        assertEquals(listOf(8, 8, 16), index.order.map { index.meterUnits.getValue(it) })
+        assertEquals(listOf(8, 8, 16), index.measureOrder.map { index.meterUnits.getValue(it) })
     }
 
     private fun assertSameIndex(
@@ -53,7 +53,7 @@ class MeiStreamGoldenTest {
         val got = ExpectedEventBuilder.parseMei(mei, partId)
         assertEquals(name, want, got)
         assertEquals("$name notes order", want.notes.toList(), got.notes.toList())
-        assertEquals("$name measures order", want.measures.toList(), got.measures.toList())
+        assertEquals("$name measures order", want.measureNumbers.toList(), got.measureNumbers.toList())
         assertEquals("$name together order", want.together.toList(), got.together.toList())
         assertEquals("$name pitches order", want.pitches.toList(), got.pitches.toList())
         assertEquals("$name meter order", want.meterUnits.toList(), got.meterUnits.toList())

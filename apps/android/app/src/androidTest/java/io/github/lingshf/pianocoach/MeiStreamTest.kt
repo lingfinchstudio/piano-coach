@@ -26,24 +26,31 @@ class MeiStreamTest {
         var gcMs = 0L
         var ms = 0L
 
-        override fun toString() = "${bytes / 1_048_576} MiB allocated, $gcs GCs, $gcMs ms in GC, $ms ms"
+        /** False when the runtime did not report its allocation and GC counters; they are then not shown as 0. */
+        var counted = true
+
+        override fun toString() =
+            if (counted) "${bytes / 1_048_576} MiB allocated, $gcs GCs, $gcMs ms in GC, $ms ms" else "allocation unavailable, $ms ms"
     }
 
-    private fun stat(name: String) = Debug.getRuntimeStat(name)?.toLongOrNull() ?: 0L
+    private fun stat(name: String) = Debug.getRuntimeStat(name)?.toLongOrNull()
 
     private fun <T> measure(
         cost: Cost,
         work: () -> T,
     ): T {
-        val bytes = stat("art.gc.bytes-allocated")
-        val gcs = stat("art.gc.gc-count")
-        val gcMs = stat("art.gc.gc-time")
+        val before = COUNTERS.map(::stat)
         val start = SystemClock.elapsedRealtime()
         val result = work()
         cost.ms += SystemClock.elapsedRealtime() - start
-        cost.bytes += stat("art.gc.bytes-allocated") - bytes
-        cost.gcs += stat("art.gc.gc-count") - gcs
-        cost.gcMs += stat("art.gc.gc-time") - gcMs
+        val after = COUNTERS.map(::stat)
+        if (before.any { it == null } || after.any { it == null }) {
+            cost.counted = false
+        } else {
+            cost.bytes += after[0]!! - before[0]!!
+            cost.gcs += after[1]!! - before[1]!!
+            cost.gcMs += after[2]!! - before[2]!!
+        }
         return result
     }
 
@@ -81,6 +88,7 @@ class MeiStreamTest {
                     )
                 }
                 Log.i(TAG, "parseMei over ${pieces.size} library pieces (largest MEI ${largest / 1024} KiB): DOM $dom; streamed $stream")
+                assertTrue("the runtime reported no allocation counters", stream.counted && dom.counted)
                 assertTrue("streamed $stream, DOM $dom", stream.bytes < dom.bytes)
             }
         } finally {
@@ -90,5 +98,6 @@ class MeiStreamTest {
 
     private companion object {
         const val TAG = "A1Mei"
+        val COUNTERS = listOf("art.gc.bytes-allocated", "art.gc.gc-count", "art.gc.gc-time")
     }
 }
