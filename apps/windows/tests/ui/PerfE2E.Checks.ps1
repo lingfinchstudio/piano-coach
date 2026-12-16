@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 
 function Score($name, $pages) {
     $s = [ordered]@{ score = $name; pages = $pages; notes = 100 }
-    foreach ($k in 'openMs', 'verovioLoadMs', 'commitMs', 'firstDrawMs', 'svgDocumentsMs', 'openUiBlockMs', 'reopenMs', 'reopenUiBlockMs', 'workingSetMb',
+    foreach ($k in 'openMs', 'verovioLoadMs', 'commitMs', 'firstDrawMs', 'svgDocumentsMs', 'openUiBlockMs', 'reopenMs', 'reopenUiBlockMs', 'importCheckMs', 'importedOpenMs', 'importedOpenUiBlockMs', 'workingSetMb',
         'pageTurnMs', 'pageTurnUiBlockMs', 'zoomFirstFrameMs', 'zoomRelayoutMs', 'zoomTotalMs', 'zoomUiBlockMs',
         'demoFirstNoteMs', 'demoStartMs', 'demoUiBlockMs', 'noteFeedbackMedianMs', 'noteFeedbackMaxMs', 'noteHandleMaxMs', 'noteUiBlockMs') {
         $s[$k] = 10
@@ -42,6 +42,8 @@ $r = Run; $r.coldStartMs = $null
 $cases['missing cold start'] = @{ Run = $r; Pass = $false }
 $r = Run; $r.scores[1].reopenMs = $null
 $cases['missing reopen'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[2].importedOpenMs = $null
+$cases['missing first open after import'] = @{ Run = $r; Pass = $false }
 
 $failed = 0
 foreach ($c in $cases.GetEnumerator()) {

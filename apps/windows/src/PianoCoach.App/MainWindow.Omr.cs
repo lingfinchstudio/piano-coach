@@ -290,7 +290,7 @@ public sealed partial class MainWindow
                 return new Recognition(result, enlarged, [], [], []);
             }
 
-            var (scores, problems, repairs) = await ReadOutputsAsync(loader, result);
+            var (scores, problems, repairs) = await ReadOutputsAsync(NewScoreLoad(loader), result);
             if (scores.Count == 0)
             {
                 return new Recognition(result with { Ok = false, Code = "no-output", Message = "Audiveris produced no score with notes to practise.", Errors = [.. result.Errors, .. problems] }, enlarged, [], [], []);
@@ -682,7 +682,7 @@ public sealed partial class MainWindow
     /// Each movement Audiveris wrote, checked like any import (MusicXML that Verovio reads, with notes). A volta bracket
     /// without a repeat sign, which Audiveris may see in a plain barline, is left out and listed in Repairs.
     /// </summary>
-    private static async Task<(List<(OmrOutput Output, string Text)> Scores, List<string> Problems, List<string> Repairs)> ReadOutputsAsync(ScoreLoader loader, OmrResult result)
+    private static async Task<(List<(OmrOutput Output, string Text)> Scores, List<string> Problems, List<string> Repairs)> ReadOutputsAsync(Func<string, Task<ScoreDocument>> load, OmrResult result)
     {
         var scores = new List<(OmrOutput, string)>();
         var problems = new List<string>();
@@ -699,7 +699,7 @@ public sealed partial class MainWindow
                 {
                     try
                     {
-                        doc = await loader.LoadAsync(text);
+                        doc = await load(text);
                         break;
                     }
                     catch (UnsupportedScoreException ex) when (ex.OrphanVolta is { } v && left.Count < OmrRepair.MaxRepairs)

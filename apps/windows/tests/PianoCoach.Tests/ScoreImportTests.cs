@@ -141,6 +141,25 @@ public class ScoreImportTests
     }
 
     [Fact]
+    public void AStoredScoreReadsBackAsTheTextThatWasChecked()
+    {
+        // The import checks (and lays out) the text it read; opening the stored copy must read that same text, so it
+        // finds that layout kept.
+        var dir = Directory.CreateTempSubdirectory("pianocoach-store-").FullName;
+        try
+        {
+            var original = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n<score-partwise><work><work-title>小星星 · Für</work-title></work></score-partwise>";
+            var text = ScoreImport.MusicXml([0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes(original)]);
+            var path = ScoreImport.Store(dir, "Twinkle.musicxml", text);
+            Assert.Equal(text, ScoreImport.MusicXml(File.ReadAllBytes(path)));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void StoreLeavesNothingBehindWhenTheWriteFails()
     {
         var dir = Directory.CreateTempSubdirectory("pianocoach-store-").FullName;

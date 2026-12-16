@@ -62,8 +62,8 @@ if ($r.error) { throw "Perf run failed: $($r.error)" }
 # Budgets (the user's targets): the heaviest score open < 1 s, page turn and zoom < 100 ms, note → feedback < 20 ms,
 # the UI thread never blocked > 100 ms.
 $budget = [ordered]@{
-    openMs = 1000; reopenMs = 1000; pageTurnMs = 100; zoomRelayoutMs = 100; noteFeedbackMaxMs = 20
-    openUiBlockMs = 100; reopenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
+    openMs = 1000; reopenMs = 1000; importedOpenMs = 1000; pageTurnMs = 100; zoomRelayoutMs = 100; noteFeedbackMaxMs = 20
+    openUiBlockMs = 100; reopenUiBlockMs = 100; importedOpenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
 }
 function Get-PerfGaps($run, [string[]]$corpus, [string[]]$keys) {
     foreach ($k in 'coldStartMs', 'peakWorkingSetMb') { if ($null -eq $run.$k) { "$k is missing" } }
@@ -88,6 +88,7 @@ $columns = [ordered]@{
     'pages' = 'pages'; 'notes' = 'notes'
     'openMs' = 'open → first page'; 'verovioLoadMs' = 'Verovio load'; 'firstDrawMs' = 'first draw'; 'svgDocumentsMs' = 'SVG docs'
     'openUiBlockMs' = 'open UI block'; 'reopenMs' = 'reopen → first page (kept layout)'; 'reopenUiBlockMs' = 'reopen UI block'
+    'importCheckMs' = 'import check (lays out for the first open)'; 'importedOpenMs' = 'first open after import'; 'importedOpenUiBlockMs' = 'first open after import UI block'
     'pageTurnMs' = 'page turn'; 'zoomFirstFrameMs' = 'zoom 1st frame'
     'zoomRelayoutMs' = 'zoom re-layout'; 'zoomTotalMs' = 'zoom total (incl. 250 ms debounce)'; 'zoomUiBlockMs' = 'zoom UI block'
     'demoStartMs' = 'demo start'; 'noteFeedbackMedianMs' = 'note → feedback p50'; 'noteFeedbackMaxMs' = 'note → feedback max'
@@ -105,7 +106,7 @@ foreach ($c in $columns.GetEnumerator()) {
     $cells = ($r.scores | ForEach-Object { Cell $_ $c.Key }) -join ' | '
     $lines += "| $($c.Value) | $cells |"
 }
-$lines += '', "Budgets: open and reopen < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over)."
+$lines += '', "Budgets: open, reopen and first open after import < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over)."
 $table = $lines -join "`n"
 Write-Host $table
 if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $table }

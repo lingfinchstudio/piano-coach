@@ -105,6 +105,27 @@ public sealed partial class MainWindow
                 results[i]["reopenMs"] = Ms(t0, first.At);
                 results[i]["reopenUiBlockMs"] = PerfLag();
             }
+
+            // Imported: each corpus score added as the import does (checked, then stored), then opened from another score
+            // for the first time. The layouts kept so far go first, so its check lays it out afresh.
+            await Task.Run(() => Array.ForEach(Directory.GetFiles(Path.Combine(DataDir, "Layouts"), "*.layout"), File.Delete));
+            for (var i = 0; i < corpus.Count; i++)
+            {
+                var source = corpus[i].Path;
+                var text = await Task.Run(() => ScoreImport.MusicXml(File.ReadAllBytes(source)));
+                var checking = Stopwatch.GetTimestamp();
+                await NewScoreLoad(_loader!)(text);
+                results[i]["importCheckMs"] = Ms(checking, Stopwatch.GetTimestamp());
+                var stored = await Task.Run(() => ScoreImport.Store(ImportedScoresDir, Path.GetFileName(source), text));
+                var imported = ScoreEntry.Import(stored, null, await Task.Run(() => ScoreFacts.Read(text)));
+                AddImported(imported);
+                OpenPractice(other);
+                await PerfWait(() => Equals(_selection.CurrentKey, other) && !_selection.Loading, 60_000);
+                await Task.Delay(500);
+                var (t0, first) = await PerfOpenAsync(imported);
+                results[i]["importedOpenMs"] = Ms(t0, first.At);
+                results[i]["importedOpenUiBlockMs"] = PerfLag();
+            }
         }
         catch (Exception ex)
         {

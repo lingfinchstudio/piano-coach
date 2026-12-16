@@ -139,6 +139,17 @@ public sealed partial class MainWindow
         return doc;
     }
 
+    /// <summary>
+    /// Loads a score about to be added (to check it) as its first open will: drawn with the fingering shown (it has no
+    /// marks yet) at the score view's width, so that open finds Verovio's layout already kept.
+    /// </summary>
+    private Func<string, Task<ScoreDocument>> NewScoreLoad(ScoreLoader loader)
+    {
+        var display = _fingering;
+        var width = Score.WantedPageWidth;
+        return async musicXml => await loader.LoadAsync(await Task.Run(() => WithFingering(musicXml, new Dictionary<int, FingerMark>(), display)), width);
+    }
+
     /// <summary>Called by <see cref="CommitScore"/>: the new score's fingering can now be changed.</summary>
     private void UseFingeringOf(ScoreDocument score)
     {
