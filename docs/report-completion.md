@@ -135,7 +135,7 @@ State after each action:
 
 | Action | Screen | Settings (per profile and piece) | Session | History |
 | --- | --- | --- | --- | --- |
-| Again | Practice screen | The **current** settings, the ones the chip shows when Again is tapped. They are the reported session's settings unless the user changed them during the run; such changes apply to the next pass (ux.md "Settings"), and Again starts that pass. | New session with the current settings, cursor at its first event, pass 1, streak 0, clock not started (wait) or count-in (tempo); following on | Unchanged |
+| Again | Practice screen | The **current** settings, the ones the chip shows when Again is tapped. They are the reported session's settings unless the user changed them during the run; such changes apply as ux.md [Practice settings → When changes apply](ux.md#practice-settings) says (in a plain wait session, the next pass), and Again starts that pass. | New session with the current settings, cursor at its first event, pass 1, streak 0, clock not started (wait) or count-in (tempo); following on | Unchanged |
 | Practise these measures | Practice screen | `section` = *S* and `hands` = the reported session's hands (*S* was computed from their events); mode, tempo, metronome and goal are the current ones; the chip shows the new range | New session on *S*, starting at its first event; following jumps there (D10) | Unchanged |
 | Back | Piece detail (also after Home → Continue, which puts the detail one step back) | Unchanged; after Practise these measures the card shows *S* | Practice screen closed: session stopped, demo stopped, notes released | Unchanged; the detail's best stars include this practice |
 
