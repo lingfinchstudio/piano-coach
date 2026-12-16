@@ -19,6 +19,7 @@ def complete_score(**over):
         feedbackEvents=12,
         feedbackScreenExpected=11,
         feedbackScreenSamples=11,
+        feedbackDrawnSamples=11,
     )
     s.update(over)
     return s
@@ -58,7 +59,7 @@ class PerfSummaryTest(unittest.TestCase):
 
     def test_invalid_data_fails_even_without_enforce(self):
         missing = complete_score()
-        del missing["feedbackScreenMedianMs"]
+        del missing["feedbackDrawnMedianMs"]
         cases = {
             "no file": None,
             "not json": "{",
@@ -76,6 +77,10 @@ class PerfSummaryTest(unittest.TestCase):
             "lost highlight samples": {
                 "device": "x",
                 "scores": [complete_score(feedbackScreenSamples=0)],
+            },
+            "lost ring samples": {
+                "device": "x",
+                "scores": [complete_score(feedbackDrawnSamples=10)],
             },
             "fewer events": {
                 "device": "x",

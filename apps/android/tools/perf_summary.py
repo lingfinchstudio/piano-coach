@@ -10,7 +10,9 @@ and the spread of the slowest paths is shown. Exit codes:
   1  a value is over its budget, only with --enforce.
   0  otherwise; without --enforce an over-budget value is reported but does not fail.
 
-The endpoints are what the benchmark can observe, not the photons or the sound: "picture ready"
+The endpoints are what the benchmark can observe, not the photons or the sound: "ring drawn" is
+the frame whose Canvas draws the ring around the next note (the feedback a player sees first);
+"picture ready"
 is when the page's Picture (with the highlight) is recorded and handed to Compose, before the
 Canvas draws it; "highlight set" is the UI state with the first demo note, before any audio
 output is confirmed.
@@ -37,8 +39,22 @@ METRICS = [
     ("demoMainBlockMs", "Demo: longest UI-thread block (ms)", 100),
     ("feedbackStateMedianMs", "Note → cursor moves, median (ms)", 20),
     ("feedbackStateMaxMs", "Note → cursor moves, max (ms)", None),
-    ("feedbackScreenMedianMs", "Note → next highlight picture ready, median (ms)", 20),
-    ("feedbackScreenMaxMs", "Note → next highlight picture ready, max (ms)", None),
+    (
+        "feedbackDrawnMedianMs",
+        "Note → ring around the next note drawn, median (ms)",
+        20,
+    ),
+    ("feedbackDrawnMaxMs", "Note → ring around the next note drawn, max (ms)", None),
+    (
+        "feedbackScreenMedianMs",
+        "Note → next note re-coloured, picture ready, median (ms)",
+        None,
+    ),
+    (
+        "feedbackScreenMaxMs",
+        "Note → next note re-coloured, picture ready, max (ms)",
+        None,
+    ),
     ("feedbackMainBlockMs", "Playing: longest UI-thread block (ms)", 100),
     ("peakPssMb", "Peak PSS (MB)", None),
     ("peakNativeHeapMb", "Peak native heap (MB)", None),
@@ -49,6 +65,7 @@ METRICS = [
 SAMPLES = [
     ("feedbackEvents", "feedbackRequested"),
     ("feedbackScreenSamples", "feedbackScreenExpected"),
+    ("feedbackDrawnSamples", "feedbackScreenExpected"),
 ]
 
 

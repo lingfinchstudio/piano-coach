@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import io.github.lingshf.pianocoach.playback.DemoSchedule
 import io.github.lingshf.pianocoach.practice.PracticeController
+import io.github.lingshf.pianocoach.ui.Highlight
 import io.github.lingshf.pianocoach.ui.KeyboardLayout
 import io.github.lingshf.pianocoach.ui.highlightCss
 import io.github.lingshf.pianocoach.ui.keyboardRangeFor
@@ -16,8 +17,10 @@ import org.junit.Test
 import pianocoach.input.KeyEvent
 import pianocoach.practice.NoteResult
 import pianocoach.practice.Section
+import pianocoach.score.Box
 import pianocoach.score.ExpectedEventBuilder
 import pianocoach.score.HandSelection
+import pianocoach.score.PageLayout
 import java.io.File
 
 class AppLogicTest {
@@ -133,6 +136,17 @@ class AppLogicTest {
         val css = highlightCss(listOf("n1"), listOf("n2"), emptyList())
         assertTrue(css.contains("#n1, #n1 *"))
         assertTrue(css.contains("#n2, #n2 *"))
+    }
+
+    @Test
+    fun ringsGoAroundTheCurrentAndDemoNotesOnThePageOnly() {
+        val head = Box(0.1f, 0.2f, 0.12f, 0.21f)
+        val layout = PageLayout(1f, emptyList(), setOf("n1", "n2", "n3"), mapOf("n1" to head, "n2" to head, "n3" to head))
+        val rings = Highlight(current = listOf("n1", "elsewhere"), matched = listOf("n2"), demo = listOf("n3")).ringsOn(layout)
+        // Matched notes keep only their colour; the demo's rings go under the current note's.
+        assertEquals(listOf("n3", "n1"), rings.map { it.id })
+        assertEquals(head, rings.last().head)
+        assertTrue(Highlight().ringsOn(layout).isEmpty())
     }
 
     @Test

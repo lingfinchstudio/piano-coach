@@ -43,8 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -70,8 +73,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import pianocoach.profile.ScoreZoom
+import pianocoach.score.PageLayout
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
+import pianocoach.score.Box as PageBox
 
 /** CSS that colours engraved notes by id; the ids come from Verovio (`xmlIdSeed: 1`). */
 fun highlightCss(current: Collection<String>, matched: Collection<String>, demo: Collection<String>): String =
@@ -104,7 +109,26 @@ data class Highlight(
         } else {
             highlightCss(current.filter { it in pageNoteIds }, matched.filter { it in pageNoteIds }, demo.filter { it in pageNoteIds })
         }
+
+    /**
+     * Rings around the heads of the [current] and [demo] notes engraved on [layout]. Drawn over the
+     * page in the next frame, they show where the music is at once; re-colouring the notes through
+     * CSS re-renders the whole page, which takes tens of milliseconds (perf pass).
+     */
+    fun ringsOn(layout: PageLayout): List<Ring> =
+        demo.mapNotNull { id -> layout.noteHeads[id]?.let { Ring(id, it, DemoColor) } } +
+            current.mapNotNull { id -> layout.noteHeads[id]?.let { Ring(id, it, CurrentColor) } }
 }
+
+/** A ring drawn around the head of note [id], whose head is at [head] on its page. */
+data class Ring(
+    val id: String,
+    val head: PageBox,
+    val color: Color,
+)
+
+private val CurrentColor = Color(0xFF1E63D6)
+private val DemoColor = Color(0xFFE07A10)
 
 /**
  * The engraved pages, stacked. While [following], the view keeps the whole system of [measure] at
@@ -251,10 +275,12 @@ private fun ColumnScope.ScoreColumn(
         ) {
             pages.forEachIndexed { i, page ->
                 val css = remember(page, highlight) { highlight.cssFor(page.layout.noteIds) }
+                val rings = remember(page, highlight) { highlight.ringsOn(page.layout) }
                 SvgPage(
                     page,
                     engraving,
                     css,
+                    rings,
                     measure,
                     i in near,
                     onPageError,
@@ -318,6 +344,9 @@ object PageRenderer {
 
     /** Told on the main thread each time a page's picture is ready to draw, with its CSS; the benchmark times by it. */
     @Volatile var onPicture: ((page: ScorePage, css: String) -> Unit)? = null
+
+    /** Told while a frame draws a page's rings, with their note ids; the benchmark times by it. */
+    @Volatile var onRings: ((page: ScorePage, ids: List<String>) -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
 
     /**
@@ -340,6 +369,7 @@ private fun SvgPage(
     page: ScorePage,
     engraving: Int,
     css: String,
+    rings: List<Ring>,
     measure: String?,
     near: Boolean,
     onPageError: (page: ScorePage, reason: String) -> Unit,
@@ -434,6 +464,19 @@ private fun SvgPage(
                 c.drawPicture(pic)
                 c.restore()
             }
+            if (rings.isEmpty()) return@Canvas
+            for (r in rings) {
+                val b = r.head
+                val h = (b.bottom - b.top) * size.height
+                val grow = h * RING_GROW
+                drawOval(
+                    r.color,
+                    Offset(b.left * size.width - grow, b.top * size.height - grow),
+                    Size((b.right - b.left) * size.width + 2 * grow, h + 2 * grow),
+                    style = Stroke(width = h * RING_WIDTH),
+                )
+            }
+            PageRenderer.onRings?.invoke(page, rings.map { it.id })
         }
     }
 }
@@ -451,6 +494,10 @@ private fun render(svg: SVG, css: String): Picture {
 }
 
 private const val MEASURE_PAD = 0.15f
+
+// A ring clears its note head by this much of the head's height, and is this thick.
+private const val RING_GROW = 0.35f
+private const val RING_WIDTH = 0.22f
 
 // Room kept above the current system when following, clear of the view's edge.
 private val FOLLOW_MARGIN = 8.dp
