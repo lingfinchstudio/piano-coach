@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +47,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -100,6 +100,7 @@ import pianocoach.take.TakeRecorder
 import pianocoach.take.Takes
 import java.io.InputStream
 import java.util.UUID
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.roundToInt
@@ -3321,10 +3322,12 @@ class AppCore(
     }
 
     fun close() {
-        // The scope is going away, so a stopped practice is written here, waiting a moment at most.
+        // The scope is going away, so a stopped practice is written on one that outlives it, on the same
+        // thread, a moment at most: closing never waits for the disk (it held the main thread for seconds).
         stoppedPracticeSlot()?.let { s ->
-            runCatching {
-                runBlocking(Dispatchers.IO) {
+            val thread = scope.coroutineContext[ContinuationInterceptor] ?: Dispatchers.Default
+            CoroutineScope(SupervisorJob() + thread).launch {
+                runCatching {
                     withTimeoutOrNull(CLOSE_SAVE_MS) {
                         if (s.loaded.await()) historyWrites.withLock { if (!s.retired) s.store.save(s.entries) }
                     }
