@@ -309,6 +309,8 @@ final class PerfProbe: @unchecked Sendable {
         let sampler = DispatchSource.makeTimerSource(queue: queue)
         sampler.schedule(deadline: .now(), repeating: .milliseconds(20))
         sampler.setEventHandler { [self] in
+            // A note never drawn is missing 2 s after it arrived, also when no later note or phase comes.
+            expire(now: Self.clock())
             guard let footprint = Self.footprint() else { return }
             state.withLock { state in state.phasePeak = max(state.phasePeak, footprint) }
         }
