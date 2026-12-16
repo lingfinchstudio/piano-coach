@@ -25,6 +25,18 @@ struct ExpectedEventTests {
             }
         }
     }
+
+    /// The app reads pitches from Verovio's MEI instead of asking Verovio for each note (open time on long
+    /// scores); they must be the pitches Verovio gives, for every note it plays.
+    @Test(arguments: Fixtures.scores + ["debussy-clair-de-lune"])
+    func meiPitchesAreVerovios(score: String) throws {
+        let (timemap, mei, pitches) = try Fixtures.verovio(score)
+        let played = Set(timemap.flatMap { $0.on ?? [] })
+        #expect(!played.isEmpty && Set(pitches.keys) == played, "\(score)")
+        for (id, pitch) in pitches {
+            #expect(mei.pitchOfNote[id] == Int(pitch), "\(score) \(id)")
+        }
+    }
 }
 
 @Suite("R2–R5 practice fixtures")
