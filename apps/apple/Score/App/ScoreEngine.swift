@@ -77,7 +77,8 @@ actor ScoreEngine {
 
             var digest: SHA256.Digest {
                 switch self {
-                case .text(let text): SHA256.hash(data: Data(text.utf8))
+                // The string's own UTF-8 bytes, without copying a score's megabytes first.
+                case .text(var text): text.withUTF8 { SHA256.hash(data: UnsafeRawBufferPointer($0)) }
                 case .zip(let data): SHA256.hash(data: data)
                 }
             }
@@ -354,9 +355,10 @@ actor ScoreEngine {
         resident = nil
     }
 
-    /// The pages of `score` with `fingers` engraved; `nil` if it has no finger numbers or Verovio fails, so
+    /// The pages of `score` with `fingers` engraved, and the generation the score has now (more pages of it
+    /// come from `pages(of:from:count:)` only with it); `nil` if it has no finger numbers or Verovio fails, so
     /// the pages on screen stay as they are.
-    func redraw(_ score: LoadedScore, fingers: FingerDisplay) -> [ScorePage]? {
+    func redraw(_ score: LoadedScore, fingers: FingerDisplay) -> (pages: [ScorePage], generation: Int)? {
         guard score.fingering != nil, score.baseMEI != nil, let tk = try? handle() else { return nil }
         resident = nil
         vrvToolkit_resetOptions(tk)
@@ -365,8 +367,10 @@ actor ScoreEngine {
             prepared = nil
             return nil
         }
+        var generation = score.generation
         if let cached = prepared, cached.score.id == score.id {
             generations += 1
+            generation = generations
             var updated = Prepared(
                 data: cached.data, fingers: fingers, score: cached.score, source: .text(engraved),
                 generation: generations)
@@ -374,7 +378,7 @@ actor ScoreEngine {
             prepared = updated
             resident = (generations, score.layoutWidth)
         }
-        return pages.isEmpty ? nil : pages
+        return pages.isEmpty ? nil : (pages, generation)
     }
 
     /// Loads Verovio's MEI of `score` with `fingers` written in as `<fing>`; the MEI, or `nil` if Verovio
