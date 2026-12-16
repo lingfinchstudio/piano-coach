@@ -107,7 +107,8 @@ struct NoteDrillScreen: View {
         .onDisappear {
             midi.onNotes = nil
             fakePiano.stop()
-            sampler.allNotesOff()
+            // The shared sampler outlives this screen; its engine restarts on the next note.
+            sampler.suspend()
         }
     }
 

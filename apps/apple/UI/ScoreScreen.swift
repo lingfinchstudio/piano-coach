@@ -169,6 +169,8 @@ struct ScoreScreen: View {
                 PerfProbe.enter("browse")
                 fakePiano.stop()
                 demo.stop()
+                // The shared sampler outlives this screen; its engine restarts on the next note.
+                sampler.suspend()
                 saveRunningLadder()
                 tempo.stop()
                 capture.close()
