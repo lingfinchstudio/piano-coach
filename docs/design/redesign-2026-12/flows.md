@@ -50,13 +50,15 @@ stateDiagram-v2
   Loading --> Ready: score shown < 1 s
   Loading --> LoadError: timeout or bad file
   LoadError --> Loading: Try again
+  LoadError --> [*]: Back
   Ready --> CountIn: Play
   CountIn --> Playing
   Playing --> Paused: Space / controls
   Paused --> Playing: Space
+  Paused --> Report: End
   Playing --> Disconnected: piano lost
   Disconnected --> Paused: reconnected
-  Disconnected --> Paused: use screen keyboard
+  Disconnected --> Playing: use screen keyboard
   Playing --> PassDone: end of section
   PassDone --> Playing: next pass
   PassDone --> Report: goal or last pass
@@ -73,7 +75,7 @@ flowchart TD
   D --> E[A and B handles shown]
   E --> F{Playing?}
   F -- no --> G[Applies to Start]
-  F -- yes --> H[Applies at next pass]
+  F -- yes --> H[Wait mode: next pass; tempo: next run]
   E --> I[Drag handle to adjust]
   I --> E
   E --> J[Clear chip x]

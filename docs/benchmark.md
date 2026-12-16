@@ -89,7 +89,7 @@ companion for Bluetooth Roland home pianos:
 
 ## Feature matrix
 
-Yes = documented; Part = limited (noted); No = documented absent; ? = *unverified*. Piano Coach reflects `main`
+Yes = in the cited source; Part = limited (noted); No = not in the cited feature lists or store listing on 2026-12-15 (not proof of absence); ? = *unverified* (no public source found). Piano Coach reflects `main`
 on 2026-12-15 (see [backlog](backlog.md)); "Apple gap" means the Apple app has not shipped it yet.
 
 | Feature | Roland Piano App | Yamaha Smart Pianist | Casio Music Space | Simply Piano | Flowkey | Skoove | Piano Marvel | Synthesia | Playground | **Piano Coach** |
@@ -98,8 +98,8 @@ on 2026-12-15 (see [backlog](backlog.md)); "Apple gap" means the Apple app has n
 | Microphone input (acoustic) | No | No | No | Yes | Yes | Yes | ? | No | Yes | **No** |
 | Sheet music | Yes | Yes | Part (roll first) | Yes | Yes | Yes | Yes | Yes | Yes | **Yes** (Verovio) |
 | Falling notes / piano roll | No | No | Yes | Part | No | No | No (by design) | Yes | No | **No** |
-| Score follows the player | ? | ? | ? | Yes | Yes | Yes | Yes | Yes | Yes | **Yes** (D10) |
-| Wait mode | ? | Part (Stream Lights models) | ? | Yes | Yes | Yes | Yes | Yes | ? | **Yes** |
+| Score follows the player | ? | ? | ? | ? | Yes | ? | Yes | Yes | ? | **Yes** (D10) |
+| Wait mode | ? | Part (Stream Lights models) | ? | ? | Yes | ? | Yes | Yes | ? | **Yes** |
 | Tempo / play-along mode with timing | ? | Yes (Challenge) | Yes | Yes | Part | Yes | Yes | Yes | Yes | **Yes** (R6) |
 | Slow tempo | Yes | Yes | Yes | ? | Yes | Yes | Yes | Yes | Yes | **Yes** 50–120 % |
 | Hands separately | Yes (mute) | Yes | Yes | Yes | Yes | ? | ? | Yes | ? | **Yes** |
@@ -107,7 +107,7 @@ on 2026-12-15 (see [backlog](backlog.md)); "Apple gap" means the Apple app has n
 | Loop / A–B section | ? | ? | Yes | ? | Yes | ? | ? | Yes (+ bookmarks) | Yes | **Part** (section in settings, not on the score) |
 | Metronome | Yes (visual) | ? | ? | ? | ? | ? | ? | Yes | Yes | **Yes** (audio, R14) |
 | Count-in | ? | ? | ? | ? | ? | ? | ? | ? | ? | **Yes** |
-| Live right/wrong colour on notes | ? | ? | Yes (Perfect/Good/Miss) | Yes | Yes | Yes | Yes | Yes | Yes (green/red/pink) | **Part** (current-note highlight; wrong notes only in text) |
+| Live right/wrong colour on notes | ? | ? | Yes (Perfect/Good/Miss) | ? | ? | ? | Yes | ? | Yes (green/red/pink) | **Part** (current-note highlight; wrong notes only in text) |
 | Score / grade per run | ? | Medals | 0–100 | Yes | ? | Yes | Yes | Yes | Yes | **Yes** (stars R9) |
 | Mistakes by measure | ? | ? | ? | ? | ? | ? | ? | ? | ? | **Yes** (R10 hotspots) |
 | Recording / playback of own playing | Yes | Yes (audio) | Yes | ? | ? | ? | ? | Yes | ? | **Yes** (MIDI takes, export; Apple has it) |
@@ -125,17 +125,19 @@ on 2026-12-15 (see [backlog](backlog.md)); "Apple gap" means the Apple app has n
 | Import own scores | No | Yes (PDF) | Yes (MIDI) | No | No | No | Yes (MusicXML+MIDI) | Yes (MIDI, MusicXML) | No | **Yes** (MusicXML; Windows also PDF/image OMR) |
 | Finger numbers | ? | ? | ? | ? | ? | ? | ? | Yes (hints) | ? | **Yes** (fingering.md) |
 | On-screen / guide keyboard | ? | Stream Lights | Yes | ? | ? | ? | ? | Yes (+ key lights) | ? | **Yes** (no next-key guide) |
-| Guided first-run (device, test) | ? | ? | ? | Yes | Yes ("two minutes") | Yes (calibration) | ? | ? | ? | **No** |
+| Guided first-run (device, test) | ? | ? | ? | ? | ? | Yes (calibration) | ? | ? | ? | **No** |
 | Desktop app | No | No | No | No | Web | No | Web | Yes | Yes | **Yes** (Windows, Mac) |
-| Works offline, no account | Yes | Yes | Yes | No | No | No | No | Yes | No | **Yes** |
-| Price | Free (+ Roland Cloud) | Free | Free | Subscription | Subscription | Freemium | Subscription | One-time Learning Pack | Subscription | — |
+| Works offline, no account | ? | ? | ? | ? | ? | ? | ? | ? | ? | **Yes** |
+| Price | Free (+ paid Roland Cloud) | ? | ? | Subscription (7-day trial) | ? | ? | ? | ? | ? | — |
 
 ## Common UI patterns
 
-1. **The score is the screen.** Every practice screen gives the music most of the space with a thin top bar and a
-   single bottom toolbar. Roland's redesign slogan, "Scroll less. Play more.", says the same.
-2. **Controls on the practice screen, not in a dialog.** Tempo, hands, loop and metronome sit in one toolbar row
-   (Playground, Synthesia, Flowkey) and change without leaving the piece. Our settings live on the detail page and
+1. **The score is the screen.** Roland's redesign is marketed as "Scroll less. Play more." with "everything right
+   where you need it" ([Roland Piano App][roland-app]); a thin top bar and one bottom toolbar around a large score is
+   our reading of the store screenshots, *unverified* as a stated design rule.
+2. **Controls on the practice screen, not in a dialog.** Tempo, hands, loop and metronome are offered while
+   practising (Synthesia loops and metronome, Flowkey Slow Motion, Loop and Select a Hand, Playground loop and
+   tempo); that they sit in one toolbar row is *unverified*. Our settings live on the detail page and
    in a chip that pauses practice.
 3. **Loop by selecting on the music.** A–B or a drag over measures (Casio, Synthesia bookmarks, Flowkey loop,
    Playground loop) instead of typing measure numbers.
@@ -149,21 +151,23 @@ on 2026-12-15 (see [backlog](backlog.md)); "Apple gap" means the Apple app has n
    Simply 5-min workouts, Skoove's planned next exercise, Playground smart sessions), not a list of tools.
 8. **Results as a short story.** One headline (stars, medal, 0–100), one or two insights, and the next action
    (again, practise the weak bars). Raw event lists are hidden.
-9. **One-language chrome.** Every product shows its UI in the device language; only content (song titles) is
-   multilingual.
-10. **Two-minute onboarding.** Connect the piano, play a key to confirm, then the first piece (Flowkey, Skoove
-    key-range calibration, Simply).
+9. **One-language chrome.** Observed in the store listings reviewed: the UI is in one language and only content
+   (song titles) may be multilingual; *unverified* per product.
+10. **Short onboarding.** Connect the piano, play keys to confirm, then the first piece (Skoove's USB/Bluetooth
+    setup with key-range calibration, [connection][skoove-connect]; other apps *unverified*).
 
 ## What we take, and what we leave
 
-- **Take:** patterns 1–10. They are the basis of the redesign in [ux.md](ux.md) and the UX and PF increments in the
+- **Take:** patterns 1–4 and 6–10. Pattern 5 (the app plays the other hand) changes R13.3 and D8 and waits for the
+  user (gap G-L1). The rest are the basis of the redesign in [ux.md](ux.md) and the UX and PF increments in the
   backlog.
 - **Keep our differences:** real engraved sheet music (Piano Marvel's position), any MIDI piano rather than one
   brand, your own MusicXML, offline with no account, local profiles, precise R6 timing and R10 hotspots, takes as
   MIDI, desktop and tablet first.
 - **Leave unless the user decides otherwise** (they change what the product is; see the gap analysis in the
   backlog): video lessons and courses, falling-note view, microphone input for acoustic pianos, backing tracks and
-  auto-accompaniment, points/badges/leaderboards, piano remote control, accounts and cloud sync.
+  auto-accompaniment, the app playing the other hand (pattern 5), points/badges/leaderboards, accounts and cloud
+  sync. Piano remote settings (G-L8) are not a meaning change; they wait for the FP-10 device checks.
 
 ## Sources
 

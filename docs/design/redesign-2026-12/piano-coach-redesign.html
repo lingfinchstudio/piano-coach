@@ -8,7 +8,7 @@
 <style>
 :root{
   --accent:#2F5BD3; --accent-hover:#244AB3; --accent-soft:#E8EEFC; --on-accent:#fff;
-  --bg:#F6F7F9; --surface:#FFFFFF; --surface-2:#F0F2F5; --line:#E1E4EA; --text:#16181D; --text-2:#5B6270; --text-3:#8A909C;
+  --bg:#F6F7F9; --surface:#FFFFFF; --surface-2:#F0F2F5; --line:#E1E4EA; --text:#16181D; --text-2:#5B6270; --text-3:#666D7A;
   --ok:#2B8A3E; --ok-soft:#E6F4EA; --err:#C92A2A; --err-soft:#FDECEC; --time:#D9822B; --time-soft:#FCF1E4;
   --star:#E3A008; --cur:rgba(47,91,211,.12); --loop:rgba(47,91,211,.07);
   --r-s:6px; --r-m:10px; --r-l:14px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
@@ -17,7 +17,7 @@
 }
 .dark{
   --accent:#7C9CF5; --accent-hover:#93AEF7; --accent-soft:#232C45; --on-accent:#0D1220;
-  --bg:#111317; --surface:#1A1D23; --surface-2:#22262E; --line:#2E333C; --text:#ECEEF2; --text-2:#A6ADBA; --text-3:#7A818D;
+  --bg:#111317; --surface:#1A1D23; --surface-2:#22262E; --line:#2E333C; --text:#ECEEF2; --text-2:#A6ADBA; --text-3:#8E95A1;
   --ok:#5CC07A; --ok-soft:#1C2E22; --err:#F07171; --err-soft:#3A1F22; --time:#F0A85C; --time-soft:#3A2C1C;
   --cur:rgba(124,156,245,.18); --loop:rgba(124,156,245,.09); --ink:#D9DCE3;
   --shadow:none;
@@ -59,9 +59,10 @@ body.single{padding:0;background:transparent;gap:0}
 .seg span.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .dark .seg span.on{background:#323844}
 .stars{color:var(--star);letter-spacing:2px} .stars .e{color:var(--line)}
-.tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;background:var(--surface-2);color:var(--text-2);font-size:12px;font-weight:550}
+.tag{white-space:nowrap;display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;background:var(--surface-2);color:var(--text-2);font-size:12px;font-weight:550}
 .lvl{background:var(--accent-soft);color:var(--accent)}
 .chip{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--line);border-radius:15px;font-size:13px;color:var(--text-2);background:var(--surface)}
+.chip svg{width:12px;height:12px;flex:none}
 .chip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
 .score-bg{background:#FFFFFF;border-radius:var(--r-m)} .dark .score-bg{background:#16181D}
 svg.score text{font-family:"Segoe UI",system-ui;}
@@ -127,10 +128,10 @@ const I={
 };
 // ---------- schematic grand-staff score ----------
 function rnd(seed){let s=seed;return()=>{s=(s*9301+49297)%233280;return s/233280}}
-function score({w=1180,systems=3,mps=6,first=1,cur=null,loop=null,heat={},played=0,wrong=[],late=[],seed=7,fingers=true,sysGap=150}){
+function score({w=1180,systems=3,mps=6,first=1,cur=null,loop=null,heat={},played=0,wrong=[],late=[],seed=7,fingers=true,sysGap=150,hand='B'}){
   const r=rnd(seed), left=60, sw=w-left-10, mw=sw/mps, lg=8; let h=systems*sysGap+34;
   let o=`<svg class="score" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
-  let idx=0;
+  let k=0;
   for(let s=0;s<systems;s++){
     const y0=38+s*sysGap, y1=y0+70;
     for(let m=0;m<mps;m++){
@@ -154,13 +155,14 @@ function score({w=1180,systems=3,mps=6,first=1,cur=null,loop=null,heat={},played
       const mn=first+s*mps+m, x=left+m*mw;
       for(let n=0;n<4;n++){
         const nx=x+18+n*(mw-28)/4, ny=y0+(Math.floor(r()*9)-1)*lg/2+4, ly=y1+(Math.floor(r()*7))*lg/2;
-        idx++;
-        let col='var(--ink)';
-        if(idx<=played) col='var(--ok)';
-        if(wrong.includes(idx)) col='var(--err)';
-        if(late.includes(idx)) col='var(--time)';
+        const inSec=!loop||(mn>=loop[0]&&mn<=loop[1]); if(inSec) k++;
+        let col='var(--ink)', bcol='var(--ink)';
+        if(inSec){
+          if(hand!=='L'){ if(k<=played) col='var(--ok)'; if(wrong.includes(k)) col='var(--err)'; if(late.includes(k)) col='var(--time)'; }
+          if(hand!=='R' && k<=played) bcol='var(--ok)';
+        }
         o+=`<ellipse cx="${nx}" cy="${ny}" rx="5.2" ry="4" transform="rotate(-20 ${nx} ${ny})" fill="${col}"/><line x1="${nx+4.6}" x2="${nx+4.6}" y1="${ny}" y2="${ny-26}" stroke="${col}" stroke-width="1.2"/>`;
-        if(n%2==0) o+=`<ellipse cx="${nx}" cy="${ly}" rx="5.2" ry="4" transform="rotate(-20 ${nx} ${ly})" fill="${idx<=played?'var(--ok)':'var(--ink)'}"/><line x1="${nx-4.6}" x2="${nx-4.6}" y1="${ly}" y2="${ly+24}" stroke="${idx<=played?'var(--ok)':'var(--ink)'}" stroke-width="1.2"/>`;
+        if(n%2==0) o+=`<ellipse cx="${nx}" cy="${ly}" rx="5.2" ry="4" transform="rotate(-20 ${nx} ${ly})" fill="${bcol}"/><line x1="${nx-4.6}" x2="${nx-4.6}" y1="${ly}" y2="${ly+24}" stroke="${bcol}" stroke-width="1.2"/>`;
         if(fingers && n%2==1) o+=`<text x="${nx}" y="${y0-4}" text-anchor="middle" font-size="10" fill="var(--text-3)" font-style="italic">${1+Math.floor(r()*5)}</text>`;
       }
     }
@@ -170,7 +172,7 @@ function score({w=1180,systems=3,mps=6,first=1,cur=null,loop=null,heat={},played
 function keyboard({w=1256,from=21,to=108,lit=[],hint=[]}){
   const white=[];for(let k=from;k<=to;k++){if(![1,3,6,8,10].includes(k%12))white.push(k)}
   const ww=w/white.length;let o=`<svg width="${w}" height="82" viewBox="0 0 ${w} 82">`;
-  white.forEach((k,i)=>{const c=lit.includes(k)?'var(--ok)':hint.includes(k)?'var(--accent-soft)':'#fff';o+=`<rect x="${i*ww}" y="0" width="${ww-1}" height="80" rx="2" fill="${c}" stroke="#C9CED6"/>`;if(k%12==0)o+=`<text x="${i*ww+ww/2}" y="74" font-size="8" text-anchor="middle" fill="#8A909C">C${k/12-1}</text>`});
+  white.forEach((k,i)=>{const c=lit.includes(k)?'var(--ok)':hint.includes(k)?'var(--accent-soft)':'#fff';o+=`<rect x="${i*ww}" y="0" width="${ww-1}" height="80" rx="2" fill="${c}" stroke="#C9CED6"/>`;if(k%12==0)o+=`<text x="${i*ww+ww/2}" y="74" font-size="8" text-anchor="middle" fill="var(--text-3)">C${k/12-1}</text>`});
   white.forEach((k,i)=>{if([0,2,5,7,9].includes(k%12)&&k+1<=to){const b=k+1;const c=lit.includes(b)?'var(--ok)':hint.includes(b)?'var(--accent)':'#1E2127';o+=`<rect x="${(i+1)*ww-ww*0.32}" y="0" width="${ww*0.64}" height="50" rx="2" fill="${c}"/>`}});
   return o+'</svg>';
 }
@@ -219,7 +221,7 @@ screens.home=()=>`<div class="frame">${nav('home')}<div class="main">${topBar('�
  </div>
  <div class="row" style="justify-content:space-between"><div class="h2">基本功</div><span class="small faint">每项约 1 分钟</span></div>
  <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px">
-  ${['识谱','找键','节奏','听音弹奏','音程与和弦','音阶'].map(t=>`<div class="card" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between"><span style="font-weight:600">${t}</span><span class="faint" style="width:16px;height:16px">${I.chev}</span></div>`).join('')}
+  ${[['识谱','92 % · 1.4 秒'],['找键','88 % · 1.9 秒'],['节奏','4 / 5 小节'],['听音弹奏','7 / 8'],['音程与和弦','80 %'],['音阶','C 大调 · 2 个八度']].map(t=>`<div class="card" style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between"><div><div style="font-weight:600">${t[0]}</div><div class="small faint" style="margin-top:2px">上次 ${t[1]}</div></div><span class="faint" style="width:16px;height:16px">${I.chev}</span></div>`).join('')}
  </div>
 </div></div></div>`;
 // ---------- Library ----------
@@ -258,62 +260,60 @@ screens.piece=()=>`<div class="frame">${nav('lib')}<div class="main">
  </div>
  <div style="width:340px;display:flex;flex-direction:column;gap:14px">
   <div class="card" style="padding:20px;display:flex;flex-direction:column;gap:18px">
-   <div><div class="small faint" style="margin-bottom:8px;font-weight:600">手</div><div class="seg" style="width:100%;display:flex"><span style="flex:1;text-align:center">左手</span><span class="on" style="flex:1;text-align:center">右手</span><span style="flex:1;text-align:center">双手</span></div>
-     <div class="row small muted" style="margin-top:8px;gap:8px"><span class="toggle"></span>另一只手由钢琴弹出</div></div>
-   <div><div class="small faint" style="margin-bottom:8px;font-weight:600">段落</div><div class="seg" style="width:100%;display:flex"><span style="flex:1;text-align:center">整首</span><span class="on" style="flex:1;text-align:center">第 9–12 小节</span></div></div>
+   <div><div class="small faint" style="margin-bottom:8px;font-weight:600">手</div><div class="seg" style="width:100%;display:flex"><span style="flex:1;text-align:center">左手</span><span class="on" style="flex:1;text-align:center">右手</span><span style="flex:1;text-align:center">双手</span></div></div>
+   <div><div class="small faint" style="margin-bottom:8px;font-weight:600">段落</div><div class="row" style="gap:8px"><span class="chip on" style="height:30px">第 9–12 小节 ${I.x}</span><span class="small muted">拖动乐谱调整 · × 整首</span></div></div>
    <div><div class="small faint" style="margin-bottom:8px;font-weight:600">方式</div><div class="seg" style="width:100%;display:flex"><span class="on" style="flex:1;text-align:center">等我弹</span><span style="flex:1;text-align:center">跟节拍</span></div>
-     <div class="small muted" style="margin-top:8px">按自己的速度，弹对了才往下走。</div></div>
+     <div class="small muted" style="margin-top:8px">等你弹对再往下走。</div></div>
    <div><div class="row" style="justify-content:space-between"><span class="small faint" style="font-weight:600">速度</span><span style="font-weight:650">75 % · 54 BPM</span></div>
-     <div style="position:relative;height:24px;margin-top:6px"><div style="position:absolute;top:10px;left:0;right:0;height:4px;border-radius:2px;background:var(--surface-2)"></div><div style="position:absolute;top:10px;left:0;width:60%;height:4px;border-radius:2px;background:var(--accent)"></div><div style="position:absolute;top:3px;left:calc(60% - 9px);width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--accent)"></div></div>
+     <div style="position:relative;height:24px;margin-top:6px"><div style="position:absolute;top:10px;left:0;right:0;height:4px;border-radius:2px;background:var(--surface-2)"></div><div style="position:absolute;top:10px;left:0;width:33.3%;height:4px;border-radius:2px;background:var(--accent)"></div><div style="position:absolute;top:3px;left:calc(33.3% - 9px);width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--accent)"></div></div>
      <div class="row small faint" style="justify-content:space-between"><span>50</span><span>75</span><span>90</span><span>100 %</span></div></div>
    <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:14px"><span class="muted">更多：节拍器、逐步提速、分块…</span><span class="faint" style="width:16px;height:16px">${I.chev}</span></div>
    <span class="btn primary lg" style="width:100%">${I.play}开始练习</span>
    <div class="row" style="gap:8px"><span class="btn" style="flex:1">${I.ear}试听</span><span class="btn" style="flex:1">演奏一遍</span><span class="btn" style="width:40px;padding:0">${I.more}</span></div>
   </div>
-  <div class="card" style="padding:16px 18px"><div class="small faint" style="font-weight:600">容易错的地方</div><div class="row" style="margin-top:10px;gap:10px"><span class="tag" style="background:var(--err-soft);color:var(--err)">第 10 小节 · 4</span><span class="tag" style="background:var(--time-soft);color:var(--time)">第 11 小节 · 2</span></div></div>
+  <div class="card" style="padding:16px 18px"><div class="small faint" style="font-weight:600">容易错的地方</div><div class="row" style="margin-top:10px;gap:10px"><span class="tag" style="background:var(--err-soft);color:var(--err)">第 10 小节 · 4</span><span class="tag" style="background:var(--time-soft);color:var(--time)">第 11 小节 · 2</span><div class="spacer"></div><span class="btn" style="height:30px">练这几小节</span></div><div class="small faint" style="margin-top:8px">第 9–12 小节 · 右手</div></div>
  </div>
 </div></div></div>`;
 // ---------- Practice ----------
 const practice=(dark)=>`<div class="frame ${dark?'dark':''}" style="flex-direction:column">
-<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝</span><span class="faint">·</span><span class="muted">第 9–12 小节</span><div class="spacer"></div><span class="pill"><span class="dot"></span>FP-10</span><span style="width:20px;height:20px;color:var(--text-2)">${I.more}</span></div>
+<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝</span><span class="faint">·</span><span class="muted">第 9–12 小节</span><div class="spacer"></div><span class="pill"><span class="dot"></span>FP-10</span></div>
 <div class="p-score score-bg" style="border-radius:0">
- ${score({w:1236,systems:4,mps:6,first:7,cur:10,loop:[9,12],played:15,wrong:[13],late:[11],seed:5,sysGap:166})}
- <div class="popover" style="left:24px;bottom:14px;padding:10px 14px;display:flex;gap:16px;align-items:center;font-size:12.5px"><span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:50%;background:var(--ok);display:inline-block"></i>正确</span><span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:50%;background:var(--err);display:inline-block"></i>弹错</span><span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:50%;background:var(--time);display:inline-block"></i>早或晚</span></div>
+ ${score({w:1236,systems:4,mps:6,first:7,cur:10,loop:[9,12],played:6,wrong:[5],hand:'R',seed:5,sysGap:166})}
+ <div class="popover" style="left:24px;bottom:14px;padding:10px 14px;display:flex;gap:16px;align-items:center;font-size:12.5px"><span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:50%;background:var(--ok);display:inline-block"></i>正确</span><span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:50%;background:var(--err);display:inline-block"></i>弹错</span></div>
 </div>
-${dark?`<div class="popover" style="left:206px;bottom:64px;width:300px;display:flex;flex-direction:column;gap:12px;z-index:5"><div class="row" style="justify-content:space-between"><b>速度</b><span style="font-weight:650">75 % · 54 BPM</span></div><div class="seg" style="display:flex"><span style="flex:1;text-align:center">50</span><span class="on" style="flex:1;text-align:center">75</span><span style="flex:1;text-align:center">90</span><span style="flex:1;text-align:center">100</span></div><div class="row" style="justify-content:space-between"><span>节拍器</span><span class="toggle"></span></div><div class="row" style="justify-content:space-between"><span>预备拍</span><span class="muted">1 小节</span></div><div class="row" style="justify-content:space-between"><span>逐步提速</span><span class="toggle offt"></span></div><div class="small muted">从下一遍开始生效</div></div>`:''}
+${dark?`<div class="popover" style="left:206px;bottom:64px;width:300px;display:flex;flex-direction:column;gap:12px;z-index:5"><div class="row" style="justify-content:space-between"><b>速度</b><span style="font-weight:650">75 % · 54 BPM</span></div><div class="seg" style="display:flex"><span style="flex:1;text-align:center">50</span><span class="on" style="flex:1;text-align:center">75</span><span style="flex:1;text-align:center">90</span><span style="flex:1;text-align:center">100</span></div><div class="row" style="justify-content:space-between"><span>节拍器</span><span class="toggle"></span></div><div class="small muted">跟节拍时先数 1 小节预备拍（不可设置）</div><div class="small muted">下一遍生效 · <span style="color:var(--accent)">现在重新开始</span></div></div>`:''}
 <div class="p-bar">
  <span class="tb play">${I.pause}</span><span class="tb">${I.restart}</span><div class="sep"></div>
- <span class="tb on">${I.hand}右手</span><span class="tb ${dark?'on':''}">${I.tempo}75 % · 节拍</span><span class="tb on">${I.loop}9–12</span><span class="tb">${I.ear}示范</span>
- <div class="status"><b>第 2 遍 / 共 3 遍</b> · 第 10 小节<br><span class="small">连续弹对 1 遍</span></div>
+ <span class="tb on">${I.hand}右手</span><span class="tb ${dark?'on':''}">${I.tempo}75 %</span><span class="tb on">${I.loop}9–12</span><span class="tb">${I.ear}示范</span>
+ <div class="status"><b>第 2 遍 · 连续弹对 1 遍（目标 3）</b> · 第 10 小节<br><span class="small">${dark?'下一遍生效：75 %':'等你弹对再往下走'}</span></div>
  <span class="tb">${I.kb}</span><span class="tb">${I.more}</span>
 </div></div>`;
 screens.practice=()=>practice(false);
 screens['practice-dark']=()=>practice(true);
 // ---------- Report ----------
 screens.report=()=>`<div class="frame" style="flex-direction:column">
-<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝 · 第 9–12 小节</span><div class="spacer"></div><span class="pill"><span class="dot"></span>FP-10</span></div>
+<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝 · 第 9–16 小节</span><div class="spacer"></div><span class="pill"><span class="dot"></span>FP-10</span></div>
 <div style="flex:1;display:flex;gap:24px;padding:28px 40px;overflow:hidden">
  <div style="flex:1;display:flex;flex-direction:column;gap:18px;min-width:0">
-  <div class="row" style="gap:18px"><div class="stars" style="font-size:44px;line-height:1">★★<span class="e">★</span></div><div><div style="font-size:24px;font-weight:650">很好，比上次多一颗星</div><div class="muted">还差一点：第 10 小节的右手</div></div></div>
-  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px">
-   <div class="card metric"><div class="small faint">准确</div><div class="v">92 %</div><div class="s">48 个音里错 4 个</div></div>
-   <div class="card metric"><div class="small faint">节奏</div><div class="v">86 %</div><div class="s">平均偏晚 18 ms</div></div>
-   <div class="card metric"><div class="small faint">遍数</div><div class="v">3</div><div class="s">连续弹对 2 遍</div></div>
+  <div class="row" style="gap:18px"><div class="stars" style="font-size:44px;line-height:1">★★<span class="e">★</span></div><div><div style="font-size:24px;font-weight:650">比上次多一颗星</div><div class="muted">还差一点：第 10 小节的右手</div></div></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">
+   <div class="card metric"><div class="small faint">准确</div><div class="v">94 %</div><div class="s">96 个音里错 6 个</div></div>
+   <div class="card metric"><div class="small faint">遍数</div><div class="v">3</div><div class="s">连续弹对 0 遍（目标 3）</div></div>
    <div class="card metric"><div class="small faint">用时</div><div class="v">4:12</div><div class="s">今天共 16 分钟</div></div>
   </div>
   <div class="card" style="padding:16px 18px">
    <div class="row" style="justify-content:space-between"><b>各小节</b><span class="small faint">颜色越深错得越多</span></div>
-   <div class="row" style="gap:6px;margin-top:12px">${[[9,0],[10,4],[11,2],[12,0]].map(m=>`<div style="flex:1;text-align:center"><div style="height:40px;border-radius:8px;background:${m[1]>2?'var(--err-soft)':m[1]>0?'var(--time-soft)':'var(--ok-soft)'};display:grid;place-items:center;font-weight:650;color:${m[1]>2?'var(--err)':m[1]>0?'var(--time)':'var(--ok)'}">${m[1]||'✓'}</div><div class="small faint" style="margin-top:4px">${m[0]}</div></div>`).join('')}</div>
+   <div class="row" style="gap:6px;margin-top:12px">${[[9,0],[10,4],[11,2],[12,0],[13,0],[14,0],[15,0],[16,0]].map(m=>`<div style="flex:1;text-align:center"><div style="height:40px;border-radius:8px;background:${m[1]>2?'var(--err-soft)':m[1]>0?'var(--time-soft)':'var(--ok-soft)'};display:grid;place-items:center;font-weight:650;color:${m[1]>2?'var(--err)':m[1]>0?'var(--time)':'var(--ok)'}">${m[1]||'✓'}</div><div class="small faint" style="margin-top:4px">${m[0]}</div></div>`).join('')}</div>
+   <div class="row" style="margin-top:12px;gap:10px"><span class="small faint">错得最多</span><span class="tag" style="background:var(--err-soft);color:var(--err)">第 10 小节 · 4</span><span class="tag" style="background:var(--time-soft);color:var(--time)">第 11 小节 · 2</span></div>
   </div>
-  <div class="card score-bg" style="padding:8px 14px;overflow:hidden">${score({w:760,systems:1,mps:4,first:9,heat:{10:4,11:2},wrong:[7,10,13],late:[5],played:16,seed:5})}</div>
+  <div class="card score-bg" style="padding:8px 14px;overflow:hidden">${score({w:760,systems:1,mps:4,first:9,heat:{10:4,11:2},wrong:[6,7,10],played:16,hand:'R',seed:5})}</div>
   <div class="row" style="gap:6px"><span class="btn ghost">${I.play}听我弹的</span><span class="btn ghost">和示范对比</span><span class="btn ghost">☆ 保留这次</span><div class="spacer"></div><span class="btn ghost">详细数据 ${I.down}</span></div>
  </div>
  <div style="width:300px;display:flex;flex-direction:column;gap:12px">
   <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:10px">
    <b>接下来</b>
    <span class="btn primary lg" style="width:100%">${I.restart}再来一次</span>
-   <span class="btn lg" style="width:100%">只练第 10–11 小节</span>
-   <span class="btn lg" style="width:100%">提速到 90 %</span>
+   <span class="btn lg" style="width:100%">只练第 9–12 小节</span>
    <span class="btn ghost" style="width:100%">返回</span>
   </div>
   <div class="card" style="padding:16px 18px"><div class="small faint">这首曲子</div><div class="row" style="justify-content:space-between;margin-top:8px"><span>最佳</span><span class="stars">★★<span class="e">★</span></span></div><div class="row" style="justify-content:space-between;margin-top:6px"><span>练过</span><span>9 次 · 1 小时 12 分</span></div></div>
@@ -335,7 +335,7 @@ screens.history=()=>`<div class="frame">${nav('hist')}<div class="main">${topBar
  </div>
  <div class="card" style="flex:1;overflow:hidden">
   <div class="row" style="padding:14px 16px;border-bottom:1px solid var(--line)"><b style="flex:1">曲目进度</b><span class="small faint" style="width:120px">最佳</span><span class="small faint" style="width:140px">最近</span><span class="small faint" style="width:150px">最容易错</span></div>
-  ${[['致爱丽丝','Für Elise',2,'今天','第 10 小节'],['小星星','Twinkle, Twinkle, Little Star',3,'昨天','—'],['茉莉花','Jasmine Flower',2,'2 天前','第 6 小节'],['G 大调小步舞曲','Minuet in G',1,'3 天前','第 13 小节']].map(p=>`<div class="listrow"><div style="flex:1"><div style="font-weight:600">${p[0]}</div><div class="small muted">${p[1]}</div></div><span class="stars" style="width:120px">${'★'.repeat(p[2])}<span class="e">${'★'.repeat(3-p[2])}</span></span><span class="muted" style="width:140px">${p[3]}</span><span style="width:150px;color:${p[4]=='—'?'var(--text-3)':'var(--accent)'}">${p[4]}${p[4]=='—'?'':' · 去练'}</span></div>`).join('')}
+  ${[['致爱丽丝','Für Elise',2,'今天','第 10 小节'],['小星星','Twinkle, Twinkle, Little Star',3,'昨天','—'],['茉莉花','Jasmine Flower',2,'2 天前','第 6 小节'],['G 大调小步舞曲','Minuet in G',1,'3 天前','第 13 小节']].map(p=>`<div class="listrow"><div style="flex:1"><div style="font-weight:600">${p[0]}</div><div class="small muted">${p[1]}</div></div><span class="stars" style="width:120px">${'★'.repeat(p[2])}<span class="e">${'★'.repeat(3-p[2])}</span></span><span class="muted" style="width:140px">${p[3]}</span><span style="width:150px;color:${p[4]=='—'?'var(--text-3)':'var(--accent)'}">${p[4]}${p[4]=='—'?'':' · 练这几小节'}</span></div>`).join('')}
  </div>
 </div></div></div>`;
 // ---------- Settings ----------
@@ -346,13 +346,11 @@ screens.settings=()=>`<div class="frame">${nav('set')}<div class="main">${topBar
   <div><div class="h2" style="margin-bottom:10px">钢琴</div><div class="card">
    <div class="set-row"><span class="dot"></span><div class="grow"><div style="font-weight:600">Roland FP-10</div><div class="small muted">蓝牙 MIDI · 已连接 · 延迟 9 ms</div></div><span class="btn">断开</span></div>
    <div class="set-row"><div class="grow"><div>输入</div><div class="small muted">从哪台设备接收你的弹奏</div></div><span class="btn">FP-10 ${I.down}</span></div>
-   <div class="set-row"><div class="grow"><div>示范和伴奏从哪里出声</div><div class="small muted">钢琴本身的声音最好</div></div><div class="seg"><span class="on">钢琴</span><span>电脑</span></div></div>
+   <div class="set-row"><div class="grow"><div>示范从哪里出声</div><div class="small muted">钢琴本身的声音最好</div></div><div class="seg"><span class="on">钢琴</span><span>电脑</span></div></div>
    <div class="set-row"><div class="grow"><div>测试连接</div><div class="small muted">弹一个键，看是否收到</div></div><span class="btn">开始测试</span></div>
   </div></div>
   <div><div class="h2" style="margin-bottom:10px">练习</div><div class="card">
    <div class="set-row"><div class="grow">每日目标</div><span class="btn">20 分钟 ${I.down}</span></div>
-   <div class="set-row"><div class="grow">开始前预备拍</div><span class="toggle"></span></div>
-   <div class="set-row"><div class="grow">弹对时自动翻页</div><span class="toggle"></span></div>
    <div class="set-row"><div class="grow"><div>连接钢琴时隐藏屏幕键盘</div></div><span class="toggle"></span></div>
   </div></div>
   <div><div class="h2" style="margin-bottom:10px">显示</div><div class="card">
@@ -374,22 +372,22 @@ screens.onboarding=()=>`<div class="frame" style="align-items:center;justify-con
 </div></div>`;
 // ---------- Disconnected / error state ----------
 screens.disconnected=()=>`<div class="frame" style="flex-direction:column">
-<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝</span><span class="faint">·</span><span class="muted">第 9–12 小节</span><div class="spacer"></div><span class="pill" style="color:var(--time)"><span class="dot warn"></span>正在重新连接…</span><span style="width:20px;height:20px;color:var(--text-2)">${I.more}</span></div>
+<div class="p-top"><span style="width:22px;height:22px;color:var(--text-2)">${I.back}</span><span class="title">致爱丽丝</span><span class="faint">·</span><span class="muted">第 9–12 小节</span><div class="spacer"></div><span class="pill" style="color:var(--time)"><span class="dot warn"></span>正在重新连接…</span></div>
 <div class="p-score score-bg" style="border-radius:0;opacity:1">
- <div style="opacity:.45">${score({w:1236,systems:4,mps:6,first:7,cur:10,loop:[9,12],played:15,seed:5,sysGap:166})}</div>
- <div class="toast"><span style="width:18px;height:18px;color:var(--time)">${I.warn}</span>钢琴断开了，练习已暂停。进度已保存到第 10 小节。<span class="btn">重新连接</span><span class="btn">用屏幕键盘继续</span></div>
+ <div style="opacity:.45">${score({w:1236,systems:4,mps:6,first:7,cur:10,loop:[9,12],played:6,hand:'R',seed:5,sysGap:166})}</div>
+ <div class="toast"><span style="width:18px;height:18px;color:var(--time)">${I.warn}</span>钢琴断开了，练习已暂停。位置保留在第 10 小节。<span class="btn">重新连接</span><span class="btn">用屏幕键盘继续</span></div>
 </div>
 <div class="p-bar">
  <span class="tb play">${I.play}</span><span class="tb">${I.restart}</span><div class="sep"></div>
- <span class="tb on">${I.hand}右手</span><span class="tb">${I.tempo}75 % · 节拍</span><span class="tb on">${I.loop}9–12</span><span class="tb">${I.ear}示范</span>
+ <span class="tb on">${I.hand}右手</span><span class="tb">${I.tempo}75 %</span><span class="tb on">${I.loop}9–12</span><span class="tb">${I.ear}示范</span>
  <div class="status"><b>已暂停</b> · 第 10 小节<br><span class="small">连上后按 空格 继续</span></div>
  <span class="tb">${I.kb}</span><span class="tb">${I.more}</span>
 </div></div>`;
 // ---------- Phone (Android landscape practice, portrait piece page) ----------
 screens['phone-practice']=()=>`<div class="frame phone" style="flex-direction:column">
-<div class="p-top" style="height:40px"><span style="width:20px;height:20px;color:var(--text-2)">${I.back}</span><span class="title" style="font-size:14px">致爱丽丝</span><span class="muted small">· 9–12</span><div class="spacer"></div><span class="dot"></span><span style="width:18px;height:18px;color:var(--text-2)">${I.more}</span></div>
-<div class="p-score score-bg" style="border-radius:0;padding:6px 10px">${score({w:820,systems:2,mps:4,first:9,cur:10,loop:[9,12],played:9,wrong:[7],seed:5,sysGap:140,fingers:false})}</div>
-<div class="p-bar" style="height:50px;gap:2px"><span class="tb play" style="width:40px;height:40px">${I.pause}</span><span class="tb">${I.restart}</span><span class="tb on">${I.hand}</span><span class="tb">${I.tempo}75%</span><span class="tb on">${I.loop}</span><span class="tb">${I.kb}</span><div class="status small"><b>第 2/3 遍</b> · 第 10 小节</div><span class="tb">${I.more}</span></div>
+<div class="p-top" style="height:40px"><span style="width:20px;height:20px;color:var(--text-2)">${I.back}</span><span class="title" style="font-size:14px">致爱丽丝</span><span class="muted small">· 9–12</span><div class="spacer"></div><span class="dot"></span></div>
+<div class="p-score score-bg" style="border-radius:0;padding:6px 10px">${score({w:820,systems:2,mps:4,first:9,cur:10,loop:[9,12],played:5,wrong:[4],hand:'R',seed:5,sysGap:140,fingers:false})}</div>
+<div class="p-bar" style="height:50px;gap:2px"><span class="tb play" style="width:40px;height:40px">${I.pause}</span><span class="tb">${I.restart}</span><span class="tb on">${I.hand}</span><span class="tb">${I.tempo}75%</span><span class="tb on">${I.loop}</span><span class="tb">${I.ear}</span><span class="tb">${I.kb}</span><div class="status small"><b>第 2 遍 · 1/3</b> · 第 10 小节</div><span class="tb">${I.more}</span></div>
 </div>`;
 screens['phone-piece']=()=>`<div class="frame phone-portrait">
 <div class="topbar" style="padding:0 16px;height:52px"><span style="width:20px;height:20px">${I.back}</span><div class="spacer"></div><span class="dot"></span><div class="avatar" style="width:28px;height:28px">LS</div></div>
@@ -398,7 +396,7 @@ screens['phone-piece']=()=>`<div class="frame phone-portrait">
  <div class="card score-bg" style="height:170px;overflow:hidden;padding:6px">${score({w:420,systems:1,mps:3,first:9,loop:[9,11],heat:{10:4},seed:5})}<div class="small muted" style="padding:0 6px">点小节选择段落</div></div>
  <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:14px">
   <div class="seg" style="display:flex"><span style="flex:1;text-align:center">左手</span><span class="on" style="flex:1;text-align:center">右手</span><span style="flex:1;text-align:center">双手</span></div>
-  <div class="seg" style="display:flex"><span style="flex:1;text-align:center">整首</span><span class="on" style="flex:1;text-align:center">第 9–11 小节</span></div>
+  <div class="row" style="gap:8px"><span class="chip on" style="height:30px">第 9–11 小节 ${I.x}</span><span class="small muted">× 回到整首</span></div>
   <div class="seg" style="display:flex"><span class="on" style="flex:1;text-align:center">等我弹</span><span style="flex:1;text-align:center">跟节拍</span></div>
   <div class="row" style="justify-content:space-between"><span class="muted">速度</span><div class="seg"><span>50</span><span class="on">75</span><span>90</span><span>100</span></div></div>
   <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px"><span class="muted">更多设置</span><span class="faint" style="width:16px;height:16px">${I.chev}</span></div>

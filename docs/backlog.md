@@ -92,20 +92,21 @@ new ux.md; it does not reopen their accepted evidence.
 | Area | Apple (iPhone, iPad, Mac Catalyst) | Windows | Android (phone, tablet) |
 | --- | --- | --- | --- |
 | Practice core: wait, tempo, sections, passes, report, stars, history | Done (A1, A12, A14) | Done (W1, W11, W12, W19) | Done (AN1, AN10, AN11) |
-| Complex scores, follow, page turn, zoom | Done (A16, A17, A19) | Done (W14, W15) | Done (AN15, AN16, AN18 in review) |
-| Demo on the piano, Listen, expressive playback | Done (A15, A20, A33, A34) | Done (W13, W34, W36) | Done (AN14, AN34, AN36) |
+| Complex scores, follow, page turn, zoom | Done (A16, A17, A19) | Done (W14, W15) | AN16 done; AN15 and AN18 in review |
+| Demo on the piano, Listen, expressive playback | Done (A15, A20, A33, A34) | W13, W34 done; W36 in progress | Done (AN14, AN34, AN36) |
 | Hotspots, ladder, chunks, hands in turn, count-in and metronome | Done (A26–A30) | Done (W27–W31) | Done (AN27–AN30, AN32) |
 | Library, import, private scores, fingering | Done; A22 in review, A23 doing | Done; W22 doing | Done |
 | Drills: note reading, keyboard geography, record and compare | Done (A36–A38) | Done (W38–W40) | Done (AN40–AN42) |
 | Rhythm (P6), Play it back (P7), Scales (P11), Performance (P20), Intervals (P15) | **Not started** | Done (W41–W45) | Done (AN44–AN49) |
 | Sight-reading (P12) | Not started | Not started | Spec and core merged; app not started (AN50) |
-| Performance pass (#415) | #390/#400/#405/#402/#413/#375 open | #399/#411/#414 open | #410/#412 open; #407/#409 merged, not reviewed |
+| Performance pass (#415), as of 2026-12-16 | #390, #400, #402 merged; #405, #413, #375 open | #399, #411, #414 open | #407, #409 merged; #410 closed; #412 open |
 | Real FP-10 and device checks | Blocked on the user (A2–A5, A7) | Bluetooth verified, USB blocked (W7) | Blocked on the user (AN7) |
 
 Known crash and hang history: Windows freezes on close (#75, #77), stuck connect (#176), fatal UI callbacks (#177),
 malformed fingering (#144), the Clair de lune demo crash (#242), notes lost after closing settings (W37); Android
-profile-switch hang (#361, #364), ART SIGSEGV (AN39, not reproduced), journey flakes (AN43, AN46), Moonlight III opening
-in 62 s (AN35, then 4.2 s → 2.6 s in #409); Apple Moonlight open at about 30 s before #402. Each was fixed where it was
+profile-switch hang (#361, #364), ART SIGSEGV (AN39, not reproduced locally; a failure recurred on main at 3030a69c,
+CI run 49679033216), journey flakes (AN43, AN46), Moonlight III opening
+in 62 s (AN35, then 4.2 s → 2.6 s in #409); Apple E2E flakes (#375) and Moonlight open at about 30 s before #402. Each was fixed where it was
 found; nothing yet checks the whole app for the next one. That is why ST comes first.
 
 ### Gap analysis
@@ -120,42 +121,42 @@ before the user decides.
 | G-M1 | No crash or hang in normal use (all) | Fixed one by one; no whole-app check | must | no | ST-1–ST-8 |
 | G-M2 | Fast open, page turn and feedback (all) | Budgets set in #415, not enforced | must | no | ST-1, ST-2 |
 | G-M3 | Disconnect pauses and resumes (user-reported hangs; no benchmark source) | Notice, then stop or pause per platform | must | no | ST-6 |
-| G-M4 | Practice controls on the practice screen, no leaving (Synthesia, Flowkey, Playground) | Settings chip pauses and opens a sheet | must | no (apply-at-next-pass kept) | UX-1 |
+| G-M4 | Practice controls on the practice screen, no leaving (Synthesia, Flowkey, Playground) | Settings chip pauses and opens a sheet | must | no (keeps M0 #112 R1: goal at once, others at the next pass) | UX-1 |
 | G-M5 | Loop/section picked on the score with A–B handles (Casio, Synthesia, Flowkey, Playground) | Measure range fields | must | no | UX-2 |
-| G-M6 | Notes coloured live green/red (Simply Piano, Playground, Piano Marvel) | Current-note highlight only | must | no (display only) | UX-3 |
+| G-M6 | Notes coloured live green/red (Playground, Casio, Piano Marvel) | Current-note highlight only | must | no (display only) | UX-3 |
 | G-M7 | Clear report: headline, metrics, per-measure strip, next step (Casio, Yamaha medals, Playground) | Text and lists; raw data shown | must | no | UX-4 |
-| G-M8 | Simple first run with a key test (Flowkey, Skoove, Simply Piano) | Device list only | must | no | UX-7 |
-| G-M9 | One-language UI (all) | Mixed Chinese/English labels on Windows | must | no | UX-0 |
+| G-M8 | Simple first run with a key test (Skoove key-range calibration; others unverified) | Device list only | must | no | UX-7 |
+| G-M9 | One-language UI (observed in every app reviewed; not sourced per app) | Mixed Chinese/English labels on Windows | must | no | UX-0 |
 | G-M10 | Every playing feature on every platform | Apple lacks P6, P7, P11, P20, P15, P12; Windows lacks P12; Android lacks the AN50 app | must | no | PF-1–PF-4 |
 | G-S1 | Home suggests the next step (Roland, Simply Piano, Skoove, Playground) | Continue opens the last piece | should | no (uses R10) | UX-5 |
 | G-S2 | Library filters tidy (all) | All chips always shown | should | no | UX-6 |
 | G-S3 | History chart against the goal (Playground, Piano Marvel, Roland) | Session list | should | no | UX-8 |
 | G-S4 | Visual metronome / beat pulse (Roland) | Sound click only | should | no | PF-5 |
 | G-S5 | Guide keys lit on the on-screen keyboard (Synthesia, Yamaha) | Keyboard input only | should | no | PF-6 |
-| G-S6 | "Raise tempo" after a clean result (inferred from Playground smart sessions; unverified) | Ladder only | should | no | UX-4 |
+| G-S6 | "Raise tempo" after a clean result (inferred from Playground smart sessions; unverified) | Ladder only | should | no domain change, but a **contract change**: it adds a fourth report action to the three in [report-completion.md](report-completion.md) (AC1, AC5); not in the canonical design | RC-1, then UX-4b |
 | G-S7 | Bookmarks / saved sections (Synthesia) | Per-piece settings remember one section | should | no | PF-7 |
-| G-L1 | App plays the other hand (Synthesia, Flowkey, Yamaha, Casio) | Not played (R13.3) | later | **yes** (R13, D8) | user decision |
+| G-L1 | App plays the other hand (Roland, Synthesia, Yamaha) | Not played (R13.3) | later | **yes** (R13, D8) | user decision |
 | G-L2 | Accompaniment / backing tracks (Yamaha, Roland, Playground) | None | later | **yes** | user decision |
 | G-L3 | Video lessons and courses (Flowkey, Skoove, Playground) | None; library of pieces | later | **yes** (content product) | user decision |
 | G-L4 | Falling-notes view (Synthesia, Casio) | Engraved score only | later | **yes** (score-first position) | user decision |
-| G-L5 | Microphone input for acoustic pianos (Simply Piano, Flowkey, Skoove, Playground) | MIDI only (D5) | later | **yes** | user decision |
+| G-L5 | Microphone input for acoustic pianos (Simply Piano, Flowkey, Skoove, Playground) | MIDI only (the Played note term, D1, R2) | later | **yes** | user decision |
 | G-L6 | Points, badges, leaderboards (Simply Piano, Playground) | Stars, streak, goal | later | **yes** (calm adult Principle) | user decision |
-| G-L7 | Cloud account and sync (all subscription apps) | Local only (D4, D11) | later | **yes** | user decision |
-| G-L8 | Piano remote settings (Roland Piano App, Yamaha) | None | later | no | after FP-10 device checks |
+| G-L7 | Cloud account and sync (observed in the subscription apps reviewed; not sourced per app) | Local only (D4, D11) | later | **yes** | user decision |
+| G-L8 | Piano remote settings (Roland Piano App, Yamaha) | None | later | no (MIDI out to the piano is already allowed by D8; no grading change) | after FP-10 device checks |
 | G-L9 | Adaptive daily plan (Roland One Week Master, Skoove) | P21 todo | later | no | P21 |
 
 ### ST — stability and performance (first)
 
 | # | Item | Platforms | Acceptance | Test scenarios | Status |
 | --- | --- | --- | --- | --- | --- |
-| ST-1 | Land the #415 performance queue | Apple #400→#390 R1, #405, #402, #413, #375; Windows #399, #411, #414; Android #410 R2, #407, #409 review, #412 | Each PR merged with independent review and no open findings; one before/after table (median and spread, exact heads) for all three platforms | The existing perf E2E per PR; #399/#411 second-merge reruns CI on merged main | todo |
-| ST-2 | Enforce the budgets in CI | ST-2W Windows, ST-2AN Android, ST-2AP Apple (one PR each) | CI fails when Moonlight III (and the two other longest pieces) first page ≥ 1 s, page turn or zoom ≥ 100 ms, note-to-feedback p95 ≥ 20 ms, or any UI-thread block ≥ 100 ms; missing or malformed data fails as invalid, never 0 ms | Inject a 150 ms sleep on the UI thread → CI red; remove → green; truncate the perf JSON → invalid | todo |
+| ST-1 | Land the rest of the #415 performance queue | Apple #405, #413, #375 (#390, #400, #402 merged); Windows #399, #411, #414; Android #412 (#407, #409 merged; #410 closed) | Each open PR merged with independent review and no open findings; the merged #407/#409 get an independent review on main if they had none; one before/after table (median and spread, exact heads) for all three platforms | The existing perf E2E per PR; #399/#411 second-merge reruns CI on merged main | todo |
+| ST-2 | Enforce the budgets in CI | ST-2W Windows, ST-2AN Android, ST-2AP Apple (one PR each) | On the three largest scores (`beethoven-moonlight-3`, `chopin-fantaisie-impromptu`, `liszt-liebestraum-3` in `fixtures/library/scores/`), CI fails when the median of 5 runs of first page ≥ 1 s or of page turn or zoom ≥ 100 ms, when note-to-feedback p95 over at least 200 notes ≥ 20 ms, or when any UI-thread block ≥ 100 ms; missing or malformed data fails as invalid, never 0 ms | Inject a 150 ms sleep on the UI thread → CI red; remove → green; truncate the perf JSON → invalid | todo |
 | ST-3 | Open-everything soak | ST-3W, ST-3AN, ST-3AP | Every built-in piece opens, pages to the end, zooms in and out, plays one fake-piano pass and closes; no crash, no hang (a 10 s watchdog per step), memory after the run within 1.5× of after the first piece | Run nightly and on PRs touching Score/Practice/UI; a deliberately broken piece in a test catalog fails with its id named | todo |
 | ST-4 | Hang and crash capture | ST-4W, ST-4AN, ST-4AP | Debug and E2E builds record any UI-thread stall over 100 ms and any unhandled exception with a stack to a local log, attached to CI artifacts; release builds keep it local only (never uploaded, D4) | A test stall and a test throw each produce one log entry; the app keeps running after a failing callback (as #177) | todo |
 | ST-5 | Load errors never crash | ST-5W, ST-5AN, ST-5AP; shared fixtures `fixtures/bad/` (zero-byte, truncated MXL, unparseable XML, 100 001 measures) | Opening each bad file shows "这首曲子打不开：<cause>" with **重试**/**返回** within 10 s; the library stays usable; nothing is saved | E2E opens each fixture, then opens Twinkle normally | todo |
 | ST-6 | Disconnect and reconnect | ST-6W, ST-6AN, ST-6AP | Fake piano unplugged mid-pass: practice pauses within 200 ms, pass/streak/position kept, banner per ux.md; **重新连接** reconnects the same device only (D5); **用屏幕键盘继续** resumes; demo notes released (D8) | Unplug in wait mode, tempo mode, during count-in and during the demo; replug; switch to the screen keyboard | todo |
 | ST-7 | No lost input after overlays (W37 class) | ST-7W, ST-7AN, ST-7AP | After any popover, sheet, dialog or banner closes, the next note is graded | E2E opens and closes each practice overlay and plays the next note within 50 ms | todo |
-| ST-8 | Historical crash regressions | ST-8W (#75, #77, #144, #176, #177, #242, W37), ST-8AN (#361/#364, AN39, AN43, AN46), ST-8AP (A39 flakes) | Each has a named regression test or, if not reproducible, a soak watch; three consecutive green CI runs on the same head | The named tests | todo |
+| ST-8 | Historical crash regressions | ST-8W (#75, #77, #144, #176, #177, #242, W37), ST-8AN (#361/#364, AN39 with its recurrence in run 49679033216 on 3030a69c, AN43, AN46), ST-8AP (the E2E flakes in #375, the Moonlight open time before #402) | Each has a named regression test or, if not reproducible, a soak watch; AN39 keeps the run's logcat or tombstone as evidence; three consecutive green CI runs on the same head | The named tests | todo |
 
 ### UX — main flow redesign (second)
 
@@ -163,15 +164,22 @@ All per [ux.md](ux.md); each platform is one PR per row (suffix W, AN, AP, e.g. 
 
 | # | Item | Acceptance | Test scenarios | Status |
 | --- | --- | --- | --- | --- |
-| UX-0 | One-language chrome and visual tokens | ux.md Language and Visual style; tokens in one theme file per platform; light and dark | Screenshot check: no two-language label outside titles/composers; contrast ≥ 4.5:1 for text | todo |
-| UX-1 | Practice toolbar | Exactly the 8 controls in ux.md; hands, tempo (with metronome, count-in, ladder) and section popovers do not pause and apply at the next pass with "下一遍生效"; **More** pauses; score ≥ 75 % at 1280×800 | Fake-piano E2E: change tempo mid-pass, the current pass keeps its tempo, the next uses the new one; the next note is graded (ST-7) | todo |
-| UX-2 | Section on the score | Tap, drag, shift-tap and A/B handles on the piece page and practice screen; chip with ×; matches R8.10 performance-order ranges; saved per piece | Select m. 9–12 by drag → Start practises 9–12; a repeat passage selects in performance order; × → whole piece | todo |
-| UX-3 | Live note colours | ux.md Practice screen colours and legend; never the only signal; reset per pass; stays within the 20 ms budget (ST-2) | E2E: scripted correct, wrong and late notes produce the three colours on the right notes | todo |
-| UX-4 | Report redesign | ux.md Report: headline, tiles, measure strip, take actions, Next column with Again, Practise these measures (R10, report-completion.md), Raise tempo, Back; details folded | Report after a pass with mistakes in m. 10–11 shows "只练第 10–11 小节"; a clean 75 % pass shows "提速到 90 %"; Back goes to the piece page | todo |
-| UX-5 | Home with the next step | ux.md Home: Continue card with the suggestion and reason, Today, recent, drill tiles | After a session with hotspots, Home suggests that range; Start practises it in one tap; empty state | todo |
+| UX-0 | One-language chrome and visual tokens | ux.md Language and Visual style; tokens in one theme file per platform (faint text #666D7A light, #8E95A1 dark); light and dark | Screenshot check: no two-language label outside titles/composers, level names in the app language; contrast ≥ 4.5:1 for every text token on bg, surface and surface-2 | todo |
+| UX-1 | Practice toolbar | Exactly the 8 toolbar controls in ux.md and a top bar with only back and the pill; hands, tempo (presets, BPM, metronome; read-only count-in line) and section popovers do not pause; changes follow the ux.md "When changes apply" table (goal at once, hands/section/tempo/metronome at the next pass with "下一遍生效", ladder/chunks/hands in turn at the next start); **More** pauses; score ≥ 75 % at 1280×800 | Fake-piano E2E: change tempo mid-pass, the current pass keeps its tempo, the next uses the new one; change the goal in More, the pass keeps its place with the new goal (as `FakePianoE2E.ps1` M0 #112 R1); the next note is graded (ST-7); the layout check counts the toolbar (8) and the top bar (back, pill) separately, replacing today's `FakePianoE2E.ps1:563` count | todo |
+| UX-2 | Section on the score | Tap, drag, shift-tap and A/B handles on the piece page and practice screen; chip with ×; matches R8.10 performance-order ranges (a tap selects occurrence 1 unless the player picks one; the title names it, "第 5 小节（第 2 次）" / "m. 5 (time 2)"); saved per piece | Select m. 9–12 by drag → Start practises 9–12; a repeat passage selects in performance order; tap in a volta ending selects that ending's occurrence; a drag across a repeat end selects through the repeat in performance order (fixture `fixtures/complex/` repeat score); × → whole piece | todo |
+| UX-3 | Live note colours | ux.md Practice screen colours and legend: only notes of the practised hands inside the section are coloured; amber only in tempo mode; never the only signal; reset per pass; stays within the 20 ms budget (ST-2) | E2E: scripted correct, wrong and late notes produce the colours on the right notes; with hands = right, left-hand notes stay ink; notes outside the section stay ink; wait mode shows no amber | todo |
+| UX-4 | Report redesign | ux.md Report: headline, tiles (three in wait mode, four in tempo mode), measure strip with the Most mistakes list (R10.6), take actions, Next column with exactly Again, Practise these measures (R10.7, report-completion.md) and Back; no Close; details folded | Section 9–16 with mistakes in m. 10 (4) and m. 11 (2) → list "第 10 小节 · 4", "第 11 小节 · 2" and "只练第 9–12 小节"; a clean pass shows no Practise these measures; Back goes to the piece page; no other way out | todo |
+| UX-5 | Home with the next step | ux.md Home: Continue card with the suggestion and reason, Today, recent, drill tiles with last-set lines | After a session with hotspots, Home suggests that range; Start practises it in one tap; a drill tile shows its last set and opens the drill; empty state | todo |
 | UX-6 | Library filters popover | ux.md Library (layout) | Filter by period and level, see chips, remove one, sort; search "mlh" still finds 茉莉花 | todo |
 | UX-7 | First run and connection test | ux.md First run; once per device; from Settings again | Fake piano: pick, play C4, "收到了：中央 C"; skip path to the screen keyboard | todo |
-| UX-8 | History and Settings layouts | ux.md History (layout), Settings (layout) | Chart shows the goal line; **去练** sets the R10 range; Settings sections reachable in one tap | todo |
+| UX-8 | Piece page trouble spots, History and Settings layouts | ux.md Piece page, History (layout), Settings (layout); one **练这几小节** per piece using the R10.7 range with the piece's current hands; no count-in or follow switch in Settings | Chart shows the goal line; **练这几小节** sets the R10.7 range of the cumulative hotspots and keeps the current hands; Settings sections reachable in one tap | todo |
+
+Contract and spec follow-ups (documents only, before any code that needs them):
+
+| # | Item | Acceptance | Status |
+| --- | --- | --- | --- |
+| SP-1 | R10.8/R11.5 wording | spec/matching-rules.md says plainly that in plain wait mode hands, section, tempo and metronome changes apply from the next pass and the goal at once (accepted Windows behaviour, M0 #112 R1); no fixture or behaviour change | todo |
+| RC-1 | Raise tempo (G-S6) | Only if the Team Leader accepts it: amend report-completion.md (AC1, AC5, the "every way out" rule) to allow a fourth action, then UX-4b builds it (after a clean pass below 100 %, not with the ladder); until then the report has three actions | todo |
 
 ### PF — playing features (third)
 
@@ -182,8 +190,8 @@ All per [ux.md](ux.md); each platform is one PR per row (suffix W, AN, AP, e.g. 
 | PF-3 | Sight-reading app (P12 part 1) | Android AN50 app, then Windows, then Apple | As ux.md "Sight-reading" | As AN50 | todo |
 | PF-4 | Drill tiles reach every drill | All | Every platform's Home drill row lists exactly the drills it ships | Screenshot per platform | todo |
 | PF-5 | Visual metronome | All | A beat pulse in the status area while the metronome or count-in runs; follows R14 timing; off with reduce-motion | Tempo-mode E2E counts pulses against R14 clicks | todo |
-| PF-6 | Guide keys on the on-screen keyboard | All | When the keyboard is shown, the current event's keys are outlined (right hand accent, left hand secondary); off in Performance and Sight-reading | E2E: guide keys match the expected event at three cursor positions | todo |
-| PF-7 | Saved sections (bookmarks) | All | Up to 5 named sections per piece and profile, listed in the section popover | Save, rename, delete, practise a saved section | todo |
+| PF-6 | Guide keys on the on-screen keyboard | All | When the keyboard is shown, the current event's keys are outlined (right hand accent, left hand secondary); off in every drill (Note reading, Finding keys, Rhythm, Play it back, Scales, Intervals, Sight-reading) and in Performance | E2E: guide keys match the expected event at three cursor positions; none are lit in a drill | todo |
+| PF-7 | Saved sections (bookmarks) | All | Up to 5 named sections per piece and profile, listed in the section popover; deleted with the profile; a saved-sections file that cannot be read is reported once and never replaced without the user's choice (as the other per-piece settings files) | Save, rename, delete, practise a saved section; delete the profile → its sections are gone; a corrupt file shows the notice and keeps the file | todo |
 | PF-8 | Meaning-change items G-L1–G-L7 | — | Not started; Team Leader asks the user; a yes becomes a domain/spec change first (D6) | — | blocked (user decision) |
 
 ## Shared (spec and fixtures)
