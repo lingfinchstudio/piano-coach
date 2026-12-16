@@ -63,6 +63,16 @@ final class PerfProbe: @unchecked Sendable {
     @MainActor static func start() {
         guard enabled else { return }
         shared.watch()
+        PerfStackSampler.shared.start()
+    }
+
+    /// What the app is doing now, for records made elsewhere (`PerfStackSampler`).
+    static var phase: String { shared.state.withLock { $0.phase } }
+
+    /// Writes a record made elsewhere (`PerfStackSampler`).
+    static func record(_ record: [String: Any]) {
+        guard enabled else { return }
+        shared.write(record)
     }
 
     // MARK: - Events
