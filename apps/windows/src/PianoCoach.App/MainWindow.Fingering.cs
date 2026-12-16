@@ -132,6 +132,7 @@ public sealed partial class MainWindow
         var marks = Marks.Of(entry.Piece.Id); // read here: a warning about the file is shown on the UI thread
         var display = _fingering;
         var shown = await Task.Run(() => WithFingering(musicXml, marks, display));
+        await PagesLaidOutAsync();
         var width = Score.WantedPageWidth;
         // A score just added was laid out (and kept) by its check at the width its view was then estimated at: within
         // what the view keeps anyway (layout rounding), the open reads that layout instead of laying the score out again.
@@ -146,6 +147,29 @@ public sealed partial class MainWindow
         _perfLoadMs = System.Diagnostics.Stopwatch.GetElapsedTime(loading).TotalMilliseconds;
         _plainXmlOf.AddOrUpdate(doc, musicXml);
         return doc;
+    }
+
+    // Before the window's first layout no view width is known (the score at launch would be laid out at the narrowest
+    // and again on its first open): a load waits for that layout, a little at most.
+    private Task PagesLaidOutAsync()
+    {
+        if (Pages.ActualWidth > 1)
+        {
+            return Task.CompletedTask;
+        }
+
+        var laidOut = new TaskCompletionSource();
+        SizeChangedEventHandler? changed = null;
+        changed = (_, e) =>
+        {
+            if (e.NewSize.Width > 1)
+            {
+                Pages.SizeChanged -= changed;
+                laidOut.TrySetResult();
+            }
+        };
+        Pages.SizeChanged += changed;
+        return Task.WhenAny(laidOut.Task, Task.Delay(2000));
     }
 
     /// <summary>

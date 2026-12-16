@@ -203,12 +203,30 @@ public sealed partial class ScoreView : UserControl
         Unloaded += (_, _) => { _renderTimer?.Stop(); _canvas.RemoveFromVisualTree(); };
     }
 
+    private bool _layoutHeld;
+
+    /// <summary>
+    /// On while another score loads to replace this one: this one is not laid out again for a new width or zoom (that
+    /// layout would be thrown away, and would keep Verovio from the new score). <see cref="SetPages"/> turns it off; turned
+    /// off without one (the load failed), the score is laid out again if the view now asks for it.
+    /// </summary>
+    public bool HoldLayout
+    {
+        get => _layoutHeld;
+        set
+        {
+            _layoutHeld = value;
+            ScheduleRender();
+        }
+    }
+
     /// <summary>
     /// Shows a newly loaded score. <paramref name="render"/> lays it out again at a Verovio page width (for another view
     /// width or zoom); its results for an older score or layout are ignored.
     /// </summary>
     public void SetPages(IReadOnlyList<SvgForDirect2D.Page> pages, Func<int, Task<IReadOnlyList<SvgForDirect2D.Page>>>? render = null)
     {
+        _layoutHeld = false;
         _renderGeneration++;
         _renderTimer?.Stop();
         _renderer = render;
@@ -289,8 +307,9 @@ public sealed partial class ScoreView : UserControl
     // Lays the score out again (debounced) when the view's width or the zoom asks for another page width.
     private void ScheduleRender()
     {
-        if (_renderer is null || _pages.Count == 0 || _scroller.ActualWidth <= 1)
+        if (_layoutHeld || _renderer is null || _pages.Count == 0 || _scroller.ActualWidth <= 1)
         {
+            _renderTimer?.Stop();
             return;
         }
 

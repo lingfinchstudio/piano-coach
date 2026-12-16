@@ -613,6 +613,7 @@ public sealed partial class MainWindow : Window
 
         if (!Equals(entry, _selection.CurrentKey))
         {
+            Score.HoldLayout = true;
             LeaveQuickFixForAnotherScore();
             if (_demo.Active)
             {
@@ -658,6 +659,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             SetLoading(_selection.Loading);
+            Score.HoldLayout = _selection.Loading;
         }
     }
 
