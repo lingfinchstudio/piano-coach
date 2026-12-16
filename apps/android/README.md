@@ -395,8 +395,11 @@ Engraved pages are kept between opens in the app's cache folder (`score/PageCach
 48 MB, least recently used out first). An entry is keyed by the Verovio version, the app build,
 the engraving options (size, zoom) and the MusicXML as drawn (fingering included), so any change
 engraves again; an entry that cannot be read back whole is removed and the piece engraved again.
+Deleting an imported score clears the cache; pages engraved before the clear, or of a deleted score
+still in memory, are never stored after it.
 `PerfBenchmarkTest` measures opens cold, with the cache not read (`openFirstPageMs`, the budgeted
-time), then each score once more warm (`openWarmFirstPageMs`, reported with no budget).
+time), then each score again warm in as many rounds (`openWarmFirstPageMs`, reported with no budget).
+Every open, cold or warm, starts settled: the UI idle, a GC and the memory peaks reset.
 
 ## Architecture
 

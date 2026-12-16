@@ -274,6 +274,13 @@ class PerfBenchmarkTest {
         out.put("${prefix}Stages", stages())
     }
 
+    /** Before each open: the last piece's work on the main thread done, its garbage collected, the memory peaks reset. */
+    private fun settle() {
+        compose.waitForIdle()
+        System.gc()
+        memory.reset()
+    }
+
     /** Scrolls to the next page and back: the slowest of the turns, ms until the scroll settled. */
     private fun pageTurn(out: JSONObject) {
         val pages = vm.ui.value.pages.size
@@ -476,8 +483,7 @@ class PerfBenchmarkTest {
             for (entry in CORPUS) {
                 val out = JSONObject()
                 val info = score(entry.first)
-                System.gc()
-                memory.reset()
+                settle()
                 open(info, out)
                 pageTurn(out)
                 zoom(out)
@@ -490,10 +496,14 @@ class PerfBenchmarkTest {
                 rounds.getValue(entry).add(out)
             }
         }
-        // Each piece opened again, its pages kept on disk by the rounds above: the warm open (no budget).
+        // Each piece opened again, its pages kept on disk by the rounds above: the warm open (no budget). Like a
+        // cold open it starts settled, never straight after the last open while that piece's pages still fill in.
         PageCache.reads = true
         repeat(ROUNDS) { round ->
-            for (entry in CORPUS) open(score(entry.first), rounds.getValue(entry)[round], "openWarm")
+            for (entry in CORPUS) {
+                settle()
+                open(score(entry.first), rounds.getValue(entry)[round], "openWarm")
+            }
         }
         val results = CORPUS.associateWith { combine(rounds.getValue(it)).put("id", it.first).put("size", it.second) }
         // The demo would play on a connected piano: the played notes come after every demo.

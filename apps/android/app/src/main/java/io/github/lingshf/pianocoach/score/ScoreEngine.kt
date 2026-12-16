@@ -40,6 +40,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -401,6 +402,17 @@ class ScoreEngine(
     private val pageCache by lazy { PageCache(File(context.cacheDir, PAGE_CACHE_DIR)) }
     private val cacheWriter = Executors.newSingleThreadExecutor { r -> Thread(r, "page-cache") }
 
+    /** Counts the clears of [pageCache]: pages engraved before one are never stored after it. */
+    private val cacheClears = AtomicInteger()
+
+    /** Tests only: run on Verovio's thread once a page set is engraved, before it is handed to the writer. */
+    internal var beforeKeepingPages: (() -> Unit)? = null
+
+    /** Tests only: returns once every page store or clear asked for so far is done. */
+    internal fun awaitPageCacheWrites() {
+        cacheWriter.submit {}.get()
+    }
+
     /** This install of the app: a new build may engrave differently, so it never reads an older one's pages. */
     private val appBuild by lazy {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -569,8 +581,10 @@ class ScoreEngine(
                 if (!file.delete() && file.exists()) throw IOException("the stored copy could not be removed")
                 detailsFile(file).delete()
             }
-            // Its kept pages go with it (ux.md); all are cleared, as a key does not tell whose they are. On the
-            // writer's thread, so a store of this score still in flight cannot put them back after.
+            // Its kept pages go with it (ux.md); all are cleared, as a key does not tell whose they are. A render of
+            // it may still be on Verovio's thread and hand its pages to the writer after this clear: the count tells
+            // it a clear came after it began, and the writer skips a deleted score's pages (see render).
+            cacheClears.incrementAndGet()
             try {
                 cacheWriter.submit { pageCache.clear() }.get()
             } catch (e: Exception) {
@@ -710,6 +724,7 @@ class ScoreEngine(
         fingering: FingeringView,
     ): List<ScorePage> =
         withContext(thread) {
+            val clears = cacheClears.get()
             val onFirst = coroutineContext[FirstPage]?.onFirst
             val xml = drawn(raw(score.info), fingering)
             val options =
@@ -743,9 +758,13 @@ class ScoreEngine(
                     .asSequence()
                     .map { n -> StageTimes.time("toSvg") { tk.renderToSvg(n) }.also { svgs += it } }
             layOut(drawn, colors, onFirst).also {
+                beforeKeepingPages?.invoke()
                 cacheWriter.execute {
+                    // On the writer, after any clear asked for before it: a delete since this render began, or of a
+                    // score still held in memory, leaves no pages behind.
                     try {
-                        pageCache.put(key, svgs)
+                        val deleted = score.info.imported && !importedFile(score.info).exists()
+                        if (clears == cacheClears.get() && !deleted) pageCache.put(key, svgs)
                     } catch (e: Exception) {
                         Log.w(TAG, "could not keep the pages of ${score.info.asset}", e)
                     }
