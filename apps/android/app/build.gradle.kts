@@ -232,6 +232,14 @@ android {
     }
 }
 
+androidComponents {
+    // The ASan runtime and wrap.sh are packaged into the debug variant only; any other variant would get
+    // sanitized libraries that cannot load, so with -Ppianocoach.asan=true it is not built (#426).
+    beforeVariants { variant ->
+        if (asan && variant.buildType != "debug") variant.enable = false
+    }
+}
+
 kotlin { jvmToolchain(17) }
 
 tasks.named("preBuild") {

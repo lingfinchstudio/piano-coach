@@ -3337,7 +3337,7 @@ class AppCore(
                         withTimeoutOrNull(CLOSE_SAVE_MS) {
                             if (s.loaded.await() && !s.retired) s.store.save(s.entries)
                         }
-                    if (saved == null) closeLog.warning("The practice under way was not saved within $CLOSE_SAVE_MS ms of closing")
+                    if (saved == null) closeLog.warning("The practice under way may not have been saved: its save did not finish within $CLOSE_SAVE_MS ms of closing")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

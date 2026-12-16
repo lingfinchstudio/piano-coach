@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs one instrumented test RUNS times, each in a fresh app process, and counts failures, native crashes
 # and AddressSanitizer reports (A1). Needs the app and test APKs installed and one device attached.
-#   [EXPECT_ASAN=true|false] tools/sanitizer_soak.sh RUNS OUT_DIR [Class#method]
+#   [EXPECT_ASAN=true|false] tools/sanitizer_soak.sh RUNS OUT_DIR [Class|Class#method]
+# A run passes when the runner reports OK for every test it ran (one method or a whole class).
 # With EXPECT_ASAN set, the soak fails unless the app process maps the ASan runtime (true) or does not (false).
 set -u
 runs=${1:-20}
@@ -41,7 +42,7 @@ for i in $(seq 1 "$runs"); do
     adb logcat -d >"$out/logcat-$i.txt"
     result=pass
     bad=0
-    if grep -q "^OK (1 test)" "$out/run-$i.txt"; then pass=$((pass + 1)); else fail=$((fail + 1)); result=FAIL; bad=1; fi
+    if grep -qE "^OK \\([0-9]+ tests?\\)" "$out/run-$i.txt"; then pass=$((pass + 1)); else fail=$((fail + 1)); result=FAIL; bad=1; fi
     if grep -q "AddressSanitizer" "$out/logcat-$i.txt" && grep -qE "ERROR: AddressSanitizer|==[0-9]+==ERROR" "$out/logcat-$i.txt"; then
         asan=$((asan + 1))
         result="$result, ASan report"
