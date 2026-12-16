@@ -97,7 +97,10 @@ class PerfSummaryTest(unittest.TestCase):
             "runs is a list": [valid, bad(runs=["not a mapping"])],
             "runs is a number": [valid, bad(runs=42)],
             "a repeated time is a number": [bad_runs("openFirstPageMs", 42)],
-            "a repeated time is a mapping": [valid, bad_runs("zoomFirstPageMs", {"a": 1})],
+            "a repeated time is a mapping": [
+                valid,
+                bad_runs("zoomFirstPageMs", {"a": 1}),
+            ],
             "stages are a list": [valid, bad(openStages=[{"x": 1}])],
             "stages are a number": [valid, bad(zoomStages=7)],
             "id is a number": [valid, bad(id=3, rounds=0)],
