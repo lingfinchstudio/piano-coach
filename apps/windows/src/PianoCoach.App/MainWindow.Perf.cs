@@ -52,6 +52,9 @@ public sealed partial class MainWindow
 
     private static double Ms(long from, long to) => Math.Round((to - from) * 1000.0 / Stopwatch.Frequency, 1);
 
+    // The middle sample (the upper one of an even count); null, not 0, when there is none.
+    private static double? Median(List<double> samples) => samples.Count == 0 ? null : samples.Order().ElementAt(samples.Count / 2);
+
     private async Task PerfRunAsync(string path, double coldMs)
     {
         Score.Drawn += d => _perfDraws.Add(d);
@@ -287,9 +290,13 @@ public sealed partial class MainWindow
         r["demoUiBlockMs"] = PerfLag();
 
         // Note in → feedback drawn: a note arrives off the UI thread like a piano's and is handled through the inbox.
+        // Notes that recolour the score and notes that change only the keys are reported apart (the score is the slow one).
         var feedback = new List<double>();
+        var scoreFeedback = new List<double>();
+        var keysFeedback = new List<double>();
+        var scoreDraw = new List<double>();
+        var scoreSurface = new List<double>();
         var handle = new List<double>();
-        var scoreChanges = 0;
         const int PerfNotes = 20;
         for (var i = 0; i < PerfNotes; i++)
         {
@@ -325,8 +332,10 @@ public sealed partial class MainWindow
             var drawn = new List<long>();
             if (shown > 0)
             {
-                scoreChanges++;
-                drawn.Add((await PerfDrawOf(shown, $"note {i + 1}'s feedback", 1000)).At);
+                var pass = await PerfDrawOf(shown, $"note {i + 1}'s feedback", 1000);
+                drawn.Add(pass.At);
+                scoreDraw.Add(Math.Round(pass.DrawMs, 1));
+                scoreSurface.Add(Math.Round(pass.SurfaceMs, 1));
             }
 
             if (keysShown > 0)
@@ -334,15 +343,23 @@ public sealed partial class MainWindow
                 drawn.Add(await PerfKeysDrawOf(keysShown, $"note {i + 1}'s keys", 1000));
             }
 
-            feedback.Add(Ms(t, drawn.Max()));
+            var ms = Ms(t, drawn.Max());
+            feedback.Add(ms);
+            (shown > 0 ? scoreFeedback : keysFeedback).Add(ms);
             handle.Add(Math.Round(handled * 1000.0 / Stopwatch.Frequency, 2));
             await Task.Delay(50);
         }
-        feedback.Sort();
-        r["noteFeedbackMedianMs"] = feedback[feedback.Count / 2];
-        r["noteFeedbackMaxMs"] = feedback[^1];
+        r["noteFeedbackMedianMs"] = Median(feedback);
+        r["noteFeedbackMaxMs"] = feedback.Max();
+        // No such note: null (missing), never 0.
+        r["noteScoreFeedbackMedianMs"] = Median(scoreFeedback);
+        r["noteScoreFeedbackMaxMs"] = scoreFeedback.Count > 0 ? scoreFeedback.Max() : null;
+        r["noteKeysFeedbackMedianMs"] = Median(keysFeedback);
+        r["noteKeysFeedbackMaxMs"] = keysFeedback.Count > 0 ? keysFeedback.Max() : null;
+        r["noteScoreDrawMaxMs"] = scoreDraw.Count > 0 ? scoreDraw.Max() : null;
+        r["noteScoreSurfaceMaxMs"] = scoreSurface.Count > 0 ? scoreSurface.Max() : null;
         r["noteHandleMaxMs"] = handle.Max();
-        r["noteScoreChanges"] = scoreChanges;
+        r["noteScoreChanges"] = scoreFeedback.Count;
         r["noteUiBlockMs"] = PerfLag();
         _log.Info($"Perf {r["score"]}: {JsonSerializer.Serialize(r)}");
         return r;

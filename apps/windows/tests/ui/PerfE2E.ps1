@@ -4,36 +4,34 @@
 .DESCRIPTION
   Starts PianoCoach.exe in test mode (fake piano) with scratch data folders and PIANOCOACH_PERF_RUN, waits for the JSON
   it writes (MainWindow.Perf.cs: open, page turn, zoom, demo start, note → feedback, UI-thread block, memory), prints it
-  and appends a Markdown table to $GITHUB_STEP_SUMMARY when set. The run fails when the corpus or any number is missing
-  (only a one-page score has no page turn). With -Budgets, a number over its budget fails the run too.
-  -From checks and reports an earlier run's JSON without starting the app.
+  and appends a Markdown table to $GITHUB_STEP_SUMMARY when set. -Runs repeats the run (fresh data folders each time,
+  one JSON per run) and the table shows the median with the spread (min–max) of the runs; one run has no spread, so it
+  is reported as invalid. Every run must be complete: the corpus or any number missing fails (only a one-page score has
+  no page turn and a score whose notes all redrew it has no keys-only notes). With -Budgets, the worst run over a budget
+  fails too. -From checks and reports earlier runs' JSON without starting the app.
 .EXAMPLE
-  pwsh apps/windows/tests/ui/PerfE2E.ps1 -App out/PianoCoach/PianoCoach.exe -Json out/perf.json
+  pwsh apps/windows/tests/ui/PerfE2E.ps1 -App out/PianoCoach/PianoCoach.exe -Json out/perf/perf.json -Runs 3
 #>
 [CmdletBinding(DefaultParameterSetName = 'Run')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Run')][string]$App,
-    [Parameter(Mandatory, ParameterSetName = 'From')][string]$From,
+    [Parameter(ParameterSetName = 'Run')][ValidateRange(1, 10)][int]$Runs = 1,
+    [Parameter(Mandatory, ParameterSetName = 'From')][string[]]$From,
     [string]$Json = (Join-Path ([IO.Path]::GetTempPath()) "pianocoach-perf-$PID.json"),
     [switch]$Budgets
 )
 $ErrorActionPreference = 'Stop'
 
-if ($From) {
-    $Json = (Resolve-Path $From).Path
-}
-else {
-    $work = Join-Path ([IO.Path]::GetTempPath()) "pianocoach-perf-$PID"
+function Invoke-PerfRun([string]$out, [string]$work) {
     New-Item -ItemType Directory -Force $work | Out-Null
-    $Json = [IO.Path]::GetFullPath($Json)
-    New-Item -ItemType Directory -Force (Split-Path $Json) | Out-Null
-    Remove-Item $Json -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
+    Remove-Item $out -ErrorAction SilentlyContinue
 
     $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path $App).Path)
     $start.UseShellExecute = $false
     $start.WorkingDirectory = Split-Path $start.FileName
     $start.Environment['PIANOCOACH_FAKE_PIANO'] = '1'
-    $start.Environment['PIANOCOACH_PERF_RUN'] = $Json
+    $start.Environment['PIANOCOACH_PERF_RUN'] = $out
     foreach ($dir in 'DATA', 'HISTORY', 'SCORES') {
         $path = Join-Path $work $dir.ToLowerInvariant()
         New-Item -ItemType Directory -Force $path | Out-Null
@@ -44,9 +42,9 @@ else {
     $proc = [Diagnostics.Process]::Start($start)
     try {
         $until = (Get-Date).AddMinutes(10)
-        while (-not (Test-Path $Json)) {
-            if ($proc.HasExited) { throw "The app exited ($($proc.ExitCode)) before writing $Json" }
-            if ((Get-Date) -gt $until) { throw "Timed out waiting for $Json" }
+        while (-not (Test-Path $out)) {
+            if ($proc.HasExited) { throw "The app exited ($($proc.ExitCode)) before writing $out" }
+            if ((Get-Date) -gt $until) { throw "Timed out waiting for $out" }
             Start-Sleep -Milliseconds 500
         }
     }
@@ -55,16 +53,35 @@ else {
     }
 }
 
-$r = Get-Content $Json -Raw | ConvertFrom-Json
-Get-Content $Json -Raw | Write-Host
-if ($r.error) { throw "Perf run failed: $($r.error)" }
+if ($From) {
+    $files = @($From | ForEach-Object { (Resolve-Path $_).Path })
+}
+else {
+    $Json = [IO.Path]::GetFullPath($Json)
+    $files = if ($Runs -eq 1) { @($Json) } else {
+        @(1..$Runs | ForEach-Object { Join-Path (Split-Path $Json) ("{0}-{1}{2}" -f [IO.Path]::GetFileNameWithoutExtension($Json), $_, [IO.Path]::GetExtension($Json)) })
+    }
+    for ($i = 0; $i -lt $files.Count; $i++) {
+        Invoke-PerfRun $files[$i] (Join-Path ([IO.Path]::GetTempPath()) "pianocoach-perf-$PID-$($i + 1)")
+    }
+}
+
+$all = @(foreach ($f in $files) {
+        Get-Content $f -Raw | Write-Host
+        $run = Get-Content $f -Raw | ConvertFrom-Json
+        if ($run.error) { throw "Perf run failed ($f): $($run.error)" }
+        $run
+    })
 
 # Budgets (the user's targets): the heaviest score open < 1 s, page turn and zoom < 100 ms, note → feedback < 20 ms,
 # the UI thread never blocked > 100 ms.
 $budget = [ordered]@{
-    openMs = 1000; reopenMs = 1000; pageTurnMs = 100; zoomRelayoutMs = 100; noteFeedbackMaxMs = 20
+    openMs = 1000; reopenMs = 1000; pageTurnMs = 100; zoomRelayoutMs = 100
+    noteFeedbackMaxMs = 20; noteScoreFeedbackMaxMs = 20; noteKeysFeedbackMaxMs = 20
     openUiBlockMs = 100; reopenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
 }
+# Missing only when every note of the score redrew it (then there is no keys-only note to time).
+$keysOnly = 'noteKeysFeedbackMedianMs', 'noteKeysFeedbackMaxMs'
 function Get-PerfGaps($run, [string[]]$corpus, [string[]]$keys) {
     foreach ($k in 'coldStartMs', 'peakWorkingSetMb') { if ($null -eq $run.$k) { "$k is missing" } }
     $names = @($run.scores | ForEach-Object { $_.score })
@@ -72,16 +89,20 @@ function Get-PerfGaps($run, [string[]]$corpus, [string[]]$keys) {
     foreach ($s in @($run.scores)) {
         foreach ($k in $keys) {
             $onePageTurn = $k -eq 'pageTurnMs' -and $s.pages -eq 1
-            if ($null -eq $s.$k -and -not $onePageTurn) { "$($s.score) $k is missing" }
+            $allRedrew = $k -in $keysOnly -and $null -ne $s.noteScoreChanges -and $s.noteScoreChanges -eq 20
+            if ($null -eq $s.$k -and -not $onePageTurn -and -not $allRedrew) { "$($s.score) $k is missing" }
         }
     }
 }
 
-function Cell($score, $name) {
-    $v = $score.$name
-    if ($null -eq $v) { return '–' }
-    $over = $budget.Contains($name) -and $v -gt $budget[$name]
-    if ($over) { "**$v** ⚠" } else { "$v" }
+# A number across the runs: median (min–max); '–' when no run has it. One run has no spread (marked invalid).
+function Cell([object[]]$values, $name) {
+    $v = @($values | Where-Object { $null -ne $_ } | Sort-Object)
+    if ($v.Count -eq 0) { return '–' }
+    $median = $v[[int][Math]::Floor($v.Count / 2)]
+    $text = if ($all.Count -gt 1) { "$median ($($v[0])–$($v[-1]))" } else { "$median" }
+    $over = $budget.Contains($name) -and $v[-1] -gt $budget[$name]
+    if ($over) { "**$text** ⚠" } else { $text }
 }
 
 $columns = [ordered]@{
@@ -91,31 +112,42 @@ $columns = [ordered]@{
     'pageTurnMs' = 'page turn'; 'zoomFirstFrameMs' = 'zoom 1st frame'
     'zoomRelayoutMs' = 'zoom re-layout'; 'zoomTotalMs' = 'zoom total (incl. 250 ms debounce)'; 'zoomUiBlockMs' = 'zoom UI block'
     'demoStartMs' = 'demo start'; 'noteFeedbackMedianMs' = 'note → feedback p50'; 'noteFeedbackMaxMs' = 'note → feedback max'
+    'noteScoreFeedbackMedianMs' = 'score-redraw notes: feedback p50'; 'noteScoreFeedbackMaxMs' = 'score-redraw notes: feedback max'
+    'noteKeysFeedbackMedianMs' = 'keys-only notes: feedback p50'; 'noteKeysFeedbackMaxMs' = 'keys-only notes: feedback max'
+    'noteScoreDrawMaxMs' = 'score feedback draw max'; 'noteScoreSurfaceMaxMs' = 'score feedback surface open/close max'
     'noteHandleMaxMs' = 'note handling max'; 'noteScoreChanges' = 'notes that redrew the score (of 20)'; 'workingSetMb' = 'working set MB'
 }
-$names = ($r.scores | ForEach-Object { $_.score }) -join ' | '
-$rule = ($r.scores | ForEach-Object { '---:' }) -join '|'
+$first = $all[0]
+$names = ($first.scores | ForEach-Object { $_.score }) -join ' | '
+$rule = ($first.scores | ForEach-Object { '---:' }) -join '|'
+$spread = if ($all.Count -gt 1) { "median (min–max) of $($all.Count) runs" } else { '1 run: spread invalid (no repeat)' }
 $lines = @(
-    '### Windows performance (ms unless noted)', '',
-    "Cold start to first frame: **$($r.coldStartMs) ms**; peak working set: **$($r.peakWorkingSetMb) MB**.", '',
+    "### Windows performance (ms unless noted; $spread)", '',
+    "Cold start to first frame: **$(Cell @($all | ForEach-Object { $_.coldStartMs }) 'coldStartMs') ms**; peak working set: **$(Cell @($all | ForEach-Object { $_.peakWorkingSetMb }) 'peakWorkingSetMb') MB**.", '',
     "| metric | $names |",
     "|---|$rule|"
 )
 foreach ($c in $columns.GetEnumerator()) {
-    $cells = ($r.scores | ForEach-Object { Cell $_ $c.Key }) -join ' | '
-    $lines += "| $($c.Value) | $cells |"
+    $cells = for ($i = 0; $i -lt @($first.scores).Count; $i++) {
+        Cell @($all | ForEach-Object { @($_.scores)[$i].($c.Key) }) $c.Key
+    }
+    $lines += "| $($c.Value) | $($cells -join ' | ') |"
 }
-$lines += '', "Budgets: open and reopen < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over)."
+$lines += '', "Budgets (worst run): open and reopen < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
 $table = $lines -join "`n"
 Write-Host $table
 if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $table }
 
-# Fail closed: the fixed corpus in order, and every number for every score (MainWindow.Perf.cs PerfCorpus).
+# Fail closed: every run has the fixed corpus in order and every number for every score (MainWindow.Perf.cs PerfCorpus).
 $corpus = 'twinkle', 'debussy-clair-de-lune', 'chopin-nocturne-op9-no2', 'beethoven-moonlight-3'
-$missing = Get-PerfGaps $r $corpus ($columns.Keys + $budget.Keys | Select-Object -Unique)
+$missing = for ($i = 0; $i -lt $all.Count; $i++) {
+    Get-PerfGaps $all[$i] $corpus ($columns.Keys + $budget.Keys | Select-Object -Unique) | ForEach-Object { "run $($i + 1): $_" }
+}
 if ($missing) { throw "Incomplete perf run:`n$($missing -join "`n")" }
 
 if ($Budgets) {
-    $over = foreach ($s in $r.scores) { foreach ($k in $budget.Keys) { if ($null -ne $s.$k -and $s.$k -gt $budget[$k]) { "$($s.score) $k = $($s.$k) (budget $($budget[$k]))" } } }
+    $over = for ($i = 0; $i -lt $all.Count; $i++) {
+        foreach ($s in $all[$i].scores) { foreach ($k in $budget.Keys) { if ($null -ne $s.$k -and $s.$k -gt $budget[$k]) { "run $($i + 1): $($s.score) $k = $($s.$k) (budget $($budget[$k]))" } } }
+    }
     if ($over) { throw "Over budget:`n$($over -join "`n")" }
 }

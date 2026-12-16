@@ -246,6 +246,10 @@ public class UnitTests
         Assert.Equal((0.025, 0.6, 0.2, 0.3), (Math.Round(systems[0].Top, 3), Math.Round(systems[0].Bottom, 3), systems[0].StaffTop, systems[0].StaffBottom));
         // Second: the overshooting slur is cut at the first system's bottom staff line; the pedal mark (850) is included.
         Assert.Equal((0.3, 0.85, 0.6, 0.7), (Math.Round(systems[1].Top, 3), Math.Round(systems[1].Bottom, 3), systems[1].StaffTop, systems[1].StaffBottom));
+        // Each system's group is found by its box's index (ScoreView leaves systems outside a region undrawn), holding its measures.
+        var drawn = System.Xml.Linq.XDocument.Parse(page.Svg).Descendants().Where(e => e.Attribute("id") is not null).ToDictionary(e => (string)e.Attribute("id")!);
+        Assert.Equal("m1", drawn[SvgForDirect2D.SystemId(systems[0].Index)].Descendants().Single(e => (string?)e.Attribute("class") == "measure").Attribute("id")!.Value);
+        Assert.Equal("m2", drawn[SvgForDirect2D.SystemId(systems[1].Index)].Descendants().Single(e => (string?)e.Attribute("class") == "measure").Attribute("id")!.Value);
     }
 
     [Fact]

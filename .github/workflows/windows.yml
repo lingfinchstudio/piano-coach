@@ -119,8 +119,18 @@ jobs:
       - name: Performance report checks (fails closed on missing numbers)
         run: ./tests/ui/PerfE2E.Checks.ps1
 
-      - name: Performance (fixed corpus; table in the run summary)
-        run: ./tests/ui/PerfE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Json "${{ github.workspace }}/out/perf/perf.json"
+      - name: Keep crash dumps of the app (WER LocalDumps)
+        # A native crash (Win2D, Verovio) of a perf or UI run leaves a dump in out/dumps, uploaded below.
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\PianoCoach.exe'
+          New-Item -Path $key -Force | Out-Null
+          New-Item -ItemType Directory -Force "${{ github.workspace }}/out/dumps" | Out-Null
+          Set-ItemProperty $key -Name DumpFolder -Value "${{ github.workspace }}\out\dumps" -Type ExpandString
+          Set-ItemProperty $key -Name DumpType -Value 2 -Type DWord
+          Set-ItemProperty $key -Name DumpCount -Value 3 -Type DWord
+
+      - name: Performance (fixed corpus, 3 runs for the spread; table in the run summary)
+        run: ./tests/ui/PerfE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Json "${{ github.workspace }}/out/perf/perf.json" -Runs 3
 
       - name: UI end-to-end with the fake piano and score import (UI Automation)
         # A run that hangs prints where the app's threads are and the end of its log, then fails.
@@ -151,6 +161,14 @@ jobs:
           path: out/perf
           if-no-files-found: ignore
           retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-dumps
+          path: out/dumps
+          if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
