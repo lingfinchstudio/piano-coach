@@ -161,6 +161,9 @@ on 2026-12-15 (see [backlog](backlog.md)); "Apple gap" means the Apple app has n
 - **Take:** patterns 1–4 and 6–10. Pattern 5 (the app plays the other hand) changes R13.3 and D8 and waits for the
   user (gap G-L1). The rest are the basis of the redesign in [ux.md](ux.md) and the UX and PF increments in the
   backlog.
+- **Our own rule, not a pattern above:** a zoom shows at once, the engraved page scaled about the current system,
+  and the sharp re-engraved pages replace it in the background without moving the current note
+  ([ux.md](ux.md#stability-and-performance)); how the products above handle zoom was not reviewed.
 - **Keep our differences:** real engraved sheet music (Piano Marvel's position), any MIDI piano rather than one
   brand, your own MusicXML, offline with no account, local profiles, precise R6 timing and R10 hotspots, takes as
   MIDI, desktop and tablet first.
