@@ -486,6 +486,21 @@ try {
     Start-Sleep -Seconds 3
     (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to resume' | Out-Null
+    # 2b (M0 #399 R1): practice started again from the piece page (same score, same window size) while the piano plays.
+    # Leaving practice does not pause it, so notes recolour the score behind Detail: its canvas is loaded, visible and
+    # sized under a collapsed page, and drawing feedback into it there crashed the app natively. Stops once the goal is
+    # reached (a finished practice would start a new one from the piece page).
+    for ($round = 1; $round -le 3 -and (Text 'ProgressText') -notlike 'Finished*'; $round++) {
+        Click 'PracticeBack'
+        Wait-Until { Find-Once 'DetailStart' } 15 "the piece page (round $round)" | Out-Null
+        Start-Sleep -Milliseconds 1500
+        if ((Text 'ProgressText') -like 'Finished*') { Go-Page 'Practice'; break }
+        Click 'DetailStart'
+        $at = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass*' -or $t -like 'Finished*') { $t } } 15 "practice from the piece page (round $round)"
+        $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -ne $at) { $t } } 30 "the notes to advance practice (round $round)"
+        Check (-not $proc.HasExited -and [bool]$moved) "practice started again from the piece page runs on with the piano's notes (round ${round}: $moved)"
+    }
+    Shot 'r1-restart-from-detail' 800
     Go-Page 'Settings'
     Wait-Until { (Text 'ProgressText') -like 'Finished*' } 180 'the goal to be reached' | Out-Null
     $report = Text 'ReportText'
@@ -556,20 +571,6 @@ try {
     Close-Settings
     $resumed = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to resume'
     Check $resumed 'closing the settings resumes the practice'
-    # M0 #399 R1: practice started again from the piece page (same score, same window size) while the fake piano plays.
-    # The score stays loaded behind Detail, so its canvas is loaded, visible and sized under a collapsed page; feedback
-    # drawn into it then crashed the app natively. Three rounds, each with notes arriving and recoloured after the start.
-    for ($round = 1; $round -le 3; $round++) {
-        Click 'PracticeBack'
-        Wait-Until { Find-Once 'DetailStart' } 15 "the piece page (round $round)" | Out-Null
-        # Practice runs on behind the piece page (leaving it does not pause), so notes recolour the hidden score here.
-        Start-Sleep -Milliseconds 1500
-        Click 'DetailStart'
-        $at = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass*') { $t } } 15 "practice from the piece page (round $round)"
-        $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass*' -and $t -ne $at) { $t } } 30 "the notes to advance practice (round $round)"
-        Check (-not $proc.HasExited -and [bool]$moved) "practice started again from the piece page runs on with notes (round ${round}: $moved)"
-    }
-    Shot 'r1-restart-from-detail' 800
     # Layout at 1280×800 with the piano connected: the keyboard is folded away, the score takes at least 75% of the
     # window and at most 8 controls stay on screen.
     $hw = [IntPtr]$script:Window.Current.NativeWindowHandle
