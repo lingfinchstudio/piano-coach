@@ -24,6 +24,11 @@ def complete_score(**over):
     return s
 
 
+def rounds_of(score, n):
+    runs = {k: [score[k]] * n for k in score if perf_summary.repeated(k)}
+    return {**score, "rounds": n, "runs": runs}
+
+
 def run(report, *flags):
     with tempfile.TemporaryDirectory() as d:
         if report is not None:
@@ -48,13 +53,33 @@ class PerfSummaryTest(unittest.TestCase):
         self.assertEqual(run(report, "--enforce")[0], 1)
 
     def test_rounds_show_the_median_and_spread(self):
-        s = complete_score(
-            rounds=5, runs={"openFirstPageMs": [400, 900, 500, 450, 480]}
-        )
+        s = rounds_of(complete_score(), 5)
+        s["runs"]["openFirstPageMs"] = [400, 900, 500, 450, 480]
         code, out = run({"device": "x", "scores": [s]}, "--enforce")
         self.assertEqual(code, 0)
         self.assertIn("median of 5 rounds", out)
         self.assertIn("400–900", out)
+
+    def test_rounds_without_one_finite_time_per_round_are_incomplete(self):
+        def short(s):
+            s["runs"]["openFirstPageMs"].pop()
+
+        def nan(s):
+            s["runs"]["zoomFirstPageMs"][0] = float("nan")
+
+        cases = {
+            "fractional rounds": lambda s: s.update(rounds=1.5),
+            "no runs": lambda s: s.pop("runs"),
+            "a round missing": short,
+            "a round not finite": nan,
+        }
+        for name, spoil in cases.items():
+            s = rounds_of(complete_score(), 5)
+            spoil(s)
+            for flags in ((), ("--enforce",)):
+                with self.subTest(name, flags=flags):
+                    code, out = run({"scores": [s]}, *flags)
+                    self.assertEqual(code, 2, out)
 
     def test_invalid_data_fails_even_without_enforce(self):
         missing = complete_score()

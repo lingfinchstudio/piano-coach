@@ -6,7 +6,8 @@ Reads PERF_DIR/perf.json and PERF_DIR/coldstart.txt and prints the table, each v
 against its budget. When the benchmark measured several rounds, each time is the median of them
 and the spread of the slowest paths is shown. Exit codes:
   2  the data is invalid or incomplete (no perf.json, empty corpus, a budgeted metric missing or
-     not a finite number, fewer samples than requested). Always, with or without --enforce.
+     not a finite number, fewer samples than requested, a round count that is not a positive
+     whole number, a repeated time without one finite value per round). Always, with or without --enforce.
   1  a value is over its budget, only with --enforce.
   0  otherwise; without --enforce an over-budget value is reported but does not fail.
 
@@ -60,6 +61,30 @@ def finite(value):
     )
 
 
+def repeated(key):
+    """Times measured in every round; feedback is measured once, after the rounds."""
+    return key.endswith("Ms") and not key.startswith(("feedback", "peak"))
+
+
+def round_problems(s, rounds):
+    """Each repeated time of a several-round score must have one finite value per round."""
+    runs = s.get("runs")
+    if runs is None and rounds == 1:
+        return []
+    if not isinstance(runs, dict):
+        return [f"runs = {runs!r} for {rounds} rounds"]
+    found = []
+    for key, label, _ in METRICS:
+        if key not in s or not repeated(key):
+            continue
+        xs = runs.get(key)
+        if not isinstance(xs, list) or len(xs) != rounds:
+            found.append(f"{label}: {xs!r} for {rounds} rounds")
+        elif not all(finite(x) for x in xs):
+            found.append(f"{label}: a round is not a finite number ({xs!r})")
+    return found
+
+
 def problems(report):
     """Why the data cannot be trusted; empty when it is complete."""
     scores = report.get("scores") if isinstance(report, dict) else None
@@ -72,8 +97,10 @@ def problems(report):
             continue
         name = s.get("id", f"score {i}")
         rounds = s.get("rounds", 1)
-        if not finite(rounds) or rounds < 1:
+        if not finite(rounds) or rounds < 1 or rounds != int(rounds):
             found.append(f"{name}: rounds = {rounds!r}")
+        else:
+            found += [f"{name}: {p}" for p in round_problems(s, int(rounds))]
         for key, label, budget in METRICS:
             if key not in s:
                 if budget is not None:
