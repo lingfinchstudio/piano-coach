@@ -19,6 +19,7 @@ import io.github.lingshf.pianocoach.practice.PracticeController
 import io.github.lingshf.pianocoach.practice.TakeShelf
 import io.github.lingshf.pianocoach.practice.TakesState
 import io.github.lingshf.pianocoach.practice.TempoController
+import io.github.lingshf.pianocoach.score.EarlyPage
 import io.github.lingshf.pianocoach.score.FingeringStore
 import io.github.lingshf.pianocoach.score.FingeringView
 import io.github.lingshf.pianocoach.score.FirstPage
@@ -804,6 +805,7 @@ class AppCore(
         startDeferred = false
         practice.stop()
         stopTempo()
+        earlyFor = null
         _ui.update {
             it.copy(
                 selected = info,
@@ -828,14 +830,30 @@ class AppCore(
         }
         loadJob =
             scope.launch {
+                // The first page is shown while the rest of the score is read, for the view it is shown in (perf pass).
+                val v = viewport
+                val firstPage = CompletableDeferred<ScorePage>()
+                val showEarly =
+                    v?.let {
+                        launch {
+                            val page = firstPage.await()
+                            if (sel == selection && v == viewport && _ui.value.pages.isEmpty()) {
+                                earlyFor = v
+                                _ui.update { it.copy(earlyPages = listOf(page)) }
+                            }
+                        }
+                    }
+                val early = v?.let { EarlyPage(it.first, it.second, it.third) { page -> firstPage.complete(page) } }
                 val score =
                     try {
-                        backend.load(info, fingeringView(info))
+                        withContext(early ?: EmptyCoroutineContext) { backend.load(info, fingeringView(info)) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        if (sel == selection) _ui.update { it.copy(loading = false, error = e.message ?: "Could not load the score") }
+                        if (sel == selection) _ui.update { it.copy(loading = false, earlyPages = null, error = e.message ?: "Could not load the score") }
                         return@launch
+                    } finally {
+                        showEarly?.cancel()
                     }
                 if (sel != selection) return@launch
                 // The active profile's settings of this piece (AN31); another profile chosen meanwhile is waited for too.
@@ -1197,13 +1215,18 @@ class AppCore(
         }
     }
 
+    /** The view the page in [AppUiState.earlyPages] was drawn early for by the load, if it was. */
+    private var earlyFor: Triple<Int, Int, Int>? = null
+
     private fun render(v: Triple<Int, Int, Int>) {
         val score = loaded ?: return
         val sel = selection
 
         fun current() = sel == selection && v == viewport
         renderJob?.cancel()
-        _ui.update { it.copy(earlyPages = null) }
+        // The page drawn early by the load for this view stays until the render gives it again.
+        if (earlyFor != v) _ui.update { it.copy(earlyPages = null) }
+        earlyFor = null
         renderJob =
             scope.launch {
                 // A long score takes seconds to draw every page; the first is shown as soon as it is ready,

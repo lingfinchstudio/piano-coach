@@ -3,6 +3,9 @@ package io.github.lingshf.pianocoach.score
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -286,6 +289,20 @@ data class FingeringView(
  */
 class FirstPage(val onFirst: (ScorePage) -> Unit) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<FirstPage>
+}
+
+/**
+ * In the context of a [ScoreBackend.load], the view the score will be drawn for: the first page is laid out
+ * for it and told to [onFirst] before the timings are read, and a render for the same view reuses that
+ * layout and gives that page, the same object, as its first (perf pass). [onFirst] may be called on any thread.
+ */
+class EarlyPage(
+    val widthDp: Int,
+    val heightDp: Int,
+    val scale: Int,
+    val onFirst: (ScorePage) -> Unit,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<EarlyPage>
 }
 
 /** What the app needs from the Score context; [ScoreEngine] is the Verovio implementation. */
@@ -581,6 +598,9 @@ class ScoreEngine(
 
     /** The last score read and the last fingering drawn on it; only touched on [thread]. */
     private var rawCache: Pair<ScoreInfo, String>? = null
+
+    /** The options the toolkit's score is laid out with and the first page drawn early with them; reset by every load. */
+    private var laidOut: Pair<String, ScorePage?>? = null
     private var drawnCache: Triple<String, FingeringView, String>? = null
 
     private fun raw(info: ScoreInfo): String = rawCache?.takeIf { it.first == info }?.second ?: read(info).also { rawCache = info to it }
@@ -618,9 +638,16 @@ class ScoreEngine(
             // The performance is read while Verovio engraves (AN35); a rejected score still fails the load.
             val (engraved, performance) =
                 readWhile({ StageTimes.time("performance") { prepared.performance } }) {
-                    val tk = loadInto(info, xml, prepared.engraved)
-                    val timemap = StageTimes.time("timemap") { ExpectedEventBuilder.parseTimemap(tk.renderToTimemap(TIMEMAP_OPTIONS)) }
-                    Triple(tk, timemap, StageTimes.time("getMei") { tk.getMei() })
+                    coroutineScope {
+                        val tk = loadInto(info, xml, prepared.engraved)
+                        // Read before the layout: Verovio writes score-based MEI from a score not yet laid out.
+                        val meiXml = StageTimes.time("getMei") { tk.getMei() }
+                        // The first page is drawn before the timings are read, which it does not need (perf pass).
+                        val early = coroutineContext[EarlyPage]?.let { e -> drawEarly(tk, e, xml, fingering) }
+                        val timemap = StageTimes.time("timemap") { ExpectedEventBuilder.parseTimemap(tk.renderToTimemap(TIMEMAP_OPTIONS)) }
+                        early?.let { (options, page) -> laidOut = options to page.await() }
+                        Triple(tk, timemap, meiXml)
+                    }
                 }
             val (tk, timemap, meiXml) = engraved
             val mei = StageTimes.time("parseMei") { ExpectedEventBuilder.parseMei(meiXml, performance?.pianoPartId) }
@@ -660,6 +687,54 @@ class ScoreEngine(
             else -> Scales.parseId(info.asset)?.let { (key, octaves) -> Scales.musicXml(key, octaves) } ?: readBundled(info.asset)
         }
 
+    /** Lays [tk]'s score out for [e] and draws its first page, parsed on another thread and told to [e] when ready. */
+    private fun CoroutineScope.drawEarly(
+        tk: VerovioToolkit,
+        e: EarlyPage,
+        xml: String,
+        fingering: FingeringView,
+    ): Pair<String, Deferred<ScorePage?>> {
+        val options = layoutOptions(e.widthDp, e.heightDp, e.scale)
+        layOut(tk, options)
+        val svg = StageTimes.time("toSvg") { tk.renderToSvg(1) }
+        val colors = if (fingering.show) Fingering.colors(xml) else emptyMap()
+        return options to
+            async(Dispatchers.Default) {
+                // Render draws the page again if it could not be read here.
+                val page =
+                    try {
+                        StageTimes.time("pageLayout") { ScorePage.of(1, Fingering.colorSvg(svg, colors)) }
+                    } catch (x: CancellationException) {
+                        throw x
+                    } catch (x: Exception) {
+                        null
+                    }
+                page?.also(e.onFirst)
+            }
+    }
+
+    private fun layoutOptions(
+        widthDp: Int,
+        heightDp: Int,
+        scale: Int,
+    ): String =
+        """{"scale": $scale, "pageWidth": ${widthDp * 100 / scale}, "pageHeight": ${heightDp * 100 / scale},
+            |"adjustPageHeight": true, "breaks": "auto", "header": "none", "footer": "none", "svgViewBox": true,
+            |"pageMarginLeft": 20, "pageMarginRight": 20, "pageMarginTop": 20, "pageMarginBottom": 20,
+            |"svgAdditionalAttribute": ["fing@startid"]}
+        """.trimMargin()
+
+    private fun layOut(
+        tk: VerovioToolkit,
+        options: String,
+    ) {
+        StageTimes.time("layout") {
+            tk.setOptions(options)
+            tk.redoLayout("{}")
+        }
+        laidOut = options to null
+    }
+
     private fun loadInto(
         info: ScoreInfo,
         xml: String = read(info),
@@ -668,6 +743,7 @@ class ScoreEngine(
         val tk = toolkit()
         current = null
         heldXml = null
+        laidOut = null
         // Loaded without page breaks, Verovio does not lay the score out: render lays it out once, for the
         // screen. With breaks, loadData laid it out for its default page and render then did it again (perf pass).
         tk.setOptions("""{"xmlIdSeed": 1, "breaks": "none"}""")
@@ -696,24 +772,23 @@ class ScoreEngine(
             val xml = drawn(raw(score.info), fingering)
             // A newer load or another fingering may have replaced the toolkit's score; ids stay the same on reload.
             val tk = if (current === score && heldXml == xml) toolkit() else loadInto(score.info, xml).also { current = score }
-            val options =
-                """{"scale": $scale, "pageWidth": ${widthDp * 100 / scale}, "pageHeight": ${heightDp * 100 / scale},
-            |"adjustPageHeight": true, "breaks": "auto", "header": "none", "footer": "none", "svgViewBox": true,
-            |"pageMarginLeft": 20, "pageMarginRight": 20, "pageMarginTop": 20, "pageMarginBottom": 20,
-            |"svgAdditionalAttribute": ["fing@startid"]}
-                """.trimMargin()
-            StageTimes.time("layout") {
-                tk.setOptions(options)
-                tk.redoLayout("{}")
-            }
+            val options = layoutOptions(widthDp, heightDp, scale)
+            // Laid out already for this view, by the load or the last render; the early page is given once.
+            val early = laidOut?.takeIf { it.first == options }?.second
+            if (laidOut?.first == options) laidOut = options to null else layOut(tk, options)
             val colors = if (fingering.show) Fingering.colors(xml) else emptyMap()
             // Only Verovio's thread draws; each page is coloured and laid out on another while it draws the next (AN35).
             supervisorScope {
                 (1..tk.pageCount)
                     .map { n ->
-                        val svg = StageTimes.time("toSvg") { tk.renderToSvg(n) }
-                        async(Dispatchers.Default) {
-                            StageTimes.time("pageLayout") { ScorePage.of(n, Fingering.colorSvg(svg, colors)) }.also { if (n == 1) onFirst?.invoke(it) }
+                        if (n == 1 && early != null) {
+                            onFirst?.invoke(early)
+                            CompletableDeferred(early)
+                        } else {
+                            val svg = StageTimes.time("toSvg") { tk.renderToSvg(n) }
+                            async(Dispatchers.Default) {
+                                StageTimes.time("pageLayout") { ScorePage.of(n, Fingering.colorSvg(svg, colors)) }.also { if (n == 1) onFirst?.invoke(it) }
+                            }
                         }
                     }.map { it.await() }
             }

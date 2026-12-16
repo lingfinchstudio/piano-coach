@@ -3,6 +3,7 @@ package io.github.lingshf.pianocoach
 import io.github.lingshf.pianocoach.history.HistoryStore
 import io.github.lingshf.pianocoach.history.MemoryHistoryStore
 import io.github.lingshf.pianocoach.playback.Synth
+import io.github.lingshf.pianocoach.score.EarlyPage
 import io.github.lingshf.pianocoach.score.FingeringStore
 import io.github.lingshf.pianocoach.score.FingeringView
 import io.github.lingshf.pianocoach.score.FirstPage
@@ -123,7 +124,17 @@ class AppCoreTest {
             imported.remove(info)
         }
 
-        override suspend fun load(info: ScoreInfo) = CompletableDeferred<LoadedScore>().also { loads += info.asset to it }.await()
+        override suspend fun load(info: ScoreInfo): LoadedScore {
+            currentCoroutineContext()[EarlyPage]?.let { e ->
+                earlyViews += Triple(e.widthDp, e.heightDp, e.scale)
+                earlyLoad?.let(e.onFirst)
+            }
+            return CompletableDeferred<LoadedScore>().also { loads += info.asset to it }.await()
+        }
+
+        /** A first page to tell the caller of [load] while the score is read, and the views it was asked for. */
+        var earlyLoad: ScorePage? = null
+        val earlyViews = mutableListOf<Triple<Int, Int, Int>>()
 
         override suspend fun render(
             score: LoadedScore,
@@ -641,6 +652,41 @@ class AppCoreTest {
             assertNull(done.earlyPages)
             assertEquals(listOf(first, rest), done.shownPages)
             assertEquals("the first page keeps its engraving, so it is not drawn again", shown.shownEngraving, done.shownEngraving)
+        }
+
+    @Test
+    fun theFirstPageDrawnWhileTheScoreIsReadIsShownUntilTheRenderGivesItAgain() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = harness(twinkle, cMajor)
+            h.backend.svgs = listOf(File(fixtures, "verovio/twinkle.page1.svg").readText())
+            h.backend.finishLoad(twinkle)
+            runCurrent()
+            h.core.setViewport(800, 600, 40)
+            runCurrent()
+            h.backend.svgs = null
+
+            val first = ScorePage.of(1, File(fixtures, "verovio/twinkle.page1.svg").readText())
+            h.backend.earlyLoad = first
+            h.core.practise(cMajor.info)
+            runCurrent()
+            assertEquals(listOf(Triple(800, 600, 40)), h.backend.earlyViews)
+            val reading = h.core.ui.value
+            assertTrue(reading.loading)
+            assertEquals(listOf(first), reading.shownPages)
+
+            h.backend.finishLoad(cMajor)
+            runCurrent()
+            assertEquals("kept while the render for the same view runs", listOf(first), h.core.ui.value.shownPages)
+            val rest = ScorePage("p2")
+            h.backend.renders
+                .last()
+                .second
+                .complete(listOf(first, rest))
+            runCurrent()
+            val done = h.core.ui.value
+            assertNull(done.earlyPages)
+            assertEquals(listOf(first, rest), done.shownPages)
+            assertEquals("the first page keeps its engraving, so it is not drawn again", reading.shownEngraving, done.shownEngraving)
         }
 
     @Test
