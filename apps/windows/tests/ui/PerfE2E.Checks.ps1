@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Checks that PerfE2E.ps1 fails closed: a complete run passes (over budget too, without -Budgets), while a missing
-  number, an empty or partial corpus, or a missing page turn fails. Runs PerfE2E.ps1 -From on made-up runs; no app.
+  number, an empty or partial corpus, a missing page turn, or an open timed from the wrong stage fails. Runs PerfE2E.ps1 -From on made-up runs; no app.
 #>
 $ErrorActionPreference = 'Stop'
 $script = Join-Path $PSScriptRoot 'PerfE2E.ps1'
@@ -14,6 +14,10 @@ function Score($name, $pages) {
         'pageTurnMs', 'pageTurnUiBlockMs', 'zoomFirstFrameMs', 'zoomRelayoutMs', 'zoomTotalMs', 'zoomUiBlockMs',
         'demoFirstNoteMs', 'demoStartMs', 'demoUiBlockMs', 'noteFeedbackMedianMs', 'noteFeedbackMaxMs', 'noteHandleMaxMs', 'noteUiBlockMs') {
         $s[$k] = 10
+    }
+    foreach ($p in 'open', 'reopen') {
+        $s["${p}FirstPageMs"] = 5; $s["${p}EarlyPage"] = $p -eq 'open'; $s["${p}EarlyGeneration"] = $p -eq 'open' ? 3 : -1
+        $s["${p}CommittedGeneration"] = 7; $s["${p}DrawGeneration"] = 8; $s["${p}DrawEarly"] = $false
     }
     if ($pages -eq 1) { $s.pageTurnMs = $null }
     $s
@@ -42,6 +46,16 @@ $r = Run; $r.coldStartMs = $null
 $cases['missing cold start'] = @{ Run = $r; Pass = $false }
 $r = Run; $r.scores[1].reopenMs = $null
 $cases['missing reopen'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[3].openDrawEarly = $true; $r.scores[3].openDrawGeneration = 3
+$cases['open timed from the early page'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[3].openDrawGeneration = 6
+$cases['open timed before commit'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[3].openEarlyGeneration = 7
+$cases['early page not before commit'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[3].openFirstPageMs = 20
+$cases['first page after whole score'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[0].openDrawGeneration = $null
+$cases['missing open stage'] = @{ Run = $r; Pass = $false }
 
 $failed = 0
 foreach ($c in $cases.GetEnumerator()) {

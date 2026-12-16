@@ -78,6 +78,30 @@ public sealed class LayoutCacheTests : IDisposable
     // A file that reads well but holds damaged text: one bad leading character in what is then parsed.
     private static string Spoil(string text) => "!" + text[1..];
 
+    [Fact]
+    public void VerovioGivesTheFirstPageEarlyAndTheSameAsTheScoresFirstPage()
+    {
+        if (!VerovioTests.Init.Value)
+        {
+            return;
+        }
+
+        using var tk = new VerovioToolkit(Path.Combine(VerovioTests.Dir!, "data"));
+        var xml = LibraryCatalogTests.Xml("beethoven-moonlight-3");
+        var cache = new LayoutCache(_dir);
+        var early = new List<SvgForDirect2D.Page>();
+        var doc = ScoreDocument.Load(tk, xml, 1800, cache: cache, firstPage: early.Add);
+        var page = Assert.Single(early);
+        Assert.Same(doc.Pages[0], page);
+        Assert.True(doc.Pages.Count > 1);
+        // Drawn before the timemap, yet the page Verovio draws once the whole score is laid out (no fingering here).
+        Assert.Equal(JsonSerializer.Serialize(SvgForDirect2D.Normalize(tk.RenderToSvg(1))), JsonSerializer.Serialize(page));
+
+        // A kept layout opens whole at once: there is no early page.
+        ScoreDocument.Load(tk, xml, 1800, cache: cache, firstPage: early.Add);
+        Assert.Single(early);
+    }
+
     public static TheoryData<string> Parts => ["timemap", "mei"];
 
     // One bit changed in the middle (in a page's SVG for a layout of a long score): the hash no longer matches.

@@ -33,12 +33,16 @@ public sealed class ScoreDocument
     public static int PageWidthFor(double pixels) => (int)Math.Clamp(Math.Round(pixels * 100 / Scale), 500, 60000);
 
     /// <param name="pageWidth">Verovio page width in its units (default page is 2100).</param>
+    /// <param name="firstPage">
+    /// When Verovio lays the score out (it was not kept), given its first page as soon as that is drawn, before the
+    /// timeline and the other pages; it is the same page as <see cref="Pages"/>[0]. Called on the loading thread.
+    /// </param>
     /// <param name="cache">
     /// Where Verovio's output for this score and layout is kept: when it is there and usable, Verovio does not load, lay
     /// out or render the score (only its version is asked, for the key), unless the score needs a pitch only Verovio
     /// knows; otherwise (missing, unreadable or damaged: then it is removed) it is laid out afresh and put there.
     /// </param>
-    public static ScoreDocument Load(VerovioToolkit toolkit, string musicXml, int pageWidth = 2100, int scale = Scale, LayoutCache? cache = null)
+    public static ScoreDocument Load(VerovioToolkit toolkit, string musicXml, int pageWidth = 2100, int scale = Scale, LayoutCache? cache = null, Action<SvgForDirect2D.Page>? firstPage = null)
     {
         var key = cache is null ? null : LayoutCache.KeyFor(musicXml, LayoutOptions(pageWidth, scale).ToJsonString(), toolkit.Version);
         if (key is not null && cache!.TryRead(key) is { } layout)
@@ -53,12 +57,19 @@ public sealed class ScoreDocument
 
         SetLayout(toolkit, pageWidth, scale);
         toolkit.LoadData(VerovioToolkit.StaffCountsUpFront(musicXml));
+        var fingers = FingersOf(toolkit.ResourcePath, musicXml);
+        var first = toolkit.PageCount > 0 ? SvgForDirect2D.Normalize(toolkit.RenderToSvg(1), fingers) : null;
+        if (first is not null)
+        {
+            firstPage?.Invoke(first);
+        }
+
         var timemap = toolkit.RenderToTimemap();
         var mei = toolkit.GetMei();
         var pitches = new Dictionary<string, int>(StringComparer.Ordinal);
         var timeline = ScoreTimeline.Parse(timemap, mei, id => pitches[id] = toolkit.GetMidiPitch(id), musicXml);
-        var svgs = Enumerable.Range(1, toolkit.PageCount).Select(toolkit.RenderToSvg).ToList();
-        var pages = Normalize(toolkit.ResourcePath, musicXml, svgs);
+        var svgs = Enumerable.Range(2, Math.Max(0, toolkit.PageCount - 1)).Select(toolkit.RenderToSvg).ToList();
+        List<SvgForDirect2D.Page> pages = first is null ? [] : [first, .. Normalize(fingers, svgs)];
         var undrawn = new Dictionary<string, int>(StringComparer.Ordinal);
         var map = PageMap(timeline, pages, id => undrawn[id] = toolkit.GetPageWithElement(id) - 1);
         if (key is not null)
@@ -165,13 +176,16 @@ public sealed class ScoreDocument
 
 
     // Pages are normalized side by side (no Verovio call), kept in order.
-    private static List<SvgForDirect2D.Page> Normalize(string resourcePath, string musicXml, IReadOnlyList<string> svgs)
-    {
-        var fingers = musicXml.Contains("<fingering", StringComparison.Ordinal)
+    private static List<SvgForDirect2D.Page> Normalize(string resourcePath, string musicXml, IReadOnlyList<string> svgs) =>
+        Normalize(FingersOf(resourcePath, musicXml), svgs);
+
+    private static List<SvgForDirect2D.Page> Normalize(FingerGlyphs? fingers, IReadOnlyList<string> svgs) =>
+        [.. svgs.AsParallel().AsOrdered().Select(svg => SvgForDirect2D.Normalize(svg, fingers))];
+
+    private static FingerGlyphs? FingersOf(string resourcePath, string musicXml) =>
+        musicXml.Contains("<fingering", StringComparison.Ordinal)
             ? FingerGlyphs.Load(resourcePath)?.WithColors(FingerColors(musicXml))
             : null;
-        return [.. svgs.AsParallel().AsOrdered().Select(svg => SvgForDirect2D.Normalize(svg, fingers))];
-    }
 
     // The colour of each note's fingering that has one (see Fingering.Decorate), by note id.
     private static Dictionary<string, string> FingerColors(string musicXml)

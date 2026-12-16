@@ -25,6 +25,7 @@ public sealed partial class MainWindow
     private double _perfLoadMs;
     private long _perfCommittedAt;
     private long _perfCommittedGeneration;
+    private long _perfEarlyGeneration = -1;
     private readonly List<ScoreDrawn> _perfDraws = [];
     private readonly List<(long Started, long At, long Generation)> _perfLayouts = [];
     private long _perfMaxLag;
@@ -103,6 +104,10 @@ public sealed partial class MainWindow
                 await Task.Delay(500);
                 var (t0, first) = await PerfOpenAsync(corpus[i]);
                 results[i]["reopenMs"] = Ms(t0, first.At);
+                foreach (var (k, v) in PerfOpenStages("reopen", t0, first))
+                {
+                    results[i][k] = v;
+                }
                 results[i]["reopenUiBlockMs"] = PerfLag();
             }
         }
@@ -143,19 +148,20 @@ public sealed partial class MainWindow
         }
     }
 
-    // The first drawing pass that drew content generation `generation` (or later); none within timeoutMs fails the run.
+    // The first drawing pass that drew the score at content generation `generation` (or later), never an early page
+    // (ScoreDraws.Final); none within timeoutMs fails the run.
     private async Task<ScoreDrawn> PerfDrawOf(long generation, string what, int timeoutMs = 10_000)
     {
         try
         {
-            await PerfWait(() => _perfDraws.Any(d => d.Generation >= generation), timeoutMs);
+            await PerfWait(() => ScoreDraws.Final(_perfDraws, generation) is not null, timeoutMs);
         }
         catch (TimeoutException)
         {
             throw new TimeoutException($"Perf run: {what} was never drawn");
         }
 
-        return _perfDraws.First(d => d.Generation >= generation);
+        return ScoreDraws.Final(_perfDraws, generation)!.Value;
     }
 
     // The score's content generation after a change made since `before`; no change fails the run.
@@ -173,6 +179,7 @@ public sealed partial class MainWindow
     private async Task<(long Asked, ScoreDrawn First)> PerfOpenAsync(ScoreEntry entry)
     {
         _perfDraws.Clear();
+        _perfEarlyGeneration = -1;
         PerfLag();
         var t0 = Stopwatch.GetTimestamp();
         OpenPractice(entry);
@@ -185,6 +192,21 @@ public sealed partial class MainWindow
         return (t0, await PerfDrawOf(_perfCommittedGeneration, "the first page"));
     }
 
+    // How an open was drawn: the score's own first draw and, when Verovio laid it out, the early first page before it.
+    private Dictionary<string, object?> PerfOpenStages(string prefix, long t0, ScoreDrawn first)
+    {
+        var early = ScoreDraws.EarlyPage(_perfDraws, _perfEarlyGeneration);
+        return new()
+        {
+            [$"{prefix}FirstPageMs"] = Ms(t0, (early ?? first).At),
+            [$"{prefix}EarlyPage"] = early is not null,
+            [$"{prefix}EarlyGeneration"] = _perfEarlyGeneration,
+            [$"{prefix}CommittedGeneration"] = _perfCommittedGeneration,
+            [$"{prefix}DrawGeneration"] = first.Generation,
+            [$"{prefix}DrawEarly"] = first.Early,
+        };
+    }
+
     private async Task<Dictionary<string, object?>> PerfScoreAsync(ScoreEntry entry)
     {
         var r = new Dictionary<string, object?> { ["score"] = Path.GetFileNameWithoutExtension(entry.Path) };
@@ -194,6 +216,10 @@ public sealed partial class MainWindow
         var (t0, first) = await PerfOpenAsync(entry);
         var committed = _perfCommittedAt;
         r["openMs"] = Ms(t0, first.At);
+        foreach (var (k, v) in PerfOpenStages("open", t0, first))
+        {
+            r[k] = v;
+        }
         r["verovioLoadMs"] = Math.Round(_perfLoadMs, 1);
         r["commitMs"] = Ms(t0, committed);
         r["firstDrawMs"] = Math.Round(first.DrawMs, 1);
