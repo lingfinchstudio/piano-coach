@@ -23,6 +23,7 @@ public sealed partial class MainWindow
     private static readonly JsonSerializerOptions PerfJson = new() { WriteIndented = true };
 
     private double _perfLoadMs;
+    private int _perfLoadWidth;
     private long _perfCommittedAt;
     private long _perfCommittedGeneration;
     private readonly List<ScoreDrawn> _perfDraws = [];
@@ -199,6 +200,7 @@ public sealed partial class MainWindow
         await Task.Delay(3000);
         r["openUiBlockMs"] = PerfLag();
         r["checkPageWidth"] = checkWidth;
+        r["openLoadPageWidth"] = _perfLoadWidth;
         r["openPageWidth"] = Score.WantedPageWidth;
         r["layoutsWritten"] = await Task.Run(Kept) - kept;
         r["relayouts"] = _perfLayouts.Count - layoutsBefore;

@@ -23,7 +23,7 @@ function Score($name, $pages) {
 function Run() {
     [ordered]@{
         coldStartMs = 1000; peakWorkingSetMb = 300; error = $null
-        freshImport = [ordered]@{ score = 'beethoven-moonlight-3'; checkMs = 2000; openMs = 300; verovioLoadMs = 50; openUiBlockMs = 40; checkPageWidth = 2400; openPageWidth = 2400; layoutsWritten = 0; relayouts = 0 }
+        freshImport = [ordered]@{ score = 'beethoven-moonlight-3'; checkMs = 2000; openMs = 300; verovioLoadMs = 50; openUiBlockMs = 40; checkPageWidth = 2400; openLoadPageWidth = 2400; openPageWidth = 2397; layoutsWritten = 0; relayouts = 0 }
         scores = @((Score 'twinkle' 1), (Score 'debussy-clair-de-lune' 4), (Score 'chopin-nocturne-op9-no2' 3), (Score 'beethoven-moonlight-3' 11))
     }
 }

@@ -183,6 +183,9 @@ public sealed partial class ScoreView : UserControl
     /// <summary>Zoom in percent (<see cref="ScoreZoom.Min"/>–<see cref="ScoreZoom.Max"/>).</summary>
     public int ZoomPercent => _zoom;
 
+    /// <summary>Whether a layout <paramref name="laidOut"/> units wide still fits a view that wants <paramref name="wanted"/> (it is kept, not laid out again).</summary>
+    public static bool Fits(int wanted, int laidOut) => Math.Abs(wanted - laidOut) <= Math.Max(10, laidOut / 100);
+
     /// <summary>The Verovio page width (its units) that fills the view's width at the current zoom.</summary>
     public int WantedPageWidth => ScoreDocument.PageWidthFor(Width0 * 100 / _zoom);
 
@@ -291,7 +294,7 @@ public sealed partial class ScoreView : UserControl
             return;
         }
 
-        if (Math.Abs(WantedPageWidth - _laidOutWidth) <= Math.Max(10, _laidOutWidth / 100))
+        if (Fits(WantedPageWidth, _laidOutWidth))
         {
             _renderTimer?.Stop();
             return;

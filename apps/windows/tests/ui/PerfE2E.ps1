@@ -82,11 +82,12 @@ $budget = [ordered]@{
     openUiBlockMs = 100; reopenUiBlockMs = 100; importedOpenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
 }
 # A fresh launch's library import, then its first open (MainWindow.Perf.cs PerfFreshImportAsync).
-$freshKeys = 'checkMs', 'openMs', 'verovioLoadMs', 'openUiBlockMs', 'checkPageWidth', 'openPageWidth', 'layoutsWritten', 'relayouts'
-# Its first open must draw the layout the import check kept, at the width it draws: anything else is a failure, not a number.
+$freshKeys = 'checkMs', 'openMs', 'verovioLoadMs', 'openUiBlockMs', 'checkPageWidth', 'openLoadPageWidth', 'openPageWidth', 'layoutsWritten', 'relayouts'
+# Its first open must draw the layout the import check kept, at a width the view keeps (ScoreView.Fits: within 10 units or 1%,
+# layout rounding): anything else is a failure, not a number.
 function Get-FreshImportFaults($fresh) {
     if ($null -eq $fresh) { return }
-    if ($null -ne $fresh.checkPageWidth -and $fresh.checkPageWidth -ne $fresh.openPageWidth) { "the import check laid out at page width $($fresh.checkPageWidth), the open draws $($fresh.openPageWidth)" }
+    if ($null -ne $fresh.checkPageWidth -and $null -ne $fresh.openPageWidth -and [Math]::Abs($fresh.openPageWidth - $fresh.checkPageWidth) -gt [Math]::Max(10, [Math]::Floor($fresh.checkPageWidth / 100))) { "the import check laid out at page width $($fresh.checkPageWidth), the open draws $($fresh.openPageWidth)" }
     if ($fresh.layoutsWritten -gt 0) { "the first open missed the kept layout ($($fresh.layoutsWritten) written)" }
     if ($fresh.relayouts -gt 0) { "the first open laid the score out again ($($fresh.relayouts) times)" }
 }
@@ -146,7 +147,7 @@ foreach ($c in $columns.GetEnumerator()) {
     $lines += "| $($c.Value) | $($cells -join ' | ') |"
 }
 $f = { param($k) Cell @($all | ForEach-Object { $_.freshImport.$k }) $k }
-$lines += '', "Fresh launch → library import → first open ($($first.freshImport.score)): check $(& $f 'checkMs') ms, open → first page $(& $f 'openMs') ms (Verovio load $(& $f 'verovioLoadMs')), UI block $(& $f 'openUiBlockMs') ms; page width check/open $(& $f 'checkPageWidth')/$(& $f 'openPageWidth'), layouts written $(& $f 'layoutsWritten'), re-layouts $(& $f 'relayouts')."
+$lines += '', "Fresh launch → library import → first open ($($first.freshImport.score)): check $(& $f 'checkMs') ms, open → first page $(& $f 'openMs') ms (Verovio load $(& $f 'verovioLoadMs')), UI block $(& $f 'openUiBlockMs') ms; page width check/open load/view $(& $f 'checkPageWidth')/$(& $f 'openLoadPageWidth')/$(& $f 'openPageWidth'), layouts written $(& $f 'layoutsWritten'), re-layouts $(& $f 'relayouts')."
 $lines += '', "Budgets (worst run): open, reopen and first open after import < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
 $table = $lines -join "`n"
 Write-Host $table
