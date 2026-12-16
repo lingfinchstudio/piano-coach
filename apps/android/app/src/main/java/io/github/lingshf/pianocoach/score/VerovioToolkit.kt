@@ -2,7 +2,7 @@ package io.github.lingshf.pianocoach.score
 
 /**
  * Kotlin handle to a Verovio toolkit in libverovio.so (via the thin libpianocoach_score.so bridge).
- * Not thread-safe: use one instance from one thread.
+ * Not thread-safe: use one instance from one thread. After [close] every call throws, never reaching native code.
  */
 class VerovioToolkit(resourcePath: String) : AutoCloseable {
     private var ptr: Long = nativeCreate(resourcePath)
@@ -11,25 +11,27 @@ class VerovioToolkit(resourcePath: String) : AutoCloseable {
         check(ptr != 0L) { "Verovio could not start" }
     }
 
-    val version: String get() = nativeVersion(ptr)
+    private val handle: Long get() = ptr.also { check(it != 0L) { "The Verovio toolkit is closed" } }
 
-    fun setOptions(json: String): Boolean = nativeSetOptions(ptr, json)
+    val version: String get() = nativeVersion(handle)
 
-    fun loadData(data: String): Boolean = nativeLoadData(ptr, data)
+    fun setOptions(json: String): Boolean = nativeSetOptions(handle, json)
 
-    fun redoLayout(json: String) = nativeRedoLayout(ptr, json)
+    fun loadData(data: String): Boolean = nativeLoadData(handle, data)
 
-    val pageCount: Int get() = nativePageCount(ptr)
+    fun redoLayout(json: String) = nativeRedoLayout(handle, json)
 
-    fun renderToSvg(page: Int): String = nativeRenderToSvg(ptr, page)
+    val pageCount: Int get() = nativePageCount(handle)
 
-    fun renderToTimemap(json: String): String = nativeRenderToTimemap(ptr, json)
+    fun renderToSvg(page: Int): String = nativeRenderToSvg(handle, page)
 
-    fun getMei(json: String = "{}"): String = nativeGetMei(ptr, json)
+    fun renderToTimemap(json: String): String = nativeRenderToTimemap(handle, json)
 
-    fun getMidiValuesForElement(id: String): String = nativeGetMidiValues(ptr, id)
+    fun getMei(json: String = "{}"): String = nativeGetMei(handle, json)
 
-    fun pageWithElement(id: String): Int = nativePageWithElement(ptr, id)
+    fun getMidiValuesForElement(id: String): String = nativeGetMidiValues(handle, id)
+
+    fun pageWithElement(id: String): Int = nativePageWithElement(handle, id)
 
     override fun close() {
         if (ptr != 0L) nativeDestroy(ptr)

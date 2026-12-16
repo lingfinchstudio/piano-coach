@@ -383,6 +383,8 @@ class ScoreEngine(
     /** Engraves note reading prompts, so the practice score in [toolkit] is never reloaded for them. */
     private var drillToolkit: VerovioToolkit? = null
 
+    @Volatile private var closed = false
+
     /** The score the toolkit holds now; only touched on [thread]. */
     private var current: LoadedScore? = null
 
@@ -636,6 +638,15 @@ class ScoreEngine(
             LoadedScore(info, timemap, mei, pitches, performance).also { current = it }
         }
 
+    /** Verovio's MEI of [info] as [load] gets it, and the piano part R8 chose; tests compare MEI readings on it (A1). */
+    internal suspend fun meiOf(info: ScoreInfo): Pair<String, String?> =
+        withContext(thread) {
+            val prepared = PreparedScore.of(read(info), FingeringView.OFF.marks, FingeringView.OFF.display)
+            val tk = loadInto(info, prepared.drawn, prepared.engraved)
+            tk.renderToTimemap(TIMEMAP_OPTIONS)
+            tk.getMei() to runCatching { prepared.performance?.pianoPartId }.getOrNull()
+        }
+
     /** Verovio's own pitch for each of [ids] in the loaded score; tests check the MEI pitches against it. */
     internal suspend fun verovioPitches(ids: Collection<String>): Map<String, Int> =
         withContext(thread) {
@@ -730,6 +741,7 @@ class ScoreEngine(
         scale: Int,
     ): String? =
         withContext(thread) {
+            check(!closed) { "The score engine is closed" }
             val tk = drillToolkit ?: VerovioToolkit(unpackResources().absolutePath).also { drillToolkit = it }
             tk.setOptions(
                 """{"scale": $scale, "adjustPageWidth": true, "adjustPageHeight": true, "header": "none", "footer": "none",
@@ -740,8 +752,27 @@ class ScoreEngine(
             tk.renderToSvg(1)
         }
 
-    private fun toolkit(): VerovioToolkit =
-        toolkit ?: StageTimes.time("toolkit") { VerovioToolkit(StageTimes.time("unpack") { unpackResources() }.absolutePath) }.also { toolkit = it }
+    private fun toolkit(): VerovioToolkit {
+        check(!closed) { "The score engine is closed" }
+        return toolkit ?: StageTimes.time("toolkit") { VerovioToolkit(StageTimes.time("unpack") { unpackResources() }.absolutePath) }.also { toolkit = it }
+    }
+
+    /**
+     * Frees both toolkits and stops Verovio's thread once the work already queued on it has run, without
+     * waiting for it. The ViewModel calls this when it is cleared; each engine used to keep its thread and
+     * toolkits (A1). Work reaching the thread afterwards fails rather than touch a freed toolkit.
+     */
+    fun close() {
+        if (closed) return
+        closed = true
+        thread.executor.execute {
+            toolkit?.close()
+            toolkit = null
+            drillToolkit?.close()
+            drillToolkit = null
+        }
+        thread.close()
+    }
 
     /** Verovio reads its fonts from a directory, so the bundled data is copied out of the APK once. */
     private fun unpackResources(): File {

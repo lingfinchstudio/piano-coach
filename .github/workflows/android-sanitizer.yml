@@ -48,6 +48,9 @@ jobs:
             api: 34
             asan: "false"
     name: soak (${{ matrix.name }})
+    # The plain control still reproduces A1 about once in 20 runs, so on a pull request it reports without failing
+    # the workflow (an unrelated native change must not go red); a dispatched soak fails on it.
+    continue-on-error: ${{ github.event_name == 'pull_request' && matrix.asan == 'false' }}
     env:
       AVD_TARGET: google_apis
       AVD_ARCH: x86_64

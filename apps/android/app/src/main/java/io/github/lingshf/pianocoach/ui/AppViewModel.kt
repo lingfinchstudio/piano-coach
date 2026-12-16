@@ -152,5 +152,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         core.close()
         midi.close()
         demoThread.close()
+        engine.close()
     }
 }
