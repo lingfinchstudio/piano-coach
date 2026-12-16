@@ -5,7 +5,8 @@ import os
 /// Where the main thread is during a long stall, for the benchmark (`PerfProbe`, on only when it is): once the main
 /// thread has been busy for `threshold` without waiting for events, its stack is sampled every `interval`; when the
 /// stall ends, one `stallStack` record gives the frames most samples share (`hot`, most shared and nearest the leaf
-/// first) and one sample in full (`stack`, leaf first). A stall still going after `ongoing` is also written once while
+/// first), the frames most samples were in near their leaf (`leaves`: where the time went, past the shared callers)
+/// and one sample in full (`stack`, leaf first). A stall still going after `ongoing` is also written once while
 /// it lasts (`"ongoing": true`), so a main thread that hangs for good is caught too. Stacks are walked through frame
 /// pointers, on arm64 only (the CI simulators and Apple silicon Macs); elsewhere nothing is sampled.
 ///
@@ -18,6 +19,10 @@ final class PerfStackSampler: @unchecked Sendable {
     static let interval: UInt64 = 50_000_000
     static let maxDepth = 96
     static let maxSamples = 200
+    /// `hot` and `leaves` keep this many frames; a frame within `leafDepth` of a sample's leaf counts toward `leaves`.
+    static let hotFrames = 80
+    static let leafFrames = 25
+    static let leafDepth = 10
     /// A stall still going after this is reported once while it lasts (`ongoing`), in case it never ends.
     static let ongoing: UInt64 = 3_000_000_000
 
@@ -116,7 +121,9 @@ final class PerfStackSampler: @unchecked Sendable {
         let stacks = samples.map { trace in trace.enumerated().map { Self.symbol($0.element, leaf: $0.offset == 0) } }
         var counts: [String: Int] = [:]
         var depths: [String: Int] = [:]
+        var near: [String: Int] = [:]
         for stack in stacks {
+            for frame in Set(stack.prefix(Self.leafDepth)) { near[frame, default: 0] += 1 }
             for (depth, frame) in stack.enumerated() where depth < depths[frame, default: .max] {
                 depths[frame] = depth
             }
@@ -127,7 +134,8 @@ final class PerfStackSampler: @unchecked Sendable {
         }
         sink([
             "metric": "stallStack", "phase": phase(), "ms": ms, "samples": stacks.count, "ongoing": ongoing,
-            "hot": hot.prefix(30).map { "\($0.value) \($0.key)" },
+            "hot": hot.prefix(Self.hotFrames).map { "\($0.value) \($0.key)" },
+            "leaves": near.sorted { $0.value > $1.value }.prefix(Self.leafFrames).map { "\($0.value) \($0.key)" },
             "stack": Array(stacks[stacks.count / 2].prefix(48)),
         ])
     }

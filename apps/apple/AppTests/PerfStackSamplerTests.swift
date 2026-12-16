@@ -40,6 +40,8 @@ final class PerfStackSamplerTests: XCTestCase {
         let hot = try XCTUnwrap(stall["hot"] as? [String])
         XCTAssertTrue(stack.contains { $0.contains("spinMainThread") }, "\(stack)")
         XCTAssertTrue(hot.contains { $0.contains("spinMainThread") }, "\(hot)")
+        let leaves = try XCTUnwrap(stall["leaves"] as? [String])
+        XCTAssertTrue(leaves.contains { $0.contains("spinMainThread") }, "\(leaves)")
     }
 
     func testAStallThatHasNotEndedIsWrittenWhileItLasts() throws {
