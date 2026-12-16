@@ -230,7 +230,7 @@ private fun ColumnScope.ScoreColumn(
         val near by remember(pages, widthPx, viewportPx) {
             derivedStateOf { nearPages(pages, heights, widthPx, scroll.value, viewportPx) }
         }
-        SideEffect { PageRenderer.near = near.mapTo(HashSet()) { pages[it] } }
+        SideEffect { PageRenderer.near = NearPages(pages, near.mapTo(HashSet()) { pages[it] }) }
         // With reduce motion the score jumps to the next system rather than scrolling there.
         val still = reduceMotion()
         LaunchedEffect(spans, following, viewportPx) {
@@ -308,13 +308,22 @@ internal fun nearPages(
 
 private fun layoutAspect(page: ScorePage): Float = page.layout.aspect.takeIf { page.layout.systems.isNotEmpty() && it > 0f } ?: 1f
 
+/**
+ * The [near] pages of the column showing [pages], that very list: the first page shown early is
+ * the same page in the full list, so only the list tells the early column from the full one.
+ */
+class NearPages(
+    val pages: List<ScorePage>,
+    val near: Set<ScorePage>,
+)
+
 object PageRenderer {
     @OptIn(ExperimentalCoroutinesApi::class)
     val dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
     val pending = AtomicInteger(0)
 
     /** The pages near the viewport, which are the ones drawn; the benchmark waits for them. */
-    @Volatile var near: Set<ScorePage> = emptySet()
+    @Volatile var near: NearPages = NearPages(emptyList(), emptySet())
 
     /** Told on the main thread each time a page's picture is ready to draw, with its CSS; the benchmark times by it. */
     @Volatile var onPicture: ((page: ScorePage, css: String) -> Unit)? = null
