@@ -88,10 +88,11 @@ are global (A32/W33/AN31).
 
   | Setting | Where | Applies | Pauses |
   | --- | --- | --- | --- |
-  | Goal | More | At once, in the running session (the streak and position are kept) | yes (sheet) |
-  | Hands, section, tempo, metronome | Toolbar popover | Wait mode: from the next pass, with "下一遍生效" / "Applies next pass" in the status line; tempo mode: the next run | no |
+  | Goal | More | Plain wait session: at once (the streak and position are kept, M0 #112 R1). With chunks or hands in turn: the next start, with "下次开始生效" / "Applies at next start" (R12.6, R13.5; M0 #163 R1) | yes (sheet) |
+  | Hands, section, tempo | Toolbar popover | Plain wait session: from the next pass, with "下一遍生效" / "Applies next pass" in the status line. Plain tempo run: the next run. With a ladder, chunks or hands in turn: the next start (R11.5, R12.6, R13.5). While hands in turn is on, the hands control is disabled (R13.2) | no |
+  | Metronome | More | The next start or Restart (R14.5, R14.7); in a running tempo ladder, its next count-in (R14.7) | yes (sheet) |
   | Mode | Piece page (global) | The next session | — |
-  | Tempo ladder, chunks, hands in turn | More | The next start of the session (R11.5, R12.6, R13.5); a ladder's metronome change at its next count-in (R14.7) | yes (sheet) |
+  | Tempo ladder, chunks, hands in turn | More | The next start of the session (R11.5, R12.6, R13.5) | yes (sheet) |
 
   Every popover also offers **现在重新开始** / **Restart now** (Restart, D10, with the new settings). After any popover or
   sheet closes, the next played note goes to Practice as usual (no lost input, W37). Open spec point (no meaning
@@ -119,7 +120,7 @@ are global (A32/W33/AN31).
   早或晚) and can be hidden in ⋯. Colours are never the only signal: the report and status line say the same in words.
   Colours reset when a new pass starts.
 - **Bottom toolbar** (≤ 56), exactly these 8 controls: play/pause, restart | hands, tempo (shows "75 %"; its popover
-  has presets, BPM, the metronome switch and a read-only "预备拍 1 小节" / "Count-in 1 bar" line in tempo mode),
+  has presets, BPM and a read-only "预备拍 1 小节" / "Count-in 1 bar" line in tempo mode; the metronome is in **More**, R14),
   section ("9–12"; tap to clear or adjust), demo | keyboard toggle, ⋯ (zoom, legend, **More** settings, End). The
   centre shows status text, not a control: "第 2 遍 · 连续弹对 1 遍（目标 3）· 第 10 小节" / "Pass 2 · clean streak 1 of 3 ·
   m. 10", with a second line for "下一遍生效" or the ladder or chunk step.
@@ -255,7 +256,8 @@ stateDiagram-v2
   Loading --> LoadError: timeout or bad file
   LoadError --> Loading: Try again
   LoadError --> [*]: Back
-  Ready --> CountIn: Play
+  Ready --> Playing: Play (wait mode, metronome off)
+  Ready --> CountIn: Play (tempo mode, or metronome on)
   CountIn --> Playing
   Playing --> Paused: Space / controls
   Paused --> Playing: Space
@@ -677,7 +679,7 @@ library pieces are a later part.
   | Token | Light | Dark | Use |
   | --- | --- | --- | --- |
   | accent | #2F5BD3 | #7C9CF5 | Primary button, selection, section, current measure tint |
-  | bg / surface | #F6F7F9 / #FFFFFF | #111317 / #1A1D23 | Page / cards, bars |
+  | bg / surface / surface-2 | #F6F7F9 / #FFFFFF / #F0F2F5 | #111317 / #1A1D23 / #22262E | Page / cards, bars / segmented controls, tags, popover rows |
   | line | #E1E4EA | #2E333C | Borders, staff lines on cards |
   | text / secondary / faint | #16181D / #5B6270 / #666D7A | #ECEEF2 / #A6ADBA / #8E95A1 | Text levels; faint ≥ 4.6:1 on every surface (bg, surface, surface-2) |
   | ok / err / timing | #2B8A3E / #C92A2A / #D9822B | #5CC07A / #F07171 / #F0A85C | Correct, wrong, early or late |
@@ -697,8 +699,9 @@ library pieces are a later part.
   cases (R9).
 - **E2E with the fake piano:** launch → continue the last piece in ≤ 2 taps; pick a piece, change hands and tempo on
   the piece page, practise, change tempo from the toolbar (practice keeps going, the change applies at the next pass,
-  the next note is still graded), change the goal in **More** (practice pauses, the goal changes at once, the pass
-  keeps its place), finish, see the report and its stars; switch profile and see none of the first profile's history.
+  the next note is still graded), change the goal in **More** in a plain wait session (practice pauses, the goal
+  changes at once, the pass keeps its place) and again with chunks on (it waits for the next start, the chunk keeps its
+  goal and place, as `FakePianoE2E.ps1` M0 #163 R1), finish, see the report and its stars; switch profile and see none of the first profile's history.
 - **Stability E2E:** open every built-in piece in turn and practise one pass of each with the fake piano, no crash or
   hang; unplug the fake piano mid-pass (practice pauses, position kept, **用屏幕键盘继续** resumes); open a malformed
   file (error with **重试**, library still usable). Budgets from Stability and performance are measured and reported

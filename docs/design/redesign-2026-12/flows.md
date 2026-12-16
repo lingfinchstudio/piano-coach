@@ -51,7 +51,8 @@ stateDiagram-v2
   Loading --> LoadError: timeout or bad file
   LoadError --> Loading: Try again
   LoadError --> [*]: Back
-  Ready --> CountIn: Play
+  Ready --> Playing: Play (wait mode, metronome off)
+  Ready --> CountIn: Play (tempo mode, or metronome on)
   CountIn --> Playing
   Playing --> Paused: Space / controls
   Paused --> Playing: Space
@@ -75,7 +76,7 @@ flowchart TD
   D --> E[A and B handles shown]
   E --> F{Playing?}
   F -- no --> G[Applies to Start]
-  F -- yes --> H[Wait mode: next pass; tempo: next run]
+  F -- yes --> H[Plain wait: next pass; tempo: next run; ladder, chunks, turns: next start]
   E --> I[Drag handle to adjust]
   I --> E
   E --> J[Clear chip x]
