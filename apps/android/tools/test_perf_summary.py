@@ -158,6 +158,45 @@ class PerfSummaryTest(unittest.TestCase):
                     self.assertEqual(code, 2, out)
                     self.assertIn("Incomplete data", out)
 
+    def test_ab_shows_both_ways_with_their_spread(self):
+        shipped = rounds_of(complete_score(), 5)
+        shipped["runs"]["pageTurnMs"] = [40, 60, 50, 45, 55]
+        baseline = rounds_of(complete_score(pageTurnMs=90), 5)
+        baseline["runs"]["pageTurnMs"] = [80, 120, 90, 85, 95]
+        report = {
+            "scores": [shipped],
+            "ab": {
+                "variable": "pageImage",
+                "shipped": "bitmap",
+                "baseline": "picture",
+                "scores": [baseline],
+            },
+        }
+        code, out = run(report, "--enforce")
+        self.assertEqual(code, 0, out)
+        self.assertIn("A/B of pageImage", out)
+        self.assertIn("| Page turn (ms) | 50 (40–60) / 90 (80–120) |", out)
+
+    def test_malformed_ab_is_shown_not_a_crash(self):
+        cases = [
+            [1],
+            {"scores": 3},
+            {"scores": [{"id": "mary", "pageTurnMs": "x"}]},
+        ]
+        for ab in cases:
+            with self.subTest(ab=ab):
+                code, out = run({"scores": [complete_score()], "ab": ab})
+                self.assertEqual(code, 0, out)
+                self.assertIn("invalid", out.split("A/B")[1])
+
+    def test_page_turn_stages_are_tabled_and_checked(self):
+        s = complete_score(pageTurnStages={"pageDraw": 12.5})
+        code, out = run({"scores": [s]})
+        self.assertEqual(code, 0, out)
+        self.assertIn("| pageDraw | 12 |", out)
+        code, out = run({"scores": [complete_score(pageTurnStages=[1])]})
+        self.assertEqual(code, 2, out)
+
     def test_invalid_data_fails_even_without_enforce(self):
         missing = complete_score()
         del missing["feedbackDrawnP95Ms"]
