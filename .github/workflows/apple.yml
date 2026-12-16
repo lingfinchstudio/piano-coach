@@ -41,6 +41,9 @@ jobs:
           python3 -m venv /tmp/ruff && /tmp/ruff/bin/pip install -q ruff==0.17.*
           /tmp/ruff/bin/ruff format --check fixtures/tools apps/apple/SoundFont apps/apple/Perf
           /tmp/ruff/bin/ruff check fixtures/tools apps/apple/SoundFont apps/apple/Perf
+      - name: Perf report tests
+        working-directory: apps/apple/Perf
+        run: python3 -m unittest -v test_perf_report
 
   core-tests:
     name: Core tests (Linux)
