@@ -262,6 +262,9 @@ object ExpectedEventBuilder {
             var part: Part? = null
             var text: StringBuilder? = null
             var mark: RawMark? = null
+
+            /** The staff group this element opens, if it is one. */
+            val group: Part? get() = part?.takeIf { it.group }
         }
 
         private val stack = ArrayList<Frame>()
@@ -328,8 +331,8 @@ object ExpectedEventBuilder {
                     frame.part = part
                     if (n != null) {
                         defs += n
-                        for (f in stack) f.part?.takeIf { it.group }?.staves?.add(n)
-                        parent?.part?.takeIf { it.group }?.childStaves?.add(n)
+                        for (f in stack) f.group?.staves?.add(n)
+                        parent?.group?.childStaves?.add(n)
                     }
                 }
                 "staffGrp" -> {
@@ -421,7 +424,8 @@ object ExpectedEventBuilder {
             if (text != null) {
                 texts.removeAt(texts.lastIndex)
                 val mark = frame.mark
-                if (mark != null) mark.text = text.toString().trim() else stack.lastOrNull()?.part?.labels?.add(text.toString())
+                val owner = stack.lastOrNull()?.part
+                if (mark != null) mark.text = text.toString().trim() else owner?.labels?.add(text.toString())
             }
             val id = frame.noteId
             val pitch = frame.pitch
