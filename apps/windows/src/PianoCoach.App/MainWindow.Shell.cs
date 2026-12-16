@@ -34,6 +34,7 @@ public sealed partial class MainWindow
         _syncingNav = true;
         Nav.SelectedItem = NavHome;
         _syncingNav = false;
+        Score.HiddenWidth = PracticeScoreWidth;
         ScoreBox.SelectionChanged += (_, _) =>
         {
             if (_screen == Screen.Practice)
@@ -72,6 +73,20 @@ public sealed partial class MainWindow
             "records" => Screen.Records,
             _ => Screen.Home,
         });
+    }
+
+    // The score view's width on the practice screen while it is not laid out (another page shown, or just switched to):
+    // from the pages' laid-out width, which practice widens by the pane's (it starts the pages at the navigation view's
+    // left edge). 0 when the pages are not laid out yet.
+    private double PracticeScoreWidth()
+    {
+        if (Pages.ActualWidth <= 1 || Pages.XamlRoot is null || Score.InsetWithin(Pages) is not { } inset)
+        {
+            return 0;
+        }
+
+        var pane = Math.Max(0, Pages.TransformToVisual(Nav).TransformPoint(default).X);
+        return Pages.ActualWidth + pane - inset;
     }
 
     private void ShowScreen(Screen screen)
