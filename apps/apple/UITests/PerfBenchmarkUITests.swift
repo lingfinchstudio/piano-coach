@@ -85,7 +85,7 @@ final class PerfBenchmarkUITests: XCTestCase {
         tap(app.buttons["fakePianoMenu"])
         tap(app.buttons["Play this piece"])
         XCTAssertTrue(
-            records.wait(for: "noteFeedback", count: Self.notes, timeout: 60),
+            records.waitForAnswers(atLeast: Self.notes, timeout: 60),
             "\(title): fewer than \(Self.notes) notes answered")
         records.quiet(seconds: 1)
 
@@ -141,6 +141,24 @@ private struct Records {
         let done = count(metric) >= wanted
         // A timed-out wait is written down, so the report shows that measurement as invalid, not as missing.
         noteQuiet(from: from, timedOut: done ? nil : metric)
+        return done
+    }
+
+    /// Waits until at least `wanted` notes arrived and every arrived note has an outcome: timed, missing or
+    /// excluded. A missing or excluded note is the report's to judge, not a reason to stop the run.
+    func waitForAnswers(atLeast wanted: Int, timeout: TimeInterval) -> Bool {
+        let from = Date()
+        let deadline = from.addingTimeInterval(timeout)
+        func answered() -> Bool {
+            let arrived = count("noteArrived")
+            let outcomes = count("noteFeedback") + count("noteFeedbackMissing") + count("noteFeedbackExcluded")
+            return arrived >= wanted && outcomes >= arrived
+        }
+        while !answered(), Date() < deadline {
+            usleep(100_000)
+        }
+        let done = answered()
+        noteQuiet(from: from, timedOut: done ? nil : "noteFeedback")
         return done
     }
 

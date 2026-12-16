@@ -1109,9 +1109,17 @@ struct ScoreScreen: View {
         }
         let chords = (events + Array(repeating: pass, count: max(0, repeats - 1)).joined()).map(\.pitches)
         // The benchmark plays a fixed number of notes (`-uiTestFakePieceNotes`): the same work every run, and no
-        // script to stop through the UI while notes arrive.
+        // script to stop through the UI while notes arrive. Whole chords, up to the first that reaches the count.
         let limit = UserDefaults.standard.integer(forKey: "uiTestFakePieceNotes")
-        let played = limit > 0 ? Array(chords.prefix(limit)) : chords
+        var played = chords
+        if limit > 0 {
+            var notes = 0
+            played = []
+            for chord in chords where notes < limit {
+                played.append(chord)
+                notes += chord.count
+            }
+        }
         fakePiano.play(
             .playAlong(
                 name: "this piece", chords: played, gapMs: gapMs,
