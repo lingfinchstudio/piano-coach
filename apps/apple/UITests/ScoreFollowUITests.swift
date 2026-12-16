@@ -62,12 +62,17 @@ final class ScoreFollowUITests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 120) { (self.currentMeasure ?? 0) >= 14 && self.measureInView }, describe())
         snapshot("22-demo-page-turned")
 
-        // Scrolling by hand stops following: the demo moves on out of view and Back to current appears.
+        // Scrolling by hand stops following, and the score stays where it was scrolled while the demo moves on.
         score.swipeDown(velocity: .fast)
         score.swipeDown(velocity: .fast)
         let follow = app.buttons["followButton"]
         XCTAssertTrue(follow.waitForExistence(timeout: 5), "manual scrolling did not stop following")
         XCTAssertEqual(measure.value as? String, "Not following")
+        // Two swipes can leave the current system on a tall iPad page in view (run 49870374443): scroll on until
+        // it is off screen; the demo playing on must not bring it back.
+        for _ in 0..<6 where measureInView {
+            score.swipeDown(velocity: .fast)
+        }
         sleep(3)
         XCTAssertTrue(waitUntil { self.measure.exists && !self.measureInView }, describe())
         snapshot("23-follow-paused")
