@@ -644,7 +644,7 @@ class PerfBenchmarkTest {
             }
         }
         val results = combined(SHIPPED)
-        val baseline = combined(PageImage.entries.single { it != SHIPPED })
+        val baseline = combined(BASELINE)
         // The demo would play on a connected piano: the played notes come after every demo.
         connectFakePiano()
         // Notes are played in every round too, each score reopened so its notes start from the beginning.
@@ -684,7 +684,7 @@ class PerfBenchmarkTest {
                     JSONObject()
                         .put("variable", "pageImage")
                         .put("shipped", SHIPPED.name.lowercase())
-                        .put("baseline", PageImage.entries.single { it != SHIPPED }.name.lowercase())
+                        .put("baseline", BASELINE.name.lowercase())
                         .put("scores", JSONArray(CORPUS.map { baseline.getValue(it) })),
                 )
         val dir =
@@ -714,6 +714,9 @@ class PerfBenchmarkTest {
 
         /** How the app draws pages; the benchmark's scores are of it, the "ab" section of the other way. */
         val SHIPPED = PageImage.BITMAP
+
+        /** The other way, measured in the same rounds for the comparison. */
+        val BASELINE = PageImage.entries.single { it != SHIPPED }
 
         /** Counts, the same in every round, not times. */
         val COUNTS = setOf("pages", "nearPages")
