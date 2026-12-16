@@ -115,7 +115,11 @@ val licenseAssets by tasks.registering(Sync::class) {
 // AddressSanitizer build for hunting native memory errors (A1; android-sanitizer workflow): -Ppianocoach.asan=true.
 // The debug APK becomes x86_64 only (the CI emulator), with the NDK's ASan runtime and the wrap.sh that preloads it,
 // as https://developer.android.com/ndk/guides/asan describes. Never for a shipped build.
-val asan = providers.gradleProperty("pianocoach.asan").map { it.toBoolean() }.getOrElse(false)
+val asan =
+    providers
+        .gradleProperty("pianocoach.asan")
+        .map { it.toBoolean() }
+        .getOrElse(false)
 val asanAbi = "x86_64"
 val generatedAsanJniLibs = layout.buildDirectory.dir("generated/asan-jnilibs")
 val generatedAsanResources = layout.buildDirectory.dir("generated/asan-resources")
@@ -126,9 +130,8 @@ val asanRuntime by tasks.registering(Sync::class) {
     includeEmptyDirs = false
     into(generatedAsanJniLibs)
     doLast {
-        check(generatedAsanJniLibs.get().file("$asanAbi/libclang_rt.asan-$asanAbi-android.so").asFile.exists()) {
-            "The NDK has no ASan runtime for $asanAbi"
-        }
+        val lib = generatedAsanJniLibs.get().file("$asanAbi/libclang_rt.asan-$asanAbi-android.so")
+        check(lib.asFile.exists()) { "The NDK has no ASan runtime for $asanAbi" }
     }
 }
 val asanWrapScript by tasks.registering(Sync::class) {
