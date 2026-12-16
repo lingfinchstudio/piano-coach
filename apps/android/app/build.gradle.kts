@@ -196,6 +196,8 @@ android {
     sourceSets["debug"].assets.srcDirs(generatedFakePianoAssets)
     sourceSets["sideload"].assets.srcDirs(generatedFakePianoAssets)
     sourceSets["androidTest"].assets.srcDirs(generatedComplexAssets)
+    // A1: the DOM reading of the MEI that parseMei replaced, so the device test compares the two on every piece.
+    sourceSets["androidTest"].java.srcDir(rootProject.file("core/score/src/meiReference/kotlin"))
     if (asan) {
         sourceSets["debug"].jniLibs.srcDirs(generatedAsanJniLibs)
         sourceSets["debug"].resources.srcDirs(generatedAsanResources)
