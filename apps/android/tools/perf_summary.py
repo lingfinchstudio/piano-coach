@@ -32,6 +32,12 @@ METRICS = [
     ("openFirstPageMs", "Open → first page picture ready (ms)", 1000),
     ("openNearPagesMs", "Open → pages near the view picture ready (ms)", None),
     ("openMainBlockMs", "Open: longest UI-thread block (ms)", 100),
+    (
+        "openWarmFirstPageMs",
+        "Open again, pages kept → first page picture ready (ms)",
+        None,
+    ),
+    ("openWarmMainBlockMs", "Open again: longest UI-thread block (ms)", 100),
     ("pageTurnMs", "Page turn (ms)", 100),
     ("pageTurnMainBlockMs", "Page turn: longest UI-thread block (ms)", 100),
     ("zoomFirstPageMs", "Zoom → first page picture ready (ms)", 100),
@@ -125,7 +131,7 @@ def problems(report):
                     found.append(f"{name}: {label} missing")
             elif not finite(s[key]):
                 found.append(f"{name}: {label} is not a finite number ({s[key]!r})")
-        for key in ("openStages", "zoomStages"):
+        for key in ("openStages", "openWarmStages", "zoomStages"):
             if key in s and not isinstance(s[key], dict):
                 found.append(f"{name}: {key} = {s[key]!r} is not a mapping")
         for taken, expected in SAMPLES:
@@ -148,7 +154,13 @@ def cell(value, budget):
 
 
 # Times whose spread across rounds is shown: the slowest paths.
-SPREAD = ["openLoadMs", "openFirstPageMs", "zoomFirstPageMs", "feedbackDrawnMedianMs"]
+SPREAD = [
+    "openLoadMs",
+    "openFirstPageMs",
+    "openWarmFirstPageMs",
+    "zoomFirstPageMs",
+    "feedbackDrawnMedianMs",
+]
 
 
 def score_id(s):
@@ -190,7 +202,11 @@ def spread_table(scores):
 def stage_table(scores):
     """Where an open and a zoom went: ms summed per stage (stages overlap across threads)."""
     lines = []
-    for key, title in (("openStages", "Open"), ("zoomStages", "Zoom in and back")):
+    for key, title in (
+        ("openStages", "Open"),
+        ("openWarmStages", "Open again, pages kept"),
+        ("zoomStages", "Zoom in and back"),
+    ):
         stages = [s.get(key) for s in scores]
         names = sorted({str(n) for st in stages if isinstance(st, dict) for n in st})
         if not names:

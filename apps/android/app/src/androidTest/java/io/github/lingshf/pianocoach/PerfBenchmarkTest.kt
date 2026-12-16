@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.lingshf.pianocoach.input.FakePiano
+import io.github.lingshf.pianocoach.score.PageCache
 import io.github.lingshf.pianocoach.score.ScoreInfo
 import io.github.lingshf.pianocoach.score.ScorePage
 import io.github.lingshf.pianocoach.score.StageTimes
@@ -218,6 +219,7 @@ class PerfBenchmarkTest {
     fun tearDown() {
         PageRenderer.onPicture = null
         PageRenderer.onRings = null
+        PageCache.reads = true
         Looper.getMainLooper().setMessageLogging(null)
         memory.running = false
     }
@@ -229,10 +231,14 @@ class PerfBenchmarkTest {
     private fun isLoaded(info: ScoreInfo) =
         vm.ui.value.let { it.selected == info && !it.loading && it.error == null && vm.core.loadedScore?.info == info }
 
-    /** Opens [info] for practice: ms to loaded, to the first page picture ready and to every page near the view picture ready. */
+    /**
+     * Opens [info] for practice: ms to loaded, to the first page picture ready and to every page near
+     * the view picture ready, put as [prefix]LoadMs and so on.
+     */
     private fun open(
         info: ScoreInfo,
         out: JSONObject,
+        prefix: String = "open",
     ) {
         // Records of other scores would keep their pages in memory.
         pictures.clear()
@@ -261,11 +267,11 @@ class PerfBenchmarkTest {
         val near = nearReady(pages)!!
         out.put("pages", pages.size)
         out.put("nearPages", near.size)
-        out.put("openLoadMs", loaded - t0)
-        out.put("openFirstPageMs", first - t0)
-        out.put("openNearPagesMs", lastPicture(t0, near) - t0)
-        out.put("openMainBlockMs", MainWatch.reset())
-        out.put("openStages", stages())
+        out.put("${prefix}LoadMs", loaded - t0)
+        out.put("${prefix}FirstPageMs", first - t0)
+        out.put("${prefix}NearPagesMs", lastPicture(t0, near) - t0)
+        out.put("${prefix}MainBlockMs", MainWatch.reset())
+        out.put("${prefix}Stages", stages())
     }
 
     /** Scrolls to the next page and back: the slowest of the turns, ms until the scroll settled. */
@@ -464,6 +470,8 @@ class PerfBenchmarkTest {
         // One emulator run is noisy (the same code's stages differ by 2x between runs): every score is
         // measured in each of several rounds, and each time reported is the median of its rounds.
         val rounds = CORPUS.associateWith { mutableListOf<JSONObject>() }
+        // The budgets are for a piece engraved afresh: these rounds never read pages kept on disk.
+        PageCache.reads = false
         repeat(ROUNDS) { round ->
             for (entry in CORPUS) {
                 val out = JSONObject()
@@ -481,6 +489,11 @@ class PerfBenchmarkTest {
                 Log.i(TAG, "round ${round + 1}: $out")
                 rounds.getValue(entry).add(out)
             }
+        }
+        // Each piece opened again, its pages kept on disk by the rounds above: the warm open (no budget).
+        PageCache.reads = true
+        repeat(ROUNDS) { round ->
+            for (entry in CORPUS) open(score(entry.first), rounds.getValue(entry)[round], "openWarm")
         }
         val results = CORPUS.associateWith { combine(rounds.getValue(it)).put("id", it.first).put("size", it.second) }
         // The demo would play on a connected piano: the played notes come after every demo.
