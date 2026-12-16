@@ -8,6 +8,7 @@ namespace {
 std::string str(JNIEnv *env, jstring s) {
     if (s == nullptr) return {};
     const char *c = env->GetStringUTFChars(s, nullptr);
+    if (c == nullptr) return {}; // out of memory; the pending OutOfMemoryError surfaces on return to Kotlin
     std::string out(c);
     env->ReleaseStringUTFChars(s, c);
     return out;
