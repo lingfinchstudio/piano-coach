@@ -275,8 +275,7 @@ private fun ColumnScope.ScoreColumn(
             val (current, next) = spans ?: return@LaunchedEffect
             if (!following) return@LaunchedEffect
             if (before != null) {
-                val y = (before.first.top - scroll.value).coerceIn(0f, viewportPx.toFloat())
-                val to = (current.top - y).roundToInt().coerceAtLeast(0)
+                val to = ScoreFollow.anchor(before.first.top - scroll.value, viewportPx, current, next, margin)
                 // The taller pages may not be laid out yet, and scrolling past the end stops at it.
                 withTimeoutOrNull(ANCHOR_WAIT_MS) { snapshotFlow { scroll.maxValue }.first { it >= to } }
                 scroll.scrollTo(to)
