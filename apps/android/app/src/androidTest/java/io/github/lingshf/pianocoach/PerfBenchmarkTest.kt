@@ -63,6 +63,14 @@ class PerfBenchmarkTest {
 
     private val pictures: MutableList<Picture> = Collections.synchronizedList(mutableListOf())
 
+    /** A frame drawing the rings around [ids], at [at] ms of [now]. */
+    private class Rings(
+        val at: Double,
+        val ids: List<String>,
+    )
+
+    private val rings: MutableList<Rings> = Collections.synchronizedList(mutableListOf())
+
     private fun now() = System.nanoTime() / 1e6
 
     /** The longest main-looper message since [reset], in ms. */
@@ -201,6 +209,7 @@ class PerfBenchmarkTest {
         }
         onUi { vm.core.setZoom(ScoreZoom.DEFAULT) }
         PageRenderer.onPicture = { page, css -> pictures += Picture(now(), page, css) }
+        PageRenderer.onRings = { _, ids -> rings += Rings(now(), ids) }
         Looper.getMainLooper().setMessageLogging(MainWatch)
         memory.start()
     }
@@ -208,6 +217,7 @@ class PerfBenchmarkTest {
     @After
     fun tearDown() {
         PageRenderer.onPicture = null
+        PageRenderer.onRings = null
         Looper.getMainLooper().setMessageLogging(null)
         memory.running = false
     }
@@ -323,7 +333,8 @@ class PerfBenchmarkTest {
 
     /**
      * Wait mode with the fake piano: for each of [count] events, ms from the note-on to the cursor
-     * moving on (state) and to the page picture with the next note's highlight ready (screen). Every
+     * moving on (state), to a frame drawing the ring around the next note (drawn), and to the page
+     * picture with the next note's highlight ready (screen). Every
      * expected sample is counted; a missing one is left out of the medians and shows in the counts,
      * which the summary rejects as incomplete data.
      */
@@ -336,6 +347,7 @@ class PerfBenchmarkTest {
         MainWatch.reset()
         val state = mutableListOf<Double>()
         val screen = mutableListOf<Double>()
+        val drawn = mutableListOf<Double>()
         var screenExpected = 0
         repeat(count) {
             val view = vm.practice.view.value ?: return@repeat
@@ -358,7 +370,11 @@ class PerfBenchmarkTest {
                 val rules = next.map { "#$it, #$it *" }
 
                 fun ready() = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
+
+                fun ringed() = synchronized(rings) { rings.firstOrNull { r -> r.at >= t0 && next.any { it in r.ids } }?.at }
                 // A timeout is recorded as a missing sample, not a failure, so the other numbers still report.
+                runCatching { until("event $cursor ring drawn", 10_000) { ringed() != null } }
+                ringed()?.let { drawn += it - t0 }
                 runCatching { until("event $cursor highlight picture ready", 10_000) { ready() != null } }
                 ready()?.let { screen += it - t0 }
             }
@@ -369,9 +385,14 @@ class PerfBenchmarkTest {
         out.put("feedbackEvents", state.size)
         out.put("feedbackScreenExpected", screenExpected)
         out.put("feedbackScreenSamples", screen.size)
+        out.put("feedbackDrawnSamples", drawn.size)
         if (state.isNotEmpty()) {
             out.put("feedbackStateMedianMs", median(state))
             out.put("feedbackStateMaxMs", state.max())
+        }
+        if (drawn.isNotEmpty()) {
+            out.put("feedbackDrawnMedianMs", median(drawn))
+            out.put("feedbackDrawnMaxMs", drawn.max())
         }
         if (screen.isNotEmpty()) {
             out.put("feedbackScreenMedianMs", median(screen))
