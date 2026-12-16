@@ -117,7 +117,7 @@ def cell(value, budget):
 
 
 # Times whose spread across rounds is shown: the slowest paths.
-SPREAD = ["openLoadMs", "openFirstPageMs", "zoomFirstPageMs", "feedbackScreenMedianMs"]
+SPREAD = ["openLoadMs", "openFirstPageMs", "zoomFirstPageMs", "feedbackDrawnMedianMs"]
 
 
 def spread_table(scores):
