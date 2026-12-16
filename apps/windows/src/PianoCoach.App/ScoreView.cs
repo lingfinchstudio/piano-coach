@@ -84,6 +84,9 @@ public sealed partial class ScoreView : UserControl
     /// <summary>Raised when a new layout is shown, with the <see cref="Stopwatch"/> timestamp its Verovio work started.</summary>
     public event Action<long>? LaidOut;
 
+    /// <summary>What the last layout (<see cref="LaidOut"/>) was asked for: widths, view and zoom (perf diagnostics).</summary>
+    public string LastLayoutCause { get; private set; } = "";
+
     /// <summary>Pages in the current layout.</summary>
     public int PageCount => _pages.Count;
 
@@ -340,6 +343,7 @@ public sealed partial class ScoreView : UserControl
         var generation = ++_renderGeneration;
         var started = Stopwatch.GetTimestamp();
         var width = WantedPageWidth;
+        LastLayoutCause = $"wanted {width}, laid out {_laidOutWidth}, view {_scroller.ActualWidth:0.#} px shown {CanvasShown()}, zoom {_zoom}, held {_layoutHeld}";
         var (pages, error) = await ScoreRelayout.TryAsync(render, width);
         if (generation != _renderGeneration || render != _renderer)
         {

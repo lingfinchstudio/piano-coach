@@ -89,7 +89,7 @@ function Get-FreshImportFaults($fresh) {
     if ($null -eq $fresh) { return }
     if ($null -ne $fresh.checkPageWidth -and $null -ne $fresh.openPageWidth -and [Math]::Abs($fresh.openPageWidth - $fresh.checkPageWidth) -gt [Math]::Max(10, [Math]::Floor($fresh.checkPageWidth / 100))) { "the import check laid out at page width $($fresh.checkPageWidth), the open draws $($fresh.openPageWidth)" }
     if ($fresh.layoutsWritten -gt 0) { "the first open missed the kept layout ($($fresh.layoutsWritten) written)" }
-    if ($fresh.relayouts -gt 0) { "the first open laid the score out again ($($fresh.relayouts) times)" }
+    if ($fresh.relayouts -gt 0) { "the first open laid the score out again ($($fresh.relayouts) times: $(@($fresh.relayoutCauses) -join '; '))" }
 }
 # Missing only when every note of the score redrew it (then there is no keys-only note to time).
 $keysOnly = 'noteKeysFeedbackMedianMs', 'noteKeysFeedbackMaxMs'

@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     private readonly List<ScoreDrawn> _perfDraws = [];
     private readonly List<(long At, long Generation)> _perfKeyDraws = [];
     private readonly List<(long Started, long At, long Generation)> _perfLayouts = [];
+    private readonly List<string> _perfLayoutCauses = [];
     private long _perfMaxLag;
 
     private static string? PerfRunPath =>
@@ -60,7 +61,11 @@ public sealed partial class MainWindow
     {
         Score.Drawn += d => _perfDraws.Add(d);
         Keyboard.Drawn += (at, generation) => _perfKeyDraws.Add((at, generation));
-        Score.LaidOut += started => _perfLayouts.Add((started, Stopwatch.GetTimestamp(), Score.Generation));
+        Score.LaidOut += started =>
+        {
+            _perfLayouts.Add((started, Stopwatch.GetTimestamp(), Score.Generation));
+            _perfLayoutCauses.Add($"{Score.LastLayoutCause}, generation {Score.Generation} (committed {_perfCommittedGeneration})");
+        };
         using var stop = new CancellationTokenSource();
         var queue = DispatcherQueue;
         var watchdog = new Thread(() =>
@@ -193,8 +198,10 @@ public sealed partial class MainWindow
         AddImported(imported);
         var kept = await Task.Run(Kept);
         var layoutsBefore = _perfLayouts.Count;
+        var previewsBefore = DetailPreview.Layouts;
         var (t0, first) = await PerfOpenAsync(imported);
         r["openMs"] = Ms(t0, first.At);
+        r["layoutsWrittenAtFirstPage"] = await Task.Run(Kept) - kept;
         r["verovioLoadMs"] = Math.Round(_perfLoadMs, 1);
         // Long enough for a re-layout the view's real width would ask for (250 ms debounce, then Verovio).
         await Task.Delay(3000);
@@ -204,6 +211,8 @@ public sealed partial class MainWindow
         r["openPageWidth"] = Score.WantedPageWidth;
         r["layoutsWritten"] = await Task.Run(Kept) - kept;
         r["relayouts"] = _perfLayouts.Count - layoutsBefore;
+        r["relayoutCauses"] = _perfLayoutCauses.Skip(layoutsBefore).ToList();
+        r["previewLayouts"] = DetailPreview.Layouts - previewsBefore;
         // The corpus' own opens below start cold.
         await Task.Run(Forget);
         return r;
