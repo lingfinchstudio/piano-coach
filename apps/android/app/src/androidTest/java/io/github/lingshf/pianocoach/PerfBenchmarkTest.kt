@@ -76,7 +76,8 @@ class PerfBenchmarkTest {
     /** The longest main-looper message since [reset], in ms. */
     private object MainWatch : Printer {
         @Volatile private var max = 0L
-        private var start = 0L
+
+        @Volatile private var start = 0L
 
         override fun println(x: String) {
             val t = SystemClock.uptimeMillis()
@@ -89,7 +90,64 @@ class PerfBenchmarkTest {
         }
 
         fun reset(): Long = max.also { max = 0 }
+
+        /** How long the main-looper message now running has run, in ms; 0 between messages. */
+        fun runningMs(): Long = start.let { if (it > 0) SystemClock.uptimeMillis() - it else 0 }
     }
+
+    /**
+     * Samples the main thread's stack every [PERIOD_MS] while one looper message has run over a frame,
+     * under the [label] of what the benchmark is doing: where the long UI-thread blocks go.
+     */
+    private class MainSampler : Thread("perf-sampler") {
+        @Volatile var running = true
+
+        @Volatile var label: String? = null
+
+        /** Per label, ms of samples per stack. */
+        val hot = HashMap<String, HashMap<String, Double>>()
+
+        override fun run() {
+            val main = Looper.getMainLooper().thread
+            while (running) {
+                val at = label
+                if (at != null && MainWatch.runningMs() > FRAME_MS) {
+                    val stack = main.stackTrace
+                    val top = stack.take(TOP_FRAMES).joinToString(" < ") { frame(it) }
+                    val app = stack.firstOrNull { it.className.startsWith("io.github.lingshf") }?.let { " … " + frame(it) }.orEmpty()
+                    synchronized(hot) { hot.getOrPut(at) { HashMap() }.merge(top + app, PERIOD_MS.toDouble(), Double::plus) }
+                }
+                SystemClock.sleep(PERIOD_MS)
+            }
+        }
+
+        private fun frame(e: StackTraceElement) = "${e.className.substringAfterLast('.')}.${e.methodName}:${e.lineNumber}"
+
+        /** The [HOT_STACKS] stacks sampled longest under each label of [id], ms each. */
+        fun of(id: String): JSONObject =
+            JSONObject().apply {
+                synchronized(hot) {
+                    for ((at, stacks) in hot) {
+                        if (!at.endsWith(":$id")) continue
+                        val top = JSONObject()
+                        stacks.entries
+                            .sortedByDescending { it.value }
+                            .take(HOT_STACKS)
+                            .forEach { (k, v) -> top.put(k, v) }
+                        put(at.substringBefore(':'), top)
+                    }
+                }
+            }
+
+        companion object {
+            const val PERIOD_MS = 2L
+            const val FRAME_MS = 16L
+            const val TOP_FRAMES = 6
+            const val HOT_STACKS = 12
+        }
+    }
+
+    private val sampler = MainSampler()
 
     /** Peak memory over the run, sampled every 100 ms. */
     private class MemoryWatch : Thread("perf-memory") {
@@ -212,6 +270,7 @@ class PerfBenchmarkTest {
         PageRenderer.onRings = { _, ids -> rings += Rings(now(), ids) }
         Looper.getMainLooper().setMessageLogging(MainWatch)
         memory.start()
+        sampler.start()
     }
 
     @After
@@ -220,6 +279,7 @@ class PerfBenchmarkTest {
         PageRenderer.onRings = null
         Looper.getMainLooper().setMessageLogging(null)
         memory.running = false
+        sampler.running = false
     }
 
     private fun score(id: String): ScoreInfo =
@@ -274,6 +334,7 @@ class PerfBenchmarkTest {
         if (pages < 2) return
         compose.waitForIdle()
         MainWatch.reset()
+        StageTimes.reset()
         var worst = 0.0
         for (i in listOf(1, minOf(2, pages - 1), 0)) {
             val t0 = now()
@@ -282,6 +343,7 @@ class PerfBenchmarkTest {
         }
         out.put("pageTurnMs", worst)
         out.put("pageTurnMainBlockMs", MainWatch.reset())
+        out.put("pageTurnStages", stages())
     }
 
     /** Zooms to 125% (engraved again) and back: ms to the first page and to the pages near the view picture ready, the slower of the two. */
@@ -470,9 +532,13 @@ class PerfBenchmarkTest {
                 val info = score(entry.first)
                 System.gc()
                 memory.reset()
+                sampler.label = "open:${entry.first}"
                 open(info, out)
+                sampler.label = "pageTurn:${entry.first}"
                 pageTurn(out)
+                sampler.label = "zoom:${entry.first}"
                 zoom(out)
+                sampler.label = null
                 demo(out)
                 memory.sample()
                 out.put("peakPssMb", memory.pssKb / 1024.0)
@@ -483,6 +549,12 @@ class PerfBenchmarkTest {
             }
         }
         val results = CORPUS.associateWith { combine(rounds.getValue(it)).put("id", it.first).put("size", it.second) }
+        // Not a time: summed over the rounds, read by hand from perf.json.
+        for (entry in CORPUS) {
+            val hot = sampler.of(entry.first)
+            results.getValue(entry).put("mainHot", hot)
+            Log.i(TAG, "main thread hot stacks of ${entry.first}: ${hot.toString(1)}")
+        }
         // The demo would play on a connected piano: the played notes come after every demo.
         connectFakePiano()
         for (entry in CORPUS) {

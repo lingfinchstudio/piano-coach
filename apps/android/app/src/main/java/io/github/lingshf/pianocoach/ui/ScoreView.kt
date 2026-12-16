@@ -472,7 +472,7 @@ private fun SvgPage(
                 val c = canvas.nativeCanvas
                 c.save()
                 c.scale(size.width / pic.width, size.height / pic.height)
-                c.drawPicture(pic)
+                StageTimes.time("replay") { c.drawPicture(pic) }
                 c.restore()
             }
         }
