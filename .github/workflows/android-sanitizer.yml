@@ -13,6 +13,7 @@ on:
     paths:
       - "apps/android/app/src/main/cpp/**"
       - "apps/android/app/src/asan/**"
+      - "apps/android/app/build.gradle.kts"
       - "apps/android/tools/sanitizer_soak.sh"
       - ".github/workflows/android-sanitizer.yml"
 

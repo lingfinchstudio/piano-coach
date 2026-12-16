@@ -125,7 +125,8 @@ val generatedAsanJniLibs = layout.buildDirectory.dir("generated/asan-jnilibs")
 val generatedAsanResources = layout.buildDirectory.dir("generated/asan-resources")
 val asanRuntime by tasks.registering(Sync::class) {
     val runtime = "toolchains/llvm/prebuilt/*/lib/clang/*/lib/linux/libclang_rt.asan-$asanAbi-android.so"
-    from(androidComponents.sdkComponents.ndkDirectory.map { ndk -> fileTree(ndk) { include(runtime) } })
+    // sdkComponents.ndkDirectory has no value yet when the task graph is built; the pinned NDK is in the SDK.
+    from(androidComponents.sdkComponents.sdkDirectory.map { sdk -> fileTree(sdk.dir("ndk/${android.ndkVersion}")) { include(runtime) } })
     eachFile { path = "$asanAbi/$name" }
     includeEmptyDirs = false
     into(generatedAsanJniLibs)
