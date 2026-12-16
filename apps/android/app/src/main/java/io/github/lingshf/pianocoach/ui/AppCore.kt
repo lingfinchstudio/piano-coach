@@ -189,6 +189,8 @@ data class AppUiState(
     /** The score zoom in percent ([ScoreZoom]), the active profile's own (AN18). */
     val zoom: Int = ScoreZoom.DEFAULT,
     val demoPlaying: Boolean = false,
+    /** A demo start waits for the piano to take its All Notes Off check; Listen shows Stop meanwhile. */
+    val demoStarting: Boolean = false,
     /** The demo plays on the connected piano rather than on this device (AN14). */
     val demoOnPiano: Boolean = false,
     /** The connected piano cannot play the demo, or it stopped taking the demo (AN14). */
@@ -591,6 +593,10 @@ class AppCore(
 
     /** A demo start is waiting for its piano check: Listen again stops it, as for a playing demo. */
     private var demoStarting = false
+        set(value) {
+            field = value
+            if (_ui.value.demoStarting != value) _ui.update { it.copy(demoStarting = value) }
+        }
     private var demoWasPaused = false
     private var imports = 0
 
