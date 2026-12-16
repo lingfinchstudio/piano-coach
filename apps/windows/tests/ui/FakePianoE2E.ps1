@@ -489,12 +489,12 @@ try {
     # 2b (M0 #399 R1): practice started again from the piece page (same score, same window size) while the piano plays.
     # Leaving practice does not pause it, so notes recolour the score behind Detail: its canvas is loaded, visible and
     # sized under a collapsed page, and drawing feedback into it there crashed the app natively. Stops once the goal is
-    # reached (a finished practice would start a new one from the piece page).
+    # reached before a round.
     for ($round = 1; $round -le 3 -and (Text 'ProgressText') -notlike 'Finished*'; $round++) {
         Click 'PracticeBack'
         Wait-Until { Find-Once 'DetailStart' } 15 "the piece page (round $round)" | Out-Null
+        # No reads of practice controls here: Find would go back to the practice page.
         Start-Sleep -Milliseconds 1500
-        if ((Text 'ProgressText') -like 'Finished*') { Go-Page 'Practice'; break }
         Click 'DetailStart'
         $at = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass*' -or $t -like 'Finished*') { $t } } 15 "practice from the piece page (round $round)"
         $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -ne $at) { $t } } 30 "the notes to advance practice (round $round)"
