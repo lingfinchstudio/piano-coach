@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Checks that PerfE2E.ps1 fails closed: a complete run passes (over budget too, without -Budgets), while a missing
-  number (in any of several runs), an empty or partial corpus, a missing page turn, or a fresh-launch import whose first open\n  missed its kept layout or laid it out again fails. Runs PerfE2E.ps1 -From on
+  number (in any of several runs), an empty or partial corpus, a missing page turn, or a fresh-launch import whose first open\n  missed its kept layout or laid it out again, or an open timed from the wrong stage fails. Runs PerfE2E.ps1 -From on
   made-up runs; no app.
 #>
 $ErrorActionPreference = 'Stop'
@@ -16,6 +16,10 @@ function Score($name, $pages) {
         'demoFirstNoteMs', 'demoStartMs', 'demoUiBlockMs', 'noteFeedbackMedianMs', 'noteFeedbackMaxMs', 'noteHandleMaxMs', 'noteScoreChanges', 'noteUiBlockMs',
         'noteScoreFeedbackMedianMs', 'noteScoreFeedbackMaxMs', 'noteKeysFeedbackMedianMs', 'noteKeysFeedbackMaxMs', 'noteScoreDrawMaxMs', 'noteScoreSurfaceMaxMs') {
         $s[$k] = 10
+    }
+    foreach ($p in 'open', 'reopen') {
+        $s["${p}FirstPageMs"] = 5; $s["${p}EarlyPage"] = $p -eq 'open'; $s["${p}EarlyGeneration"] = $p -eq 'open' ? 3 : -1
+        $s["${p}CommittedGeneration"] = 7; $s["${p}DrawGeneration"] = 8; $s["${p}DrawEarly"] = $false
     }
     if ($pages -eq 1) { $s.pageTurnMs = $null }
     $s
@@ -70,6 +74,16 @@ $r = Run; $r.scores[1].noteKeysFeedbackMaxMs = 30
 $cases['one of three runs over budget with -Budgets'] = @{ Runs = @((Run), (Run), $r); Pass = $false; Budgets = $true }
 $r = Run; $r.error = 'boom'
 $cases['one of two runs failed'] = @{ Runs = @((Run), $r); Pass = $false }
+$r = Run; $r.scores[3].openDrawEarly = $true; $r.scores[3].openDrawGeneration = 3
+$cases['open timed from the early page'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[3].openDrawGeneration = 6
+$cases['open timed before commit'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[3].openEarlyGeneration = 7
+$cases['early page not before commit'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[3].openFirstPageMs = 20
+$cases['first page after whole score'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.scores[0].openDrawGeneration = $null
+$cases['missing open stage'] = @{ Run = $r; Pass = $false }
 
 $failed = 0
 foreach ($c in $cases.GetEnumerator()) {

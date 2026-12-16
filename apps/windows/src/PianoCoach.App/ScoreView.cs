@@ -13,12 +13,6 @@ using Windows.UI;
 namespace PianoCoach.App;
 
 /// <summary>
-/// A drawing pass of <see cref="ScoreView"/>: when it ended (<see cref="Stopwatch"/> timestamp), its time, the part spent
-/// building page documents, and the part spent opening and closing drawing sessions (waiting for the surface).
-/// </summary>
-public readonly record struct ScoreDrawn(long At, double DrawMs, double DocumentsMs, long Generation, double SurfaceMs = 0);
-
-/// <summary>
 /// Draws Verovio pages (normalized SVG) stacked vertically and colors notes by id. The zoom (50–200%, 100% = one SVG
 /// pixel per DIP) sets the glyph size; Verovio lays the score out again for the view's width at that zoom, so the systems
 /// reflow instead of being stretched. Following keeps the whole current system (everything drawn for it) in view.
@@ -230,6 +224,29 @@ public sealed partial class ScoreView : UserControl
     public void SetPages(IReadOnlyList<SvgForDirect2D.Page> pages, Func<int, Task<IReadOnlyList<SvgForDirect2D.Page>>>? render = null)
     {
         _layoutHeld = false;
+        _early = false;
+        ShowPages(pages, render);
+    }
+
+    // True while the view shows only the early first page of a score still loading (ShowEarly).
+    private bool _early;
+
+    /// <summary>The <see cref="Generation"/> of the last <see cref="ShowEarly"/>; its draws are marked <see cref="ScoreDrawn.Early"/>.</summary>
+    public long EarlyGeneration { get; private set; }
+
+    /// <summary>
+    /// Shows the first page of a score that is still loading, before its other pages are drawn; <see cref="SetPages"/>
+    /// then shows the whole score. It is not laid out again for another width or zoom meanwhile.
+    /// </summary>
+    public void ShowEarly(SvgForDirect2D.Page page)
+    {
+        _early = true;
+        ShowPages([page], null);
+        EarlyGeneration = Generation;
+    }
+
+    private void ShowPages(IReadOnlyList<SvgForDirect2D.Page> pages, Func<int, Task<IReadOnlyList<SvgForDirect2D.Page>>>? render)
+    {
         _renderGeneration++;
         _renderTimer?.Stop();
         _renderer = render;
@@ -765,6 +782,7 @@ public sealed partial class ScoreView : UserControl
     {
         var start = Stopwatch.GetTimestamp();
         var generation = Generation;
+        var early = _early;
         _documentsMs = 0;
         double surfaceMs = 0;
         foreach (var region in args.InvalidatedRegions)
@@ -783,7 +801,7 @@ public sealed partial class ScoreView : UserControl
                 surfaceMs += Stopwatch.GetElapsedTime(closing).TotalMilliseconds;
             }
         }
-        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation, surfaceMs));
+        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation, surfaceMs, early));
     }
 
     private void Draw(CanvasVirtualControl sender, CanvasDrawingSession ds, Rect region)

@@ -77,7 +77,7 @@ $all = @(foreach ($f in $files) {
 # Budgets (the user's targets): the heaviest score open < 1 s, page turn and zoom < 100 ms, note → feedback < 20 ms,
 # the UI thread never blocked > 100 ms.
 $budget = [ordered]@{
-    openMs = 1000; reopenMs = 1000; importedOpenMs = 1000; pageTurnMs = 100; zoomRelayoutMs = 100
+    openMs = 1000; openFirstPageMs = 1000; reopenMs = 1000; importedOpenMs = 1000; pageTurnMs = 100; zoomRelayoutMs = 100
     noteFeedbackMaxMs = 20; noteScoreFeedbackMaxMs = 20; noteKeysFeedbackMaxMs = 20
     openUiBlockMs = 100; reopenUiBlockMs = 100; importedOpenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
 }
@@ -107,6 +107,20 @@ function Get-PerfGaps($run, [string[]]$corpus, [string[]]$keys) {
     }
 }
 
+# Each open stage waits for its own draw: the whole score (openMs) is never timed from the early first page, which was
+# shown before the score was committed (a lower content generation).
+function Get-PerfStageFaults($run) {
+    foreach ($s in @($run.scores)) {
+        foreach ($p in 'open', 'reopen') {
+            if ($null -eq $s."${p}DrawGeneration") { continue }
+            if ($s."${p}DrawEarly") { "$($s.score) ${p}Ms was timed from the early first page" }
+            if ($s."${p}DrawGeneration" -lt $s."${p}CommittedGeneration") { "$($s.score) ${p}Ms was timed from a draw before the score was committed" }
+            if ($s."${p}EarlyPage" -and $s."${p}EarlyGeneration" -ge $s."${p}CommittedGeneration") { "$($s.score) ${p} early page is not before the committed score" }
+            if ($s."${p}FirstPageMs" -gt $s."${p}Ms") { "$($s.score) ${p}FirstPageMs is after ${p}Ms" }
+        }
+    }
+}
+
 # A number across the runs: median (min–max); '–' when no run has it. One run has no spread (marked invalid).
 function Cell([object[]]$values, $name) {
     $v = @($values | Where-Object { $null -ne $_ } | Sort-Object)
@@ -119,7 +133,7 @@ function Cell([object[]]$values, $name) {
 
 $columns = [ordered]@{
     'pages' = 'pages'; 'notes' = 'notes'
-    'openMs' = 'open → first page'; 'verovioLoadMs' = 'Verovio load'; 'firstDrawMs' = 'first draw'; 'svgDocumentsMs' = 'SVG docs'
+    'openFirstPageMs' = 'open → first page seen (early page)'; 'openMs' = 'open → first page (whole score)'; 'verovioLoadMs' = 'Verovio load'; 'firstDrawMs' = 'first draw'; 'svgDocumentsMs' = 'SVG docs'
     'openUiBlockMs' = 'open UI block'; 'reopenMs' = 'reopen → first page (kept layout)'; 'reopenUiBlockMs' = 'reopen UI block'
     'importCheckMs' = 'import check (lays out for the first open)'; 'importedOpenMs' = 'first open after import'; 'importedOpenUiBlockMs' = 'first open after import UI block'
     'pageTurnMs' = 'page turn'; 'zoomFirstFrameMs' = 'zoom 1st frame'
@@ -148,15 +162,16 @@ foreach ($c in $columns.GetEnumerator()) {
 }
 $f = { param($k) Cell @($all | ForEach-Object { $_.freshImport.$k }) $k }
 $lines += '', "Fresh launch → library import → first open ($($first.freshImport.score)): check $(& $f 'checkMs') ms, open → first page $(& $f 'openMs') ms (Verovio load $(& $f 'verovioLoadMs')), UI block $(& $f 'openUiBlockMs') ms; page width check/open load/view $(& $f 'checkPageWidth')/$(& $f 'openLoadPageWidth')/$(& $f 'openPageWidth'), layouts written $(& $f 'layoutsWritten'), re-layouts $(& $f 'relayouts')."
-$lines += '', "Budgets (worst run): open, reopen and first open after import < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
+$lines += '', "Budgets (worst run): open (first page seen and whole score), reopen and first open after import < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
 $table = $lines -join "`n"
 Write-Host $table
 if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $table }
 
 # Fail closed: every run has the fixed corpus in order and every number for every score (MainWindow.Perf.cs PerfCorpus).
 $corpus = 'twinkle', 'debussy-clair-de-lune', 'chopin-nocturne-op9-no2', 'beethoven-moonlight-3'
+$stages = foreach ($p in 'open', 'reopen') { foreach ($k in 'FirstPageMs', 'EarlyPage', 'EarlyGeneration', 'CommittedGeneration', 'DrawGeneration', 'DrawEarly') { "$p$k" } }
 $missing = for ($i = 0; $i -lt $all.Count; $i++) {
-    Get-PerfGaps $all[$i] $corpus ($columns.Keys + $budget.Keys | Select-Object -Unique) | ForEach-Object { "run $($i + 1): $_" }
+    @(Get-PerfGaps $all[$i] $corpus ($columns.Keys + $budget.Keys + $stages | Select-Object -Unique)) + @(Get-PerfStageFaults $all[$i]) | ForEach-Object { "run $($i + 1): $_" }
 }
 if ($missing) { throw "Incomplete perf run:`n$($missing -join "`n")" }
 $faults = for ($i = 0; $i -lt $all.Count; $i++) { Get-FreshImportFaults $all[$i].freshImport | ForEach-Object { "run $($i + 1): $_" } }

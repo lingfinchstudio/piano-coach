@@ -630,7 +630,7 @@ public sealed partial class MainWindow : Window
             {
                 var xml = await Task.Run(() => ScaleXml(entry) ?? (entry.Piece.Source == "private"
                     ? ScoreImport.MusicXml(File.ReadAllBytes(entry.Path)) : File.ReadAllText(entry.Path)));
-                var doc = await LoadWithFingeringAsync(loader, entry, xml);
+                var doc = await LoadWithFingeringAsync(loader, entry, xml, page => DispatcherQueue.TryEnqueue(() => ShowEarlyPage(entry, page)));
                 if (SlowLoad(entry)) { await Task.Delay(5000); }
                 return doc.Timeline.ExpectedEvents(Hands.Both).Any() ? doc : throw new FormatException("The score has no notes to practise.");
             });
@@ -659,7 +659,28 @@ public sealed partial class MainWindow : Window
         finally
         {
             SetLoading(_selection.Loading);
+            if (!_selection.Loading && _earlyPageOf is { } early && !Equals(early, _selection.CurrentKey))
+            {
+                // The score whose first page is shown did not load (or another selection took its place): back to the current one.
+                _earlyPageOf = null;
+                Score.SetPages(_score?.Pages ?? [], _score is { } current ? width => loader.RenderAsync(current.MusicXml, width, current.Timeline.MeasureIds) : null);
+            }
+
             Score.HoldLayout = _selection.Loading;
+        }
+    }
+
+    // The score still loading whose first page the score view shows (ShowEarlyPage), until it is committed or given up.
+    private ScoreEntry? _earlyPageOf;
+
+    /// <summary>Shows the first page of <paramref name="entry"/> while the rest loads, if it is still the score being loaded.</summary>
+    private void ShowEarlyPage(ScoreEntry entry, SvgForDirect2D.Page page)
+    {
+        if (!_closed && Equals(_selection.PendingKey, entry))
+        {
+            _earlyPageOf = entry;
+            Score.ShowEarly(page);
+            _perfEarlyGeneration = Score.EarlyGeneration;
         }
     }
 
@@ -668,6 +689,7 @@ public sealed partial class MainWindow : Window
     {
         var loader = _loader!;
         _score = score;
+        _earlyPageOf = null;
         _perfCommittedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         UseFingeringOf(score);
         Score.SetPages(_score.Pages, width => loader.RenderAsync(score.MusicXml, width, score.Timeline.MeasureIds));
