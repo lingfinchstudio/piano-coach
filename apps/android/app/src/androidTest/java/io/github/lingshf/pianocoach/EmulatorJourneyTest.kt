@@ -1507,6 +1507,35 @@ class EmulatorJourneyTest {
         }
     }
 
+    /** ux.md "Kept pages": an imported score's engraved pages kept on disk go when it is deleted. */
+    @Test
+    fun deletingAnImportedScoreRemovesItsKeptPages() {
+        val name = "synthetic-single-staff.musicxml"
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val kept = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, ScoreEngine.PAGE_CACHE_DIR)
+
+        fun entries() = kept.listFiles { f -> f.name.endsWith(".pages") }.orEmpty().map { it.name }.toSet()
+        waitFor("bundled scores listed") {
+            vm.ui.value.scores
+                .isNotEmpty()
+        }
+        // An entry of this score left by an earlier run would not show as new.
+        kept.listFiles()?.forEach { it.delete() }
+        val before = entries()
+        onUi { vm.core.importScore({ name }) { assets.open("complex/$name") } }
+        waitFor("the imported score engraved", 90_000) {
+            val s = vm.ui.value
+            s.selected?.imported == true && !s.loading && s.error == null && s.importError == null && s.pages.isNotEmpty()
+        }
+        val imported = checkNotNull(vm.ui.value.selected)
+        waitFor("its pages kept on disk") { (entries() - before).isNotEmpty() }
+        val its = entries() - before
+        onUi { vm.deleteScore(imported) }
+        waitFor("the score gone from the library") { vm.ui.value.scores.none { it == imported } }
+        // The score shown next may keep pages of its own; none of the deleted one's are left.
+        waitFor("none of its kept pages left") { (entries() intersect its).isEmpty() }
+    }
+
     /**
      * R8 scores whose piano changes staff count, or is a one-staff part after another, load through
      * the real path: the engraver gets declared staves, events link to their notes, pages draw.

@@ -569,6 +569,13 @@ class ScoreEngine(
                 if (!file.delete() && file.exists()) throw IOException("the stored copy could not be removed")
                 detailsFile(file).delete()
             }
+            // Its kept pages go with it (ux.md); all are cleared, as a key does not tell whose they are. On the
+            // writer's thread, so a store of this score still in flight cannot put them back after.
+            try {
+                cacheWriter.submit { pageCache.clear() }.get()
+            } catch (e: Exception) {
+                Log.w(TAG, "could not clear the kept pages after deleting ${info.asset}", e)
+            }
         }
     }
 
@@ -819,7 +826,7 @@ class ScoreEngine(
     companion object {
         const val VEROVIO_VERSION = "6.4.1"
         private const val TAG = "ScoreEngine"
-        private const val PAGE_CACHE_DIR = "pages"
+        internal const val PAGE_CACHE_DIR = "pages"
         private const val SCORES_DIR = "scores"
         private const val IMPORT_DIR = "imported"
         private const val DETAILS_EXTENSION = "details.json"
