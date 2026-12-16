@@ -28,6 +28,9 @@ public static partial class SvgForDirect2D
     /// </summary>
     public sealed record SystemBox(int Index, double Top, double Bottom, double StaffTop, double StaffBottom);
 
+    /// <summary>The id of the page's <paramref name="index"/>th system group (<see cref="SystemBox.Index"/>), so a viewer can draw only some systems.</summary>
+    public static string SystemId(int index) => $"pc-system-{index.ToString(CultureInfo.InvariantCulture)}";
+
     /// <param name="fingering">Draws Verovio's finger numbers (text Direct2D cannot draw) with these digit glyphs.</param>
     public static Page Normalize(string verovioSvg, FingerGlyphs? fingering = null)
     {
@@ -58,6 +61,12 @@ public static partial class SvgForDirect2D
         var (measures, measureOfNote) = Measures(inner ?? root, viewBox);
         var systems = Systems(inner ?? root, viewBox, measures);
         var heads = Heads(inner ?? root, viewBox);
+        var k = 0;
+        foreach (var system in (inner ?? root).Descendants(Svg + "g").Where(g => HasClass(g, "system")))
+        {
+            system.SetAttributeValue("id", SystemId(k++));
+        }
+
         var body = new XElement(Svg + "g",
             new XAttribute("fill", "black"),
             new XAttribute("stroke", "black"));

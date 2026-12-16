@@ -12,8 +12,11 @@ using Windows.UI;
 
 namespace PianoCoach.App;
 
-/// <summary>A drawing pass of <see cref="ScoreView"/>: when it ended (<see cref="Stopwatch"/> timestamp), its time, and the part spent building page documents.</summary>
-public readonly record struct ScoreDrawn(long At, double DrawMs, double DocumentsMs, long Generation);
+/// <summary>
+/// A drawing pass of <see cref="ScoreView"/>: when it ended (<see cref="Stopwatch"/> timestamp), its time, the part spent
+/// building page documents, and the part spent opening and closing drawing sessions (waiting for the surface).
+/// </summary>
+public readonly record struct ScoreDrawn(long At, double DrawMs, double DocumentsMs, long Generation, double SurfaceMs = 0);
 
 /// <summary>
 /// Draws Verovio pages (normalized SVG) stacked vertically and colors notes by id. The zoom (50–200%, 100% = one SVG
@@ -33,6 +36,8 @@ public sealed partial class ScoreView : UserControl
     private readonly Dictionary<string, Color> _colors = [];
     private IReadOnlyList<SvgForDirect2D.Page> _pages = [];
     private List<CanvasSvgDocument>? _documents;
+    // Each page's systems in _documents, to leave out of a draw those outside its region.
+    private List<List<SystemElement>>? _systemElements;
     private readonly Dictionary<string, (int Page, SvgForDirect2D.MeasureBox Box)> _measureOf = [];
     private (int Page, SvgForDirect2D.MeasureBox Box)? _current;
     private readonly ScrollOwnership _scrolls = new();
@@ -91,6 +96,70 @@ public sealed partial class ScoreView : UserControl
     {
         Generation++;
         _canvas.Invalidate();
+    }
+
+    // Win2D takes regions only of a canvas that is in the visual tree and shown: its own Visibility is not enough, a
+    // collapsed ancestor (the practice page behind Detail) leaves it loaded, visible and sized, and a region then crashed
+    // the app natively.
+    private bool CanvasShown()
+    {
+        if (!_canvas.IsLoaded || _canvas.XamlRoot is null)
+        {
+            return false;
+        }
+
+        for (DependencyObject? e = _canvas; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e))
+        {
+            if (e is UIElement { Visibility: not Visibility.Visible })
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Redraws only the systems around these measures (a note's head, stem, accidentals and its measure's highlight are
+    // drawn inside its system): one note's feedback no longer redraws every page in view. Unknown places redraw it all.
+    private void InvalidateMeasures(List<(int Page, SvgForDirect2D.MeasureBox Box)?> measures)
+    {
+        if (measures.Count == 0)
+        {
+            return;
+        }
+
+        // Regions only on a canvas in view at its set size that has drawn these pages: a score is often loaded behind
+        // another page (Win2D does not take regions of a canvas not laid out), and a first draw draws it all anyway.
+        if (_documents is null || !CanvasShown()
+            || Math.Abs(_canvas.ActualWidth - _canvas.Width) > 0.5 || Math.Abs(_canvas.ActualHeight - _canvas.Height) > 0.5
+            || measures.Any(m => m is null || m.Value.Page >= _pages.Count))
+        {
+            InvalidateContent();
+            return;
+        }
+
+        Generation++;
+        // One region per system (the union of its changed measures): each region draws the systems it touches.
+        foreach (var group in measures.Select(m => m!.Value).GroupBy(m => (m.Page, m.Box.System)))
+        {
+            var page = group.Key.Page;
+            var w = _pages[page].Width * _draw;
+            var h = PageHeight(page);
+            var top = PageTop(page);
+            var (from, to) = _pages[page].Systems?.FirstOrDefault(s => s.Index == group.Key.System) is { } system
+                ? (system.Top, system.Bottom)
+                : (group.Min(m => m.Box.Top), group.Max(m => m.Box.Bottom));
+            // Win2D rejects a region outside the canvas.
+            var pad = 0.03 * w;
+            var x0 = Math.Clamp(_left + (group.Min(m => m.Box.Left) * w) - pad, 0, _canvas.Width);
+            var y0 = Math.Clamp(top + (from * h) - pad, 0, _canvas.Height);
+            var x1 = Math.Clamp(_left + (group.Max(m => m.Box.Right) * w) + pad, x0, _canvas.Width);
+            var y1 = Math.Clamp(top + (to * h) + pad, y0, _canvas.Height);
+            if (x1 > x0 && y1 > y0)
+            {
+                _canvas.Invalidate(new Rect(x0, y0, x1 - x0, y1 - y0));
+            }
+        }
     }
 
     public Color MeasureColor { get; set; } = Color.FromArgb(0x40, 0x1E, 0x90, 0xFF);
@@ -298,8 +367,8 @@ public sealed partial class ScoreView : UserControl
 
         if (!Equals(next, _current))
         {
+            InvalidateMeasures([_current, next]);
             _current = next;
-            InvalidateContent();
         }
         ScrollToCurrent();
     }
@@ -489,10 +558,12 @@ public sealed partial class ScoreView : UserControl
     /// <summary>Replaces every note color with <paramref name="colors"/>; other notes go back to black.</summary>
     public void SetColors(IReadOnlyDictionary<string, Color> colors)
     {
+        var changed = new List<(int, SvgForDirect2D.MeasureBox)?>();
         foreach (var id in _colors.Keys.Where(id => !colors.ContainsKey(id)).ToList())
         {
             Apply(id, null);
             _colors.Remove(id);
+            changed.Add(MeasureOf(id));
         }
         foreach (var (id, color) in colors)
         {
@@ -503,9 +574,12 @@ public sealed partial class ScoreView : UserControl
 
             _colors[id] = color;
             Apply(id, color);
+            changed.Add(MeasureOf(id));
         }
-        InvalidateContent();
+        InvalidateMeasures(changed);
     }
+
+    private (int, SvgForDirect2D.MeasureBox)? MeasureOf(string id) => _measureOf.TryGetValue(id, out var m) ? m : null;
 
     private void OnPointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
@@ -572,7 +646,9 @@ public sealed partial class ScoreView : UserControl
             return;
         }
 
-        foreach (var doc in _documents)
+        // A note on a known page is looked for there only (a miss costs Win2D an exception per page).
+        IEnumerable<CanvasSvgDocument> docs = _measureOf.TryGetValue(id, out var at) && at.Page < _documents.Count ? [_documents[at.Page]] : _documents;
+        foreach (var doc in docs)
         {
             if (Find(doc, id) is not { } element)
             {
@@ -610,12 +686,24 @@ public sealed partial class ScoreView : UserControl
         var start = Stopwatch.GetTimestamp();
         var generation = Generation;
         _documentsMs = 0;
+        double surfaceMs = 0;
         foreach (var region in args.InvalidatedRegions)
         {
-            using var ds = sender.CreateDrawingSession(region);
-            Draw(sender, ds, region);
+            var opened = Stopwatch.GetTimestamp();
+            var ds = sender.CreateDrawingSession(region);
+            try
+            {
+                surfaceMs += Stopwatch.GetElapsedTime(opened).TotalMilliseconds;
+                Draw(sender, ds, region);
+            }
+            finally
+            {
+                var closing = Stopwatch.GetTimestamp();
+                ds.Dispose();
+                surfaceMs += Stopwatch.GetElapsedTime(closing).TotalMilliseconds;
+            }
         }
-        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation));
+        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation, surfaceMs));
     }
 
     private void Draw(CanvasVirtualControl sender, CanvasDrawingSession ds, Rect region)
@@ -624,6 +712,7 @@ public sealed partial class ScoreView : UserControl
         {
             var start = Stopwatch.GetTimestamp();
             _documents = [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
+            _systemElements = [.. _documents.Select((d, i) => SystemElements(d, _pages[i]))];
             foreach (var (id, color) in _colors)
             {
                 Apply(id, color);
@@ -657,9 +746,42 @@ public sealed partial class ScoreView : UserControl
             }
 
             ds.Transform = Matrix3x2.CreateTranslation((float)_left, (float)y);
+            ShowSystemsIn(i, (region.Top - y) / h, (region.Bottom - y) / h);
             ds.DrawSvg(_documents[i], new Size(_pages[i].Width * _draw, h));
             y += h;
         }
         ds.Transform = Matrix3x2.Identity;
     }
+
+    // Drawing a page walks all of it even for a small region (tens of ms per pass in software rendering): systems wholly
+    // outside the region (page fractions from..to) are not drawn. A system's box holds everything drawn for it.
+    private void ShowSystemsIn(int page, double from, double to)
+    {
+        if (_systemElements is null || page >= _systemElements.Count)
+        {
+            return;
+        }
+
+        foreach (var system in _systemElements[page])
+        {
+            var shown = system.Box.Bottom >= from && system.Box.Top <= to;
+            if (shown != system.Shown)
+            {
+                system.Element.SetDisplayAttribute("display", shown ? CanvasSvgDisplay.Inline : CanvasSvgDisplay.None);
+                system.Shown = shown;
+            }
+        }
+    }
+
+    private sealed class SystemElement(SvgForDirect2D.SystemBox box, CanvasSvgNamedElement element)
+    {
+        public SvgForDirect2D.SystemBox Box { get; } = box;
+
+        public CanvasSvgNamedElement Element { get; } = element;
+
+        public bool Shown { get; set; } = true;
+    }
+
+    private static List<SystemElement> SystemElements(CanvasSvgDocument doc, SvgForDirect2D.Page page) =>
+        [.. (page.Systems ?? []).Select(box => Find(doc, SvgForDirect2D.SystemId(box.Index)) is { } e ? new SystemElement(box, e) : null).OfType<SystemElement>()];
 }
