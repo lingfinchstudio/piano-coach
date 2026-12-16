@@ -241,7 +241,7 @@ The player must never see a hang or lose work. These are product rules; budgets 
 
 | State | What the player sees | Rule |
 | --- | --- | --- |
-| Opening a piece | The first page within 1 s, the rest filling in | Never a blank or frozen window; a spinner only after 300 ms |
+| Opening a piece | The first page within 1 s, measured cold (no kept pages), the rest filling in; an open with kept pages is reported and never blocks the UI over 100 ms | Never a blank or frozen window; a spinner only after 300 ms |
 | Page turn, zoom | Within 100 ms | Layout off the UI thread; no UI-thread block over 100 ms anywhere |
 | Note feedback | Colour and cursor within 20 ms of the note | Measured note-to-draw in CI, median and p95 |
 | Load error or timeout (10 s) | "这首曲子打不开：<cause>" / "Can't open this piece: <cause>" with **重试** / **Try again** and **返回** / **Back** | Never a crash; the library stays usable |
@@ -249,6 +249,8 @@ The player must never see a hang or lose work. These are product rules; budgets 
 | Demo output fault | As D8: falls back to device audio with a notice | Never silent, all notes released |
 | Bad imported file | Import error naming the cause (R8.3) | Never practised in a guessed order |
 | App backgrounded or closed | Practice pauses; finished passes saved (R4.4) | Reopening never shows a half-drawn screen |
+
+- **Kept pages.** Engraved pages may be kept on disk between opens, keyed by the score as drawn, the engraving options (size, zoom, view width), the engraver version and the app build, so any change engraves again. They live only in the platform's cache folder (never backed up or uploaded, D4), are size-bounded with the least recently used dropped first, fall back to a fresh engrave when damaged, and are removed when their imported score is deleted.
 
 ![Piano disconnected](design/redesign-2026-12/disconnected.png)
 

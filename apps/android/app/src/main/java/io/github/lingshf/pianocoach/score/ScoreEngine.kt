@@ -2,6 +2,7 @@ package io.github.lingshf.pianocoach.score
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -396,6 +397,16 @@ class ScoreEngine(
 
     @Volatile private var privateState: PrivateFolderState? = null
 
+    /** Engraved pages kept between opens (perf pass); only read on [thread], only written on [cacheWriter]. */
+    private val pageCache by lazy { PageCache(File(context.cacheDir, PAGE_CACHE_DIR)) }
+    private val cacheWriter = Executors.newSingleThreadExecutor { r -> Thread(r, "page-cache") }
+
+    /** This install of the app: a new build may engrave differently, so it never reads an older one's pages. */
+    private val appBuild by lazy {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        "${info.versionName}/${info.longVersionCode}/${info.lastUpdateTime}"
+    }
+
     override suspend fun catalog(): LibraryCatalog? =
         withContext(Dispatchers.IO) {
             loadedCatalog ?: LibraryAssets.read(context.assets)?.also { loadedCatalog = it }
@@ -558,6 +569,13 @@ class ScoreEngine(
                 if (!file.delete() && file.exists()) throw IOException("the stored copy could not be removed")
                 detailsFile(file).delete()
             }
+            // Its kept pages go with it (ux.md); all are cleared, as a key does not tell whose they are. On the
+            // writer's thread, so a store of this score still in flight cannot put them back after.
+            try {
+                cacheWriter.submit { pageCache.clear() }.get()
+            } catch (e: Exception) {
+                Log.w(TAG, "could not clear the kept pages after deleting ${info.asset}", e)
+            }
         }
     }
 
@@ -694,29 +712,66 @@ class ScoreEngine(
         withContext(thread) {
             val onFirst = coroutineContext[FirstPage]?.onFirst
             val xml = drawn(raw(score.info), fingering)
-            // A newer load or another fingering may have replaced the toolkit's score; ids stay the same on reload.
-            val tk = if (current === score && heldXml == xml) toolkit() else loadInto(score.info, xml).also { current = score }
             val options =
                 """{"scale": $scale, "pageWidth": ${widthDp * 100 / scale}, "pageHeight": ${heightDp * 100 / scale},
             |"adjustPageHeight": true, "breaks": "auto", "header": "none", "footer": "none", "svgViewBox": true,
             |"pageMarginLeft": 20, "pageMarginRight": 20, "pageMarginTop": 20, "pageMarginBottom": 20,
             |"svgAdditionalAttribute": ["fing@startid"]}
                 """.trimMargin()
+            val colors = if (fingering.show) Fingering.colors(xml) else emptyMap()
+            val key = StageTimes.time("cacheKey") { PageCache.key(VEROVIO_VERSION, appBuild, options, xml) }
+            val cached = if (PageCache.reads) StageTimes.time("cacheRead") { pageCache.get(key) } else null
+            if (cached != null) {
+                try {
+                    return@withContext layOut(cached.asSequence(), colors, onFirst)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Stored whole but not pages we can read: engraved again below, and stored again.
+                    Log.w(TAG, "cached pages of ${score.info.asset} unreadable, engraving again", e)
+                }
+            }
+            // A newer load or another fingering may have replaced the toolkit's score; ids stay the same on reload.
+            val tk = if (current === score && heldXml == xml) toolkit() else loadInto(score.info, xml).also { current = score }
             StageTimes.time("layout") {
                 tk.setOptions(options)
                 tk.redoLayout("{}")
             }
-            val colors = if (fingering.show) Fingering.colors(xml) else emptyMap()
-            // Only Verovio's thread draws; each page is coloured and laid out on another while it draws the next (AN35).
-            supervisorScope {
+            val svgs = ArrayList<String>()
+            val drawn =
                 (1..tk.pageCount)
-                    .map { n ->
-                        val svg = StageTimes.time("toSvg") { tk.renderToSvg(n) }
-                        async(Dispatchers.Default) {
-                            StageTimes.time("pageLayout") { ScorePage.of(n, Fingering.colorSvg(svg, colors)) }.also { if (n == 1) onFirst?.invoke(it) }
-                        }
-                    }.map { it.await() }
+                    .asSequence()
+                    .map { n -> StageTimes.time("toSvg") { tk.renderToSvg(n) }.also { svgs += it } }
+            layOut(drawn, colors, onFirst).also {
+                cacheWriter.execute {
+                    try {
+                        pageCache.put(key, svgs)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "could not keep the pages of ${score.info.asset}", e)
+                    }
+                }
             }
+        }
+
+    /**
+     * [svgs] coloured and laid out as pages, each on another thread while the next is drawn or read;
+     * only Verovio's thread draws (AN35).
+     */
+    private suspend fun layOut(
+        svgs: Sequence<String>,
+        colors: Map<String, String>,
+        onFirst: ((ScorePage) -> Unit)?,
+    ): List<ScorePage> =
+        supervisorScope {
+            // Every page is started before any is awaited, so the next is drawn or read while this one is laid out.
+            val pages =
+                svgs
+                    .mapIndexed { i, svg ->
+                        async(Dispatchers.Default) {
+                            StageTimes.time("pageLayout") { ScorePage.of(i + 1, Fingering.colorSvg(svg, colors)) }.also { if (i == 0) onFirst?.invoke(it) }
+                        }
+                    }.toList()
+            pages.map { it.await() }
         }
 
     override suspend fun noteAt(
@@ -770,6 +825,8 @@ class ScoreEngine(
 
     companion object {
         const val VEROVIO_VERSION = "6.4.1"
+        private const val TAG = "ScoreEngine"
+        internal const val PAGE_CACHE_DIR = "pages"
         private const val SCORES_DIR = "scores"
         private const val IMPORT_DIR = "imported"
         private const val DETAILS_EXTENSION = "details.json"

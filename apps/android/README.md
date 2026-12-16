@@ -391,6 +391,13 @@ A separate `emulator` job boots an API 34 x86_64 `pixel_tablet` emulator (KVM, c
 snapshot, 60 min timeout), runs `connectedDebugAndroidTest` and uploads `emulator-screenshots` and
 `emulator-test-reports`. It does not gate the `build` job.
 
+Engraved pages are kept between opens in the app's cache folder (`score/PageCache.kt`, at most
+48 MB, least recently used out first). An entry is keyed by the Verovio version, the app build,
+the engraving options (size, zoom) and the MusicXML as drawn (fingering included), so any change
+engraves again; an entry that cannot be read back whole is removed and the piece engraved again.
+`PerfBenchmarkTest` measures opens cold, with the cache not read (`openFirstPageMs`, the budgeted
+time), then each score once more warm (`openWarmFirstPageMs`, reported with no budget).
+
 ## Architecture
 
 | Context | Code | Android dependency |
