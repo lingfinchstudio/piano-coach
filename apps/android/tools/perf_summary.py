@@ -149,7 +149,13 @@ def cell(value, budget):
 
 
 # Times whose spread across rounds is shown: the slowest paths.
-SPREAD = ["openLoadMs", "openFirstPageMs", "zoomShownMs", "zoomFirstPageMs", "feedbackDrawnMedianMs"]
+SPREAD = [
+    "openLoadMs",
+    "openFirstPageMs",
+    "zoomShownMs",
+    "zoomFirstPageMs",
+    "feedbackDrawnMedianMs",
+]
 
 
 def score_id(s):
