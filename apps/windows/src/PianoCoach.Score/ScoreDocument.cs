@@ -43,7 +43,7 @@ public sealed class ScoreDocument
         var key = cache is null ? null : LayoutCache.KeyFor(musicXml, LayoutOptions(pageWidth, scale).ToJsonString(), toolkit.Version);
         if (key is not null && cache!.TryRead(key) is { } layout)
         {
-            if (FromLayout(toolkit.ResourcePath, musicXml, layout) is { } cached)
+            if (FromLayout(musicXml, layout) is { } cached)
             {
                 return cached;
             }
@@ -63,69 +63,35 @@ public sealed class ScoreDocument
         var map = PageMap(timeline, pages, id => undrawn[id] = toolkit.GetPageWithElement(id) - 1);
         if (key is not null)
         {
-            cache!.Write(key, new VerovioLayout(timemap, mei, svgs, undrawn, pitches));
+            cache!.Write(key, new VerovioLayout(timemap, mei, pages, undrawn, pitches));
         }
 
         return new ScoreDocument(musicXml, timeline, pages, map);
     }
 
     // The score from a kept layout, with no Verovio load, layout or render; null when it would need one (the layout lacks an answer) or
-    // its content does not parse (a file that reads well can still hold damaged text).
-    internal static ScoreDocument? FromLayout(string resourcePath, string musicXml, VerovioLayout layout)
+    // its content does not parse (a file whose hash matches can still hold text this build cannot read).
+    private static ScoreDocument? FromLayout(string musicXml, VerovioLayout layout)
     {
-        var normalizing = Task.Run(() => Normalize(resourcePath, musicXml, layout.PageSvgs));
         try
         {
             var timeline = ScoreTimeline.Parse(layout.Timemap, layout.Mei,
                 id => layout.Pitches.TryGetValue(id, out var pitch) ? pitch : throw new NeedsVerovioException(), musicXml);
-            var pages = normalizing.GetAwaiter().GetResult();
+            var pages = layout.Pages.ToList();
             return new ScoreDocument(musicXml, timeline, pages,
                 PageMap(timeline, pages, id => layout.UndrawnPages.TryGetValue(id, out var page) ? page : throw new NeedsVerovioException()));
         }
-        catch (Exception e) when (e is NeedsVerovioException || IsDamage(e))
+        catch (Exception e) when (e is not (OutOfMemoryException or OperationCanceledException))
         {
-            // The pages may still be normalizing: let that end before laying out afresh. Its own damage is the same miss;
-            // anything else (out of memory, cancelled) goes on up.
-            try
-            {
-                normalizing.Wait();
-            }
-            catch (AggregateException all) when (IsDamage(all))
-            {
-            }
-
+            // The cache is disposable: whatever parsing a kept layout's text throws makes it a miss. Only kept text is
+            // parsed under this catch, never a fresh layout, so no failure of Verovio is hidden.
             return null;
         }
     }
 
-    // The cache is disposable: whatever parsing a kept layout's text throws (JSON, MEI, SVG or what it then holds) makes
-    // it a miss. Only kept text is parsed under this catch, never a fresh layout, so no failure of Verovio is hidden.
-    private static bool IsDamage(Exception e) => e is AggregateException all
-        ? all.InnerExceptions.Count > 0 && all.InnerExceptions.All(IsDamage)
-        : e is not (OutOfMemoryException or OperationCanceledException);
-
-    // The pages of a kept layout at this width (its own or a full load's), normalized; null when none is kept or usable.
-    private static List<SvgForDirect2D.Page>? KeptPages(LayoutCache cache, string resourcePath, string musicXml, params string[] keys)
-    {
-        foreach (var key in keys)
-        {
-            if (cache.TryRead(key) is not { } layout)
-            {
-                continue;
-            }
-
-            try
-            {
-                return Normalize(resourcePath, musicXml, layout.PageSvgs);
-            }
-            catch (Exception e) when (IsDamage(e))
-            {
-                cache.Remove(key);
-            }
-        }
-
-        return null;
-    }
+    // The pages of a kept layout at this width (its own or a full load's); null when none is kept.
+    private static List<SvgForDirect2D.Page>? KeptPages(LayoutCache cache, params string[] keys) =>
+        keys.Select(cache.TryRead).FirstOrDefault(l => l is not null)?.Pages.ToList();
 
     // The drawn pages already name their notes. Verovio's repeat copies (id-rendN) are on no page, as it says itself.
     // Only any other id goes to undrawnPage (one Verovio call per note was most of the load time of a long score).
@@ -166,7 +132,7 @@ public sealed class ScoreDocument
         var options = LayoutOptions(pageWidth, scale).ToJsonString();
         var key = cache is null ? null : LayoutCache.KeyFor(musicXml, options + "\npages", toolkit.Version);
         List<SvgForDirect2D.Page> pages;
-        if (key is not null && KeptPages(cache!, toolkit.ResourcePath, musicXml, key, LayoutCache.KeyFor(musicXml, options, toolkit.Version)) is { } kept)
+        if (key is not null && KeptPages(cache!, key, LayoutCache.KeyFor(musicXml, options, toolkit.Version)) is { } kept)
         {
             pages = kept;
         }
@@ -178,7 +144,7 @@ public sealed class ScoreDocument
             pages = Normalize(toolkit.ResourcePath, musicXml, svgs);
             if (key is not null)
             {
-                cache!.Write(key, new VerovioLayout("", "", svgs, new Dictionary<string, int>(), new Dictionary<string, int>()));
+                cache!.Write(key, new VerovioLayout("", "", pages, new Dictionary<string, int>(), new Dictionary<string, int>()));
             }
         }
 
