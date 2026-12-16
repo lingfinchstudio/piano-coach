@@ -1514,7 +1514,13 @@ class EmulatorJourneyTest {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val kept = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, ScoreEngine.PAGE_CACHE_DIR)
 
-        fun entries() = kept.listFiles { f -> f.name.endsWith(".pages") }.orEmpty().map { it.name }.toSet()
+        fun entries() =
+            kept
+                .listFiles { f -> f.name.endsWith(".pages") }
+                .orEmpty()
+                .map { it.name }
+                .toSet()
+
         waitFor("bundled scores listed") {
             vm.ui.value.scores
                 .isNotEmpty()
@@ -1531,7 +1537,10 @@ class EmulatorJourneyTest {
         waitFor("its pages kept on disk") { (entries() - before).isNotEmpty() }
         val its = entries() - before
         onUi { vm.deleteScore(imported) }
-        waitFor("the score gone from the library") { vm.ui.value.scores.none { it == imported } }
+        waitFor("the score gone from the library") {
+            vm.ui.value.scores
+                .none { it == imported }
+        }
         // The score shown next may keep pages of its own; none of the deleted one's are left.
         waitFor("none of its kept pages left") { (entries() intersect its).isEmpty() }
     }
