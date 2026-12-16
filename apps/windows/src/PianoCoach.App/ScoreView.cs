@@ -102,7 +102,11 @@ public sealed partial class ScoreView : UserControl
             return;
         }
 
-        if (measures.Any(m => m is null || m.Value.Page >= _pages.Count))
+        // Regions only on a canvas in view at its set size that has drawn these pages: a score is often loaded behind
+        // another page (Win2D does not take regions of a canvas not laid out), and a first draw draws it all anyway.
+        if (_documents is null || !_canvas.IsLoaded || _canvas.Visibility != Visibility.Visible
+            || Math.Abs(_canvas.ActualWidth - _canvas.Width) > 0.5 || Math.Abs(_canvas.ActualHeight - _canvas.Height) > 0.5
+            || measures.Any(m => m is null || m.Value.Page >= _pages.Count))
         {
             InvalidateContent();
             return;
