@@ -40,7 +40,8 @@ METRICS = [
     ("openWarmMainBlockMs", "Open again: longest UI-thread block (ms)", 100),
     ("pageTurnMs", "Page turn (ms)", 100),
     ("pageTurnMainBlockMs", "Page turn: longest UI-thread block (ms)", 100),
-    ("zoomFirstPageMs", "Zoom → first page picture ready (ms)", 100),
+    ("zoomShownMs", "Zoom → score shown at the zoom, scaled (ms)", 100),
+    ("zoomFirstPageMs", "Zoom → first page engraved again, picture ready (ms)", None),
     ("zoomNearPagesMs", "Zoom → pages near the view picture ready (ms)", None),
     ("zoomMainBlockMs", "Zoom: longest UI-thread block (ms)", 100),
     ("demoStartMs", "Demo: tap → first note highlight set (ms)", None),
@@ -158,6 +159,7 @@ SPREAD = [
     "openLoadMs",
     "openFirstPageMs",
     "openWarmFirstPageMs",
+    "zoomShownMs",
     "zoomFirstPageMs",
     "feedbackDrawnMedianMs",
 ]

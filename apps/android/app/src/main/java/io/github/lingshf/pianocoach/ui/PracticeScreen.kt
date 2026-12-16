@@ -351,6 +351,7 @@ internal fun PracticeScreen(
                 onZoom = core::setZoom,
                 showZoom = false,
                 onNoteTap = if (state.showFingering && !state.demoPlaying && performance == null) core::onNoteTapped else null,
+                engravedZoom = state.shownZoom,
             )
             if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
             selected?.attribution?.let {

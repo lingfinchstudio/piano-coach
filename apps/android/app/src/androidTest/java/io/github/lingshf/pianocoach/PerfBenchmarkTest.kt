@@ -72,6 +72,14 @@ class PerfBenchmarkTest {
 
     private val rings: MutableList<Rings> = Collections.synchronizedList(mutableListOf())
 
+    /** A frame laying the score out shown at [zoom], at [at] ms of [now]. */
+    private class ZoomShown(
+        val at: Double,
+        val zoom: Int,
+    )
+
+    private val zoomsShown: MutableList<ZoomShown> = Collections.synchronizedList(mutableListOf())
+
     private fun now() = System.nanoTime() / 1e6
 
     /** The longest main-looper message since [reset], in ms. */
@@ -211,6 +219,7 @@ class PerfBenchmarkTest {
         onUi { vm.core.setZoom(ScoreZoom.DEFAULT) }
         PageRenderer.onPicture = { page, css -> pictures += Picture(now(), page, css) }
         PageRenderer.onRings = { _, ids -> rings += Rings(now(), ids) }
+        PageRenderer.onZoomShown = { z -> zoomsShown += ZoomShown(now(), z) }
         Looper.getMainLooper().setMessageLogging(MainWatch)
         memory.start()
     }
@@ -220,6 +229,7 @@ class PerfBenchmarkTest {
         PageRenderer.onPicture = null
         PageRenderer.onRings = null
         PageCache.reads = true
+        PageRenderer.onZoomShown = null
         Looper.getMainLooper().setMessageLogging(null)
         memory.running = false
     }
@@ -297,16 +307,23 @@ class PerfBenchmarkTest {
         out.put("pageTurnMainBlockMs", MainWatch.reset())
     }
 
-    /** Zooms to 125% (engraved again) and back: ms to the first page and to the pages near the view picture ready, the slower of the two. */
+    /**
+     * Zooms to 125% and back, the slower of the two: ms to the score shown at the zoom (scaled at
+     * once, the budget), and to the first page and the pages near the view engraved again and
+     * picture ready (no budget).
+     */
     private fun zoom(out: JSONObject) {
         MainWatch.reset()
         StageTimes.reset()
+        var shown = 0.0
         var first = 0.0
         var all = 0.0
         for (z in listOf(125, ScoreZoom.DEFAULT)) {
             val before = vm.ui.value.engraving
             val t0 = now()
             onUi { vm.core.setZoom(z) }
+            until("zoom $z shown", 600_000) { zoomShown(t0, z) != null }
+            shown = maxOf(shown, zoomShown(t0, z)!! - t0)
             until("zoom $z engraved", 600_000) { vm.ui.value.engraving > before || vm.ui.value.error != null }
             assertNull(vm.ui.value.error)
             val pages = vm.ui.value.pages
@@ -315,12 +332,19 @@ class PerfBenchmarkTest {
             until("zoom $z pages near the view picture ready", 600_000) { nearReady(pages) != null }
             all = maxOf(all, lastPicture(t0, nearReady(pages)!!) - t0)
         }
+        out.put("zoomShownMs", shown)
         out.put("zoomFirstPageMs", first)
         out.put("zoomNearPagesMs", all)
         out.put("zoomMainBlockMs", MainWatch.reset())
         // Both zooms, in and back.
         out.put("zoomStages", stages())
     }
+
+    /** When a frame first laid the score out shown at [zoom] after [t0], or null. */
+    private fun zoomShown(
+        t0: Double,
+        zoom: Int,
+    ): Double? = synchronized(zoomsShown) { zoomsShown.firstOrNull { it.at >= t0 && it.zoom == zoom }?.at }
 
     /** Listen: ms from the tap to the first note highlight set in the UI state (audio output is not observed). */
     private fun demo(out: JSONObject) {

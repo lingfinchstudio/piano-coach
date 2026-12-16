@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -70,8 +71,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import pianocoach.profile.ScoreZoom
 import pianocoach.score.PageLayout
 import java.util.concurrent.atomic.AtomicInteger
@@ -138,7 +141,9 @@ private val DemoColor = Color(0xFFE07A10)
  *
  * Above the score, − / N% / + change the [zoom] through [onZoom] (AN18), and so does a pinch, shown
  * scaled while the fingers move and engraved again when they lift; N% goes back to 100%, the
- * normal size. With [onNoteTap], tapping near a note head tells which note (to set its finger).
+ * normal size. Pages engraved at another zoom ([engravedZoom]) are shown scaled to [zoom] at once,
+ * the current system staying where it is, until they are engraved again (ux.md "Stability and
+ * performance"). With [onNoteTap], tapping near a note head tells which note (to set its finger).
  */
 @Composable
 fun ScoreView(
@@ -156,10 +161,11 @@ fun ScoreView(
     onZoom: (Int) -> Unit = {},
     showZoom: Boolean = true,
     onNoteTap: ((String) -> Unit)? = null,
+    engravedZoom: Int = zoom,
 ) {
     Column(modifier.background(Color.White)) {
         if (showZoom) ZoomBar(zoom, onZoom)
-        ScoreColumn(pages, engraving, highlight, measure, following, onUserScroll, onFollow, onViewport, onPageError, zoom, onZoom, onNoteTap)
+        ScoreColumn(pages, engraving, highlight, measure, following, onUserScroll, onFollow, onViewport, onPageError, zoom, engravedZoom, onZoom, onNoteTap)
     }
 }
 
@@ -202,6 +208,7 @@ private fun ColumnScope.ScoreColumn(
     onViewport: (widthDp: Int, heightDp: Int) -> Unit,
     onPageError: (page: ScorePage, reason: String) -> Unit,
     zoom: Int,
+    engravedZoom: Int,
     onZoom: (Int) -> Unit,
     onNoteTap: ((String) -> Unit)?,
 ) {
@@ -210,6 +217,8 @@ private fun ColumnScope.ScoreColumn(
     val zoomNow by rememberUpdatedState(zoom)
     val commit by rememberUpdatedState(onZoom)
     val pinchLimits = ScoreZoom.MIN.toFloat() / zoom..ScoreZoom.MAX.toFloat() / zoom
+    // Pages of another zoom are shown at the one chosen until engraved again: a zoom shows at once (perf pass).
+    val preview = zoom.toFloat() / engravedZoom.coerceAtLeast(1)
     BoxWithConstraints(
         Modifier
             .weight(1f)
@@ -257,19 +266,35 @@ private fun ColumnScope.ScoreColumn(
         SideEffect { PageRenderer.near = NearPages(pages, near.mapTo(HashSet()) { pages[it] }) }
         // With reduce motion the score jumps to the next system rather than scrolling there.
         val still = reduceMotion()
+        val seen = remember { FollowSeen() }
         LaunchedEffect(spans, following, viewportPx) {
+            // Pages engraved again (a zoom, a turn of the device) put the current system back where it was on screen.
+            val before = seen.spans.takeIf { seen.pages !== pages }
+            seen.pages = pages
+            seen.spans = spans
             val (current, next) = spans ?: return@LaunchedEffect
             if (!following) return@LaunchedEffect
+            if (before != null) {
+                val y = (before.first.top - scroll.value).coerceIn(0f, viewportPx.toFloat())
+                val to = (current.top - y).roundToInt().coerceAtLeast(0)
+                // The taller pages may not be laid out yet, and scrolling past the end stops at it.
+                withTimeoutOrNull(ANCHOR_WAIT_MS) { snapshotFlow { scroll.maxValue }.first { it >= to } }
+                scroll.scrollTo(to)
+                return@LaunchedEffect
+            }
             ScoreFollow.target(scroll.value, viewportPx, current, next, margin)?.let { if (still) scroll.scrollTo(it) else scroll.animateScrollTo(it) }
         }
         Column(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = pinch.coerceIn(pinchLimits)
+                    val p = pinch.coerceIn(pinchLimits) * preview
                     scaleX = p
                     scaleY = p
-                    transformOrigin = TransformOrigin(0.5f, 0f)
+                    // Scaled about the current system's top, so it stays where it is until the pages are engraved again.
+                    val top = spans?.first?.top?.let { (it - scroll.value) / viewportPx.coerceAtLeast(1) } ?: 0f
+                    transformOrigin = TransformOrigin(0.5f, top.coerceIn(0f, 1f))
+                    PageRenderer.onZoomShown?.invoke(zoom)
                 }.verticalScroll(scroll)
                 .testTag("score-scroll"),
         ) {
@@ -332,6 +357,12 @@ internal fun nearPages(
     return near
 }
 
+/** The pages and current system the score's follow last saw. */
+private class FollowSeen {
+    var pages: List<ScorePage>? = null
+    var spans: Pair<Span, Span>? = null
+}
+
 private fun layoutAspect(page: ScorePage): Float = page.layout.aspect.takeIf { page.layout.systems.isNotEmpty() && it > 0f } ?: 1f
 
 /**
@@ -353,6 +384,9 @@ object PageRenderer {
 
     /** Told on the main thread each time a page's picture is ready to draw, with its CSS; the benchmark times by it. */
     @Volatile var onPicture: ((page: ScorePage, css: String) -> Unit)? = null
+
+    /** Told on the main thread each time a frame lays the score out shown at a zoom, scaled or engraved; the benchmark times by it. */
+    @Volatile var onZoomShown: ((zoom: Int) -> Unit)? = null
 
     /** Told while a frame draws a page's rings, with their note ids; the benchmark times by it. */
     @Volatile var onRings: ((page: ScorePage, ids: List<String>) -> Unit)? = null
@@ -514,6 +548,9 @@ private const val RING_WIDTH = 0.22f
 
 // Room kept above the current system when following, clear of the view's edge.
 private val FOLLOW_MARGIN = 8.dp
+
+/** How long the follow waits for pages engraved again to be laid out before anchoring on them. */
+private const val ANCHOR_WAIT_MS = 500L
 private val MeasureTint = Color(0x331E63D6)
 
 /** Verovio scale for the screen at 100% zoom: larger notation on tablets. */
