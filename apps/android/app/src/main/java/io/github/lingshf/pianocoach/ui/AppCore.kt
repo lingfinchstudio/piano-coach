@@ -35,6 +35,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -385,7 +386,7 @@ class AppCore(
     }
 
     /** Where the demo plays now: the piano it started on, or [synth]. */
-    private var demoOut: Synth = synth
+    @Volatile private var demoOut: Synth = synth
 
     /** The note reading drill (AN40); its sets belong to the active profile. */
     val drill = DrillController(scope, { backend.engraveMei(it, DRILL_SCALE) }, clockMs, wallClockMs)
@@ -463,13 +464,32 @@ class AppCore(
     private val stuckOwners = LinkedHashMap<Any, String>()
 
     /**
-     * Guards [demoOut] between the demo's timing thread ([demoContext]) and this scope, which
-     * switches and releases it. Only the run numbered [demoLiveRun] reaches [demoOut]: once a run
-     * is released or ended none of its notes (nor its final release) go out, so a stopped run
-     * finishing late cannot touch the next run's notes, and no note lands on a released piano.
+     * Guards [synth] as the demo output between the demo's timing thread ([demoContext]) and this scope, which
+     * switches and releases it. Only the run numbered [demoLiveRun] reaches [demoOut]: once a run is released or
+     * ended none of its notes (nor its final release) go out, so a stopped run finishing late cannot touch the next
+     * run's notes, and no note lands on a released output.
+     *
+     * A piano is never sent to under the lock, nor from this scope while a demo may be sending to it: a send can
+     * block for as long as the piano is slow to take messages (a busy Bluetooth link), and this scope is the main
+     * thread. Its releases go to the demo's thread instead ([onDemoThread]), after any note being sent there, and a
+     * note that read the run as live before it was released is one of those. [demoLiveRun] is written before
+     * [demoOut] is switched away and read after it, so a note that sees the new output also sees the run's end.
      */
     private val demoLock = Any()
-    private var demoLiveRun = 0
+
+    @Volatile private var demoLiveRun = 0
+
+    private inline fun demoSend(
+        run: Int,
+        send: Synth.() -> Unit,
+    ) {
+        val out = demoOut
+        if (out === synth) {
+            synchronized(demoLock) { if (demoLiveRun == run && demoOut === synth) synth.send() }
+        } else if (demoLiveRun == run) {
+            out.send()
+        }
+    }
 
     private fun demoPlayer(run: Int) =
         DemoPlayer(
@@ -481,15 +501,30 @@ class AppCore(
                 override fun noteOn(
                     pitch: Int,
                     velocity: Int,
-                ) = synchronized(demoLock) { if (demoLiveRun == run) demoOut.noteOn(pitch, velocity) }
+                ) = demoSend(run) { noteOn(pitch, velocity) }
 
-                override fun noteOff(pitch: Int) = synchronized(demoLock) { if (demoLiveRun == run) demoOut.noteOff(pitch) }
+                override fun noteOff(pitch: Int) = demoSend(run) { noteOff(pitch) }
 
-                override fun sustain(down: Boolean) = synchronized(demoLock) { if (demoLiveRun == run) demoOut.sustain(down) }
+                override fun sustain(down: Boolean) = demoSend(run) { sustain(down) }
 
-                override fun allNotesOff() = synchronized(demoLock) { if (demoLiveRun == run) demoOut.allNotesOff() }
+                override fun allNotesOff() = demoSend(run) { allNotesOff() }
             },
         )
+
+    /**
+     * Sends [send] to a piano on the demo's thread, after anything the demo is sending there, then runs [after] in
+     * this scope: a piano slow to take messages never holds the main thread. In tests (no [demoContext]) it all
+     * runs at once.
+     */
+    private fun onDemoThread(
+        send: () -> Unit,
+        after: () -> Unit = {},
+    ) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable + demoContext) { send() }
+            after()
+        }
+    }
 
     private val _ui = MutableStateFlow(AppUiState())
     val ui: StateFlow<AppUiState> = _ui.asStateFlow()
@@ -550,6 +585,12 @@ class AppCore(
     private var demoJob: Job? = null
     private var tempoJob: Job? = null
     private var demoToken = 0
+
+    /** Numbers each demo start; a start still waiting on its piano check goes ahead only if it is the latest. */
+    private var demoRequest = 0
+
+    /** A demo start is waiting for its piano check: Listen again stops it, as for a playing demo. */
+    private var demoStarting = false
     private var demoWasPaused = false
     private var imports = 0
 
@@ -673,8 +714,7 @@ class AppCore(
                 _ui.update { it.copy(pianoError = (out as? PianoOutput.Unavailable)?.let { u -> playsOnDevice(u.reason) }) }
                 if (ready?.identity != null && ready.identity in stuckOwners) {
                     // The piano is back: silence what may still be sounding on it.
-                    ready.notes.allNotesOff()
-                    checkRelease(ready)
+                    onDemoThread({ ready.notes.allNotesOff() }) { checkRelease(ready) }
                 }
                 ready
                     ?.notes
@@ -893,7 +933,7 @@ class AppCore(
                 if (deferStart) startDeferred = true else restartPractice()
                 if (pendingListen == sel) {
                     pendingListen = null
-                    if (_ui.value.screen == Screen.PRACTICE && !_ui.value.demoPlaying) playOrStopDemo()
+                    if (_ui.value.screen == Screen.PRACTICE && !_ui.value.demoPlaying && !demoStarting) playOrStopDemo()
                 }
                 viewport?.let(::render)
             }
@@ -1308,7 +1348,7 @@ class AppCore(
         stopDemo()
         val piano =
             (pianoOut.value as? PianoOutput.Ready)?.takeIf {
-                if (it.notes.failure.value == null) it.notes.allNotesOff()
+                if (it.notes.failure.value == null) withContext(demoContext) { it.notes.allNotesOff() }
                 it.notes.failure.value == null
             }
         val out: Synth = piano?.notes ?: synth
@@ -1343,7 +1383,8 @@ class AppCore(
                 }
             }
         } finally {
-            out.allNotesOff()
+            // Cancelled or not, the output is released, on the demo's thread for a piano.
+            withContext(NonCancellable + if (piano != null) demoContext else EmptyCoroutineContext) { out.allNotesOff() }
             piano?.let(::checkRelease)
         }
         return failed ?: piano?.notes?.failure?.value
@@ -1395,7 +1436,7 @@ class AppCore(
     fun listen() {
         if (_ui.value.pieceRead != ReadState.READY) return
         navigate(Screen.PRACTICE)
-        if (!_ui.value.demoPlaying) startListen()
+        if (!_ui.value.demoPlaying && !demoStarting) startListen()
     }
 
     /** Plays now, or once a piece still loading has loaded. */
@@ -1414,7 +1455,7 @@ class AppCore(
     fun toggleDemo() {
         if (_ui.value.performance != null) return
         when {
-            _ui.value.demoPlaying -> playOrStopDemo()
+            _ui.value.demoPlaying || demoStarting -> playOrStopDemo()
             pendingListen != null -> pendingListen = null
             else -> startListen()
         }
@@ -2422,7 +2463,7 @@ class AppCore(
     ) {
         val take = shelf.take(id) ?: return
         val score = loaded ?: return
-        if (_ui.value.demoPlaying) stopDemo()
+        if (_ui.value.demoPlaying || demoStarting) stopDemo()
         val parts = mutableListOf(YOUR_TAKE to takeSteps(take, score))
         if (compare) {
             val tempo = take.tempoPercent?.let { it / 100.0 } ?: _ui.value.demoTempo
@@ -2496,7 +2537,7 @@ class AppCore(
     private fun playOrStopDemo() {
         tapToken++
         _ui.update { it.copy(fingerPick = null) }
-        if (_ui.value.demoPlaying) {
+        if (_ui.value.demoPlaying || demoStarting) {
             stopDemo()
             return
         }
@@ -2512,16 +2553,37 @@ class AppCore(
         score: LoadedScore,
         parts: List<Pair<String?, List<DemoStep>>>,
     ) {
+        val request = ++demoRequest
+        demoStarting = false
+        val out = pianoOut.value
+        // A piano is checked before each demo with All Notes Off (CC123, D8/R7.1), on the demo's thread: a piano slow
+        // to take it holds the start back, not the main thread.
+        if (out is PianoOutput.Ready && out.notes.failure.value == null) {
+            demoStarting = true
+            onDemoThread({ out.notes.allNotesOff() }) {
+                if (request != demoRequest) return@onDemoThread
+                demoStarting = false
+                // The piano went away while it was checked: the output there now is checked instead.
+                if (pianoOut.value === out) beginPlayback(score, parts, out) else startPlayback(score, parts)
+            }
+            return
+        }
+        beginPlayback(score, parts, out)
+    }
+
+    private fun beginPlayback(
+        score: LoadedScore,
+        parts: List<Pair<String?, List<DemoStep>>>,
+        out: PianoOutput,
+    ) {
         val piano =
-            when (val out = pianoOut.value) {
+            when (out) {
                 is PianoOutput.Unavailable -> {
                     _ui.update { it.copy(pianoError = playsOnDevice(out.reason)) }
                     null
                 }
                 // A piano that stopped taking messages is not trusted again until it is reconnected.
-                // Otherwise it is checked before each demo with All Notes Off (CC123, D8/R7.1).
                 is PianoOutput.Ready -> {
-                    if (out.notes.failure.value == null) out.notes.allNotesOff()
                     val failure = out.notes.failure.value
                     if (failure != null) _ui.update { it.copy(pianoError = playsOnDevice(failure)) }
                     out.takeIf { failure == null }
@@ -2595,14 +2657,17 @@ class AppCore(
     }
 
     private fun stopDemo() {
+        demoRequest++
+        demoStarting = false
         demoJob?.cancel()
         demoJob = null
         synchronized(demoLock) { demoLiveRun = 0 }
         if (_ui.value.demoPlaying) {
             val piano = demoPiano
-            demoOut.allNotesOff()
+            val out = demoOut
+            if (piano == null) out.allNotesOff()
             endDemo()
-            piano?.let(::demoEndedOn)
+            if (piano != null) onDemoThread({ out.allNotesOff() }) { demoEndedOn(piano) }
         }
     }
 
@@ -2622,12 +2687,11 @@ class AppCore(
     /** The piano the demo played on went away: release its notes and carry on with local sound. */
     private fun demoToDevice() {
         val piano = demoPiano
-        synchronized(demoLock) {
-            demoOut.allNotesOff()
-            demoPiano = null
-            demoOut = synth
-        }
-        piano?.let(::checkRelease)
+        val out = demoOut
+        demoPiano = null
+        demoOut = synth
+        // Notes the demo is sending to the piano go first, then its release; the next notes are on this device.
+        if (piano != null) onDemoThread({ out.allNotesOff() }) { checkRelease(piano) }
         synth.start()?.let { error ->
             stopDemo()
             _ui.update { it.copy(audioError = error) }
