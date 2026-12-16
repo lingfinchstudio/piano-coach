@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ASan debug build only (-Ppianocoach.asan=true): wrap.sh and the ASan runtime run only from extracted libraries. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:extractNativeLibs="true"
+        tools:replace="android:extractNativeLibs" />
+</manifest>

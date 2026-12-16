@@ -5,6 +5,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(PAGE_FLAGS "-Wl,-z,max-page-size=16384")
 
+# AddressSanitizer build of every native library, Verovio included (Gradle -Ppianocoach.asan=true, A1).
+option(PIANOCOACH_ASAN "Build the native libraries with AddressSanitizer" OFF)
+if(PIANOCOACH_ASAN)
+    add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address)
+endif()
+
 # --- Verovio (LGPL-3.0): its own shared library, libverovio.so --------------------------
 # Kept separate and used only through Verovio's C API (tools/c_wrapper.h) so a user can
 # replace libverovio.so with a modified build (LGPL-3.0 section 4).

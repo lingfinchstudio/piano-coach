@@ -1,0 +1,152 @@
+name: android-sanitizer
+
+# A1: the intermittent ART GC SIGSEGV. Runs the library journey many times in fresh processes, once with every
+# native library (Verovio, the JNI bridge, the synth and the Vorbis decoder) built with AddressSanitizer on the
+# Android 14 image CI uses, and once as a plain build on Android 15 (the GC bug control).
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Runs of the test per configuration
+        default: "20"
+  pull_request:
+    paths:
+      - "apps/android/app/src/main/cpp/**"
+      - "apps/android/app/src/asan/**"
+      - "apps/android/app/build.gradle.kts"
+      - "apps/android/tools/sanitizer_soak.sh"
+      - ".github/workflows/android-sanitizer.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-sanitizer-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 27.2.12479018
+  CMAKE_VERSION: 3.22.1
+  RUNS: ${{ inputs.runs || '20' }}
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: asan-api34
+            api: 34
+            asan: "true"
+          - name: plain-api35
+            api: 35
+            asan: "false"
+    name: soak (${{ matrix.name }})
+    env:
+      AVD_TARGET: google_apis
+      AVD_ARCH: x86_64
+      AVD_PROFILE: pixel_tablet
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache NDK and CMake
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+            ${{ env.ANDROID_HOME }}/cmake/${{ env.CMAKE_VERSION }}
+          key: ndk-${{ env.NDK_VERSION }}-cmake-${{ env.CMAKE_VERSION }}
+
+      - name: Install NDK and CMake
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" > /dev/null
+
+      - name: Cache Verovio source and native build
+        uses: actions/cache@v4
+        with:
+          path: |
+            apps/android/.verovio
+            apps/android/app/.cxx
+          key: verovio-6.4.1-${{ matrix.asan }}-${{ hashFiles('apps/android/app/src/main/cpp/**', 'apps/android/app/build.gradle.kts') }}
+          restore-keys: verovio-6.4.1-${{ matrix.asan }}-
+
+      - name: Build the debug and test APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Ppianocoach.asan=${{ matrix.asan }} --console=plain
+
+      - name: Check the ASan APK
+        if: matrix.asan == 'true'
+        run: |
+          apk=$(ls app/build/outputs/apk/debug/*.apk)
+          unzip -l "$apk" | tee build-apk-list.txt | grep -E "lib/x86_64/(wrap.sh|libclang_rt.asan-x86_64-android.so)"
+          test "$(grep -cE 'lib/x86_64/(wrap.sh|libclang_rt.asan-x86_64-android.so)' build-apk-list.txt)" = 2
+
+      - name: Cache AVD
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ matrix.api }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_PROFILE }}
+
+      - name: Create the AVD and its boot snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          profile: ${{ env.AVD_PROFILE }}
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+
+      - name: Soak the library journey
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          profile: ${{ env.AVD_PROFILE }}
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: apps/android
+          script: |
+            adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            EXPECT_ASAN=${{ matrix.asan }} bash tools/sanitizer_soak.sh "$RUNS" build/soak
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "### ${{ matrix.name }}" >> "$GITHUB_STEP_SUMMARY"
+          cat build/soak/asan-loaded.txt build/soak/summary.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No soak results." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-${{ matrix.name }}
+          path: apps/android/build/soak/
+          if-no-files-found: ignore
