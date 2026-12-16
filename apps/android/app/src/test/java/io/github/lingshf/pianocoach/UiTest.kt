@@ -3,6 +3,9 @@ package io.github.lingshf.pianocoach
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -21,12 +24,17 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.caverock.androidsvg.SVG
 import io.github.lingshf.pianocoach.score.ScoreInfo
+import io.github.lingshf.pianocoach.score.ScorePage
+import io.github.lingshf.pianocoach.ui.Highlight
 import io.github.lingshf.pianocoach.ui.HomeScreen
 import io.github.lingshf.pianocoach.ui.ImportDetailsDialog
+import io.github.lingshf.pianocoach.ui.PageRenderer
 import io.github.lingshf.pianocoach.ui.PianoKeyboard
 import io.github.lingshf.pianocoach.ui.ReportBody
+import io.github.lingshf.pianocoach.ui.ScoreView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,6 +77,24 @@ class UiTest {
                         .highlightCss(listOf(firstId), emptyList(), emptyList()),
                 ),
         )
+    }
+
+    @Test
+    fun thePagesNearTheViewAreThoseOfTheListShownNotOfTheFirstPageShownBeforeIt() {
+        val first = ScorePage("<svg id=\"0\"/>")
+        val early = listOf(first)
+        val full = listOf(first, ScorePage("<svg id=\"1\"/>"))
+        var shown by mutableStateOf(early)
+        compose.setContent {
+            ScoreView(shown, 1, Highlight(), null, true, {}, {}, { _, _ -> }, Modifier.width(400.dp).height(800.dp))
+        }
+        compose.waitForIdle()
+        assertSame(early, PageRenderer.near.pages)
+        shown = full
+        compose.waitForIdle()
+        // The early page is the full list's first: only the list itself tells the two apart.
+        assertSame(full, PageRenderer.near.pages)
+        assertEquals(full.toSet(), PageRenderer.near.near)
     }
 
     @Test

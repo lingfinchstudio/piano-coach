@@ -156,8 +156,11 @@ class PerfBenchmarkTest {
 
     /** The pages near the viewport (the ones the score draws), once they are pages of [pages] and all have a picture. */
     private fun nearReady(pages: List<ScorePage>): Set<ScorePage>? {
-        val near = PageRenderer.near
-        if (near.isEmpty() || near.any { n -> pages.none { it === n } }) return null
+        // Near pages of the column showing this very list, not of the first page shown before it.
+        val shown = PageRenderer.near
+        if (shown.pages !== pages) return null
+        val near = shown.near
+        if (near.isEmpty()) return null
         val ready = readyPages(pages)
         return near.takeIf { it.all { n -> n in ready } }
     }
