@@ -137,21 +137,61 @@ class PerfBenchmarkTest {
         condition: () -> Boolean,
     ) {
         val end = SystemClock.uptimeMillis() + timeoutMs
-        var nextFrame = 0L
-        while (!condition()) {
-            if (SystemClock.uptimeMillis() > end) {
-                val u = vm.ui.value
-                throw AssertionError(
-                    "Timed out after $timeoutMs ms waiting for: $what (screen ${u.screen}, read ${u.pieceRead}, loading ${u.loading}, " +
-                        "pages ${u.pages.size}, engraving ${u.engraving}, error ${u.error})",
-                )
+        // A2: the loop itself can block (a frame waits for a stuck main thread), so it never reaches its own
+        // timeout; the watchdog then logs where every thread is.
+        val watchdog =
+            Thread(
+                {
+                    try {
+                        Thread.sleep(timeoutMs + WATCHDOG_GRACE_MS)
+                        Log.e(TAG, "Still waiting ${timeoutMs + WATCHDOG_GRACE_MS} ms for: $what; the wait itself is blocked\n${diagnostics()}")
+                    } catch (e: InterruptedException) {
+                        Log.v(TAG, "Done waiting for: $what (${e.javaClass.simpleName})")
+                    }
+                },
+                "perf-watchdog",
+            ).apply {
+                isDaemon = true
+                start()
             }
-            if (SystemClock.uptimeMillis() >= nextFrame) {
-                compose.mainClock.advanceTimeByFrame()
-                nextFrame = SystemClock.uptimeMillis() + 16
+        try {
+            var nextFrame = 0L
+            while (!condition()) {
+                if (SystemClock.uptimeMillis() > end) {
+                    val report = diagnostics()
+                    Log.e(TAG, "Timed out after $timeoutMs ms waiting for: $what\n$report")
+                    throw AssertionError("Timed out after $timeoutMs ms waiting for: $what\n$report")
+                }
+                if (SystemClock.uptimeMillis() >= nextFrame) {
+                    compose.mainClock.advanceTimeByFrame()
+                    nextFrame = SystemClock.uptimeMillis() + 16
+                }
+                SystemClock.sleep(1)
             }
-            SystemClock.sleep(1)
+        } finally {
+            watchdog.interrupt()
         }
+    }
+
+    /** What a stuck wait needs to be told apart: the app state, the pages near the view and their pictures, and the busy threads. */
+    private fun diagnostics(): String {
+        val u = vm.ui.value
+        val shown = PageRenderer.near
+        val ready = readyPages(shown.pages)
+        val nearIndexes = shown.pages.indices.filter { shown.pages[it] in shown.near }
+        val missing = nearIndexes.filter { shown.pages[it] !in ready }
+        val threads =
+            Thread
+                .getAllStackTraces()
+                .filterKeys { t -> t.name == "main" || t.name == "verovio" || t.name.startsWith("DefaultDispatcher") }
+                .entries
+                .joinToString("\n") { (t, stack) ->
+                    "  ${t.name} (${t.state}):\n" + stack.take(STACK_FRAMES).joinToString("\n") { "    at $it" }
+                }
+        return "screen ${u.screen}, read ${u.pieceRead}, loading ${u.loading}, pages ${u.pages.size}, engraving ${u.engraving}, " +
+            "error ${u.error}; shown column ${if (shown.pages === u.pages) "is" else "is not"} the current pages, " +
+            "${shown.pages.size} pages, near ${nearIndexes.map { it + 1 }}, without a picture ${missing.map { it + 1 }}, " +
+            "renders pending ${PageRenderer.pending.get()}, pictures ${pictures.size}\n$threads"
     }
 
     /** Where the time went since the last [StageTimes.reset], ms per stage. */
@@ -261,9 +301,9 @@ class PerfBenchmarkTest {
                     .isNotEmpty()
         }
         val pages = vm.ui.value.pages
-        until("${info.asset} first page picture ready", 600_000) { firstPicture(t0, pages.first()) != null }
+        until("${info.asset} first page picture ready", PICTURE_TIMEOUT_MS) { firstPicture(t0, pages.first()) != null }
         val first = firstPicture(t0, pages.first())!!
-        until("${info.asset} pages near the view picture ready", 600_000) { nearReady(pages) != null }
+        until("${info.asset} pages near the view picture ready", PICTURE_TIMEOUT_MS) { nearReady(pages) != null }
         val near = nearReady(pages)!!
         out.put("pages", pages.size)
         out.put("nearPages", near.size)
@@ -310,9 +350,9 @@ class PerfBenchmarkTest {
             until("zoom $z engraved", 600_000) { vm.ui.value.engraving > before || vm.ui.value.error != null }
             assertNull(vm.ui.value.error)
             val pages = vm.ui.value.pages
-            until("zoom $z first page picture ready", 600_000) { firstPicture(t0, pages.first()) != null }
+            until("zoom $z first page picture ready", PICTURE_TIMEOUT_MS) { firstPicture(t0, pages.first()) != null }
             first = maxOf(first, firstPicture(t0, pages.first())!! - t0)
-            until("zoom $z pages near the view picture ready", 600_000) { nearReady(pages) != null }
+            until("zoom $z pages near the view picture ready", PICTURE_TIMEOUT_MS) { nearReady(pages) != null }
             all = maxOf(all, lastPicture(t0, nearReady(pages)!!) - t0)
         }
         out.put("zoomFirstPageMs", first)
@@ -562,7 +602,7 @@ class PerfBenchmarkTest {
                         vm.ui.value.pages
                             .isNotEmpty()
                 }
-                until("${info.asset} pages near the view drawn", 600_000) { nearReady(vm.ui.value.pages) != null }
+                until("${info.asset} pages near the view drawn", PICTURE_TIMEOUT_MS) { nearReady(vm.ui.value.pages) != null }
                 val acc = notes.getValue(entry)
                 feedback(FEEDBACK_EVENTS, acc)
                 Log.i(TAG, "notes round ${round + 1} ${entry.first}: ${acc.rounds.last()}")
@@ -587,6 +627,15 @@ class PerfBenchmarkTest {
 
     private companion object {
         const val TAG = "PerfBenchmark"
+
+        /** A page's picture comes seconds after its engraving; waiting minutes for it only hides a lost one (A2). */
+        const val PICTURE_TIMEOUT_MS = 120_000L
+
+        /** How long past its timeout a blocked wait goes before the watchdog logs the threads. */
+        const val WATCHDOG_GRACE_MS = 30_000L
+
+        /** Frames of each thread's stack in a diagnostic. */
+        const val STACK_FRAMES = 15
 
         /** Notes played per score in each round: 60 over the rounds, so a p95 is of enough of them. */
         const val FEEDBACK_EVENTS = 12
