@@ -67,7 +67,8 @@ final class PerfStackSampler: @unchecked Sendable {
         self.observer = observer
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(20))
-        timer.setEventHandler { [self] in tick() }
+        // @Sendable keeps the handler off the main actor; it runs on `queue`, where an isolation check would trap.
+        timer.setEventHandler { @Sendable [self] in tick() }
         timer.resume()
         self.timer = timer
     }
