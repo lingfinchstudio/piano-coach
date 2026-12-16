@@ -57,7 +57,7 @@ struct ScoreScreen: View {
     @State private var tempo = TempoController()
     @State private var showTempoReport = false
     @State private var demo = DemoPlayer()
-    @State private var sampler = SamplerOutput()
+    private var sampler: SamplerOutput { .shared }
     /// Hidden by default when a piano is connected (set once the screen appears).
     @State private var showKeyboard = true
     @State private var showReport = false

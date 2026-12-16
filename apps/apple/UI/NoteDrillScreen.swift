@@ -39,7 +39,7 @@ struct NoteDrillScreen: View {
     @State private var promptToken = 0
     @State private var showKeyboard = false
     @State private var showDevices = false
-    @State private var sampler = SamplerOutput()
+    private var sampler: SamplerOutput { .shared }
 
     private static let wrongTint = Duration.milliseconds(600)
     private static let rightTint = Duration.milliseconds(250)
