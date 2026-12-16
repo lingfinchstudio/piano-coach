@@ -88,8 +88,8 @@ are global (A32/W33/AN31).
 
   | Setting | Where | Applies | Pauses |
   | --- | --- | --- | --- |
-  | Goal | More | Plain wait session: at once (the streak and position are kept, M0 #112 R1). With chunks or hands in turn: the next start, with "下次开始生效" / "Applies at next start" (R12.6, R13.5; M0 #163 R1) | yes (sheet) |
-  | Hands, section, tempo | Toolbar popover | Plain wait session: from the next pass, with "下一遍生效" / "Applies next pass" in the status line. Plain tempo run: the next run. With a ladder, chunks or hands in turn: the next start (R11.5, R12.6, R13.5). While hands in turn is on, the hands control is disabled (R13.2) | no |
+  | Goal | More | Plain wait session: at once (the streak and position are kept, M0 #112 R1). With chunks or hands in turn: the next start, with "下次开始生效" / "Applies at next start" (R12.6, R13.5; M0 #163 R1). Tempo mode has no goal: the goal control is hidden there, as on Windows today | yes (sheet) |
+  | Hands, section, tempo | Toolbar popover | Plain wait session: from the next pass, with "下一遍生效" / "Applies next pass" in the status line. Plain tempo run: the next run. With a ladder, chunks or hands in turn: the next start (R11.5, R12.6, R13.5). While hands in turn is on, the hands control reads "轮流" / "In turn" and cannot be changed; the saved choice comes back when hands in turn is turned off (R13.2) | no |
   | Metronome | More | The next start or Restart (R14.5, R14.7); in a running tempo ladder, its next count-in (R14.7) | yes (sheet) |
   | Mode | Piece page (global) | The next session | — |
   | Tempo ladder, chunks, hands in turn | More | The next start of the session (R11.5, R12.6, R13.5) | yes (sheet) |
@@ -120,7 +120,7 @@ are global (A32/W33/AN31).
   早或晚) and can be hidden in ⋯. Colours are never the only signal: the report and status line say the same in words.
   Colours reset when a new pass starts.
 - **Bottom toolbar** (≤ 56), exactly these 8 controls: play/pause, restart | hands, tempo (shows "75 %"; its popover
-  has presets, BPM and a read-only "预备拍 1 小节" / "Count-in 1 bar" line in tempo mode; the metronome is in **More**, R14),
+  has presets, BPM and a read-only "预备拍 1 小节" / "Count-in 1 bar" line whenever a count-in is played: tempo mode, or wait mode with the metronome on (R14.5); the metronome is in **More**, R14),
   section ("9–12"; tap to clear or adjust), demo | keyboard toggle, ⋯ (zoom, legend, **More** settings, End). The
   centre shows status text, not a control: "第 2 遍 · 连续弹对 1 遍（目标 3）· 第 10 小节" / "Pass 2 · clean streak 1 of 3 ·
   m. 10", with a second line for "下一遍生效" or the ladder or chunk step.
@@ -131,7 +131,9 @@ are global (A32/W33/AN31).
   when a piano is connected.
 - Errors and notices are a transient banner, never a permanent panel (see Stability and performance).
 - A finished practice opens the report. Shortcuts where there is a keyboard: Space play/pause, R restart, D demo,
-  H hands, T tempo, [ ] section, M metronome, Esc back. Animations stay still with the system's reduce-motion setting.
+  H hands, T tempo, [ ] section, M metronome, Esc back. M follows the Metronome row of "When changes apply": it opens
+  **More** with the metronome switch focused (practice pauses), and the change shows "下次开始生效" / "Applies at next
+  start". Animations stay still with the system's reduce-motion setting.
 - **Phone.** Landscape uses the same 8-control toolbar with icons only (labels in tooltips and accessibility names).
   Portrait uses the same icon toolbar too (landscape is recommended); the piece page keeps **Start** sticky at the
   bottom.
@@ -184,7 +186,8 @@ The catalog rules are in Library below; this is the layout.
 
 ![Report](design/redesign-2026-12/report.png)
 
-Actions and range keep [report-completion.md](report-completion.md) and R10; this is the layout.
+Actions and range keep [report-completion.md](report-completion.md) and R10; this is the layout. The top bar's back
+arrow, the system back gesture and Esc are the **返回** (Back) action, not a fourth way out (report-completion AC1).
 
 - **Headline:** stars and one sentence that compares or points the way: "很好，比上次多一颗星", "还差一点：第 10 小节的右手",
   "全部弹对". Built from the counts already in the report, never new grading.
