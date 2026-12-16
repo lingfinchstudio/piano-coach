@@ -21,7 +21,7 @@ protocol NoteOutput: AnyObject {
 }
 
 /// Which piano sound the speaker plays.
-enum PianoSound: Equatable {
+enum PianoSound: Equatable, Sendable {
     /// `GrandPiano/GrandPiano.sf2`: trimmed Salamander Grand Piano V3 (CC BY 3.0), built by
     /// `SoundFont/salamander_sf2.py`.
     case grand
@@ -40,8 +40,8 @@ enum PianoSound: Equatable {
     }
 
     /// Loads the first of [candidates] that [sampler] accepts. The warning says why a better sound
-    /// isn't used; `nil` when the first one loaded.
-    @MainActor
+    /// isn't used; `nil` when the first one loaded. Reading a SoundFont takes up to seconds, so the app calls this
+    /// off the main thread.
     static func load(
         into sampler: AVAudioUnitSampler,
         candidates: [(PianoSound, URL?)] = bundled()
@@ -74,8 +74,11 @@ enum PianoSound: Equatable {
 
 /// AVAudioEngine + AVAudioUnitSampler playing the grand piano (`PianoSound.grand`), else the upright,
 /// else the sampler's built-in tone; the reason is shown when the grand isn't used. One for the app (`shared`),
-/// made on first use: each one starts its own engine and loads the ~30 MB SoundFont on the main thread, and a
-/// screen's `@State` default would make one every time SwiftUI re-creates that screen's struct.
+/// made on first use: each one starts its own engine and reads the ~30 MB SoundFont, and a screen's `@State`
+/// default would make one every time SwiftUI re-creates that screen's struct.
+///
+/// The SoundFont is read off the main thread into a second sampler; it took the main thread 1–2.4 s when a score
+/// first opened. Until it is in, notes sound in the sampler's built-in tone; then the loaded sampler takes over.
 @MainActor
 @Observable
 final class SamplerOutput: NoteOutput {
@@ -85,19 +88,51 @@ final class SamplerOutput: NoteOutput {
     private(set) var lastError: String?
     /// Why the grand piano sound isn't used; `nil` when it loaded.
     private(set) var soundWarning: String?
-    /// The sound that loaded.
+    /// The sound that loaded; `.defaultTone` while the SoundFont is still read.
     private(set) var sound: PianoSound = .defaultTone
     @ObservationIgnored private let engine = AVAudioEngine()
-    @ObservationIgnored private let sampler = AVAudioUnitSampler()
+    @ObservationIgnored private var sampler = AVAudioUnitSampler()
     @ObservationIgnored private var started = false
     @ObservationIgnored private var sounding: Set<UInt8> = []
+    @ObservationIgnored private var loading: Task<Void, Never>?
 
-    private init() {
+    /// A sampler in the engine that the loading task reads the SoundFont into; nothing plays it until then.
+    private struct Unplayed: @unchecked Sendable {
+        let sampler: AVAudioUnitSampler
+    }
+
+    init(candidates: [(PianoSound, URL?)] = PianoSound.bundled()) {
         engine.attach(sampler)
         engine.connect(sampler, to: engine.mainMixerNode, format: nil)
-        let loaded = PianoSound.load(into: sampler)
+        let next = Unplayed(sampler: AVAudioUnitSampler())
+        engine.attach(next.sampler)
+        engine.connect(next.sampler, to: engine.mainMixerNode, format: nil)
+        loading = Task { [weak self] in
+            let loaded = await Task.detached(priority: .userInitiated) {
+                PianoSound.load(into: next.sampler, candidates: candidates)
+            }.value
+            self?.install(next.sampler, loaded)
+        }
+    }
+
+    /// Returns once the SoundFont is read and its sampler plays the notes.
+    func soundLoaded() async {
+        await loading?.value
+    }
+
+    /// Notes from now on sound in `next`; the built-in tone's notes are let go.
+    private func install(_ next: AVAudioUnitSampler, _ loaded: (sound: PianoSound, warning: String?)) {
+        let old = sampler
+        old.sendController(64, withValue: 0, onChannel: 0)
+        for pitch in sounding {
+            old.stopNote(pitch, onChannel: 0)
+        }
+        sounding.removeAll()
+        sampler = next
+        engine.detach(old)
         sound = loaded.sound
         soundWarning = loaded.warning
+        loading = nil
     }
 
     func prepare() -> Bool {

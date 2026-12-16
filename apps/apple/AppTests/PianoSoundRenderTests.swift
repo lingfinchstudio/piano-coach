@@ -167,4 +167,30 @@ final class PianoSoundRenderTests: XCTestCase {
         XCTAssertEqual(none.loaded.sound, .defaultTone)
         XCTAssertNotNil(none.loaded.warning)
     }
+
+    /// The speaker reads its SoundFont off the main thread: making it returns before the sound is in (a score's
+    /// first open waited 1–2.4 s for it), a note played meanwhile is let go, and then the grand plays.
+    func testTheSpeakerReadsItsSoundWithoutHoldingTheMainThread() async {
+        let output = SamplerOutput()
+        XCTAssertEqual(output.sound, .defaultTone)
+        XCTAssertNil(output.soundWarning)
+        output.noteOn(pitch: 60, velocity: 90)
+
+        await output.soundLoaded()
+        XCTAssertEqual(output.sound, .grand)
+        XCTAssertNil(output.soundWarning)
+        output.noteOn(pitch: 64, velocity: 90)
+        output.allNotesOff()
+        output.suspend()
+    }
+
+    /// The fallback's reason arrives with the load, not before.
+    func testTheSpeakerShowsWhyTheGrandIsNotUsedOnceItsLoadEnds() async {
+        let output = SamplerOutput(candidates: [(.grand, nil), (.upright, nil)])
+        XCTAssertNil(output.soundWarning)
+
+        await output.soundLoaded()
+        XCTAssertEqual(output.sound, .defaultTone)
+        XCTAssertNotNil(output.soundWarning)
+    }
 }
