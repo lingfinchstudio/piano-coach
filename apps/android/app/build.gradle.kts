@@ -112,6 +112,30 @@ val licenseAssets by tasks.registering(Sync::class) {
     into(generatedLicenseAssets.map { it.dir("licenses") })
 }
 
+// AddressSanitizer build for hunting native memory errors (A1; android-sanitizer workflow): -Ppianocoach.asan=true.
+// The debug APK becomes x86_64 only (the CI emulator), with the NDK's ASan runtime and the wrap.sh that preloads it,
+// as https://developer.android.com/ndk/guides/asan describes. Never for a shipped build.
+val asan = providers.gradleProperty("pianocoach.asan").map { it.toBoolean() }.getOrElse(false)
+val asanAbi = "x86_64"
+val generatedAsanJniLibs = layout.buildDirectory.dir("generated/asan-jnilibs")
+val generatedAsanResources = layout.buildDirectory.dir("generated/asan-resources")
+val asanRuntime by tasks.registering(Sync::class) {
+    val runtime = "toolchains/llvm/prebuilt/*/lib/clang/*/lib/linux/libclang_rt.asan-$asanAbi-android.so"
+    from(androidComponents.sdkComponents.ndkDirectory.map { ndk -> fileTree(ndk) { include(runtime) } })
+    eachFile { path = "$asanAbi/$name" }
+    includeEmptyDirs = false
+    into(generatedAsanJniLibs)
+    doLast {
+        check(generatedAsanJniLibs.get().file("$asanAbi/libclang_rt.asan-$asanAbi-android.so").asFile.exists()) {
+            "The NDK has no ASan runtime for $asanAbi"
+        }
+    }
+}
+val asanWrapScript by tasks.registering(Sync::class) {
+    from(file("src/asan/wrap.sh"))
+    into(generatedAsanResources.map { it.dir("lib/$asanAbi") })
+}
+
 android {
     namespace = "io.github.lingshf.pianocoach"
     compileSdk = 35
@@ -124,13 +148,14 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += if (asan) listOf(asanAbi) else listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
             cmake {
                 arguments +=
                     listOf(
                         "-DANDROID_STL=c++_shared",
                         "-DVEROVIO_SRC=${verovioSrc.asFile.absolutePath.replace('\\', '/')}",
+                        "-DPIANOCOACH_ASAN=${if (asan) "ON" else "OFF"}",
                     )
             }
         }
@@ -167,6 +192,10 @@ android {
     sourceSets["debug"].assets.srcDirs(generatedFakePianoAssets)
     sourceSets["sideload"].assets.srcDirs(generatedFakePianoAssets)
     sourceSets["androidTest"].assets.srcDirs(generatedComplexAssets)
+    if (asan) {
+        sourceSets["debug"].jniLibs.srcDirs(generatedAsanJniLibs)
+        sourceSets["debug"].resources.srcDirs(generatedAsanResources)
+    }
 
     buildFeatures {
         compose = true
@@ -192,13 +221,17 @@ android {
     }
 
     packaging {
-        jniLibs { useLegacyPackaging = false }
+        // wrap.sh runs only with the libraries extracted on install.
+        jniLibs { useLegacyPackaging = asan }
     }
 }
 
 kotlin { jvmToolchain(17) }
 
-tasks.named("preBuild") { dependsOn(syncAssets, zipVerovioData, licenseAssets, syncFakePianoAssets, syncComplexAssets) }
+tasks.named("preBuild") {
+    dependsOn(syncAssets, zipVerovioData, licenseAssets, syncFakePianoAssets, syncComplexAssets)
+    if (asan) dependsOn(asanRuntime, asanWrapScript)
+}
 tasks.configureEach {
     if (name.startsWith("configureCMake") || name.startsWith("buildCMake")) dependsOn(fetchVerovio)
 }
