@@ -15,11 +15,11 @@ def complete_score(**over):
     for key, _, budget in perf_summary.METRICS:
         s[key] = 1.0 if budget is None else budget / 2
     s.update(
-        feedbackRequested=12,
-        feedbackEvents=12,
-        feedbackScreenExpected=11,
-        feedbackScreenSamples=11,
-        feedbackDrawnSamples=11,
+        feedbackRequested=60,
+        feedbackEvents=60,
+        feedbackScreenExpected=55,
+        feedbackScreenSamples=55,
+        feedbackDrawnSamples=55,
     )
     s.update(over)
     return s
@@ -82,6 +82,55 @@ class PerfSummaryTest(unittest.TestCase):
                     code, out = run({"scores": [s]}, *flags)
                     self.assertEqual(code, 2, out)
 
+    def test_note_p95_is_budgeted_not_only_the_median(self):
+        report = {
+            "scores": [complete_score(feedbackDrawnMedianMs=9, feedbackDrawnP95Ms=24.5)]
+        }
+        self.assertEqual(run(report)[0], 0)
+        code, out = run(report, "--enforce")
+        self.assertEqual(code, 1, out)
+        self.assertIn("ring around the next note drawn, p95 (ms) = 24 > 20", out)
+
+    def test_note_rounds_show_their_spread(self):
+        s = rounds_of(complete_score(), 5)
+        s["runs"]["feedbackDrawnMaxMs"] = [12, 27.6, 14, 22, 15]
+        code, out = run({"scores": [s]}, "--enforce")
+        self.assertEqual(code, 0, out)
+        row = "| Note → ring around the next note drawn, max (ms) | 12–28 |"
+        self.assertIn(row, out)
+        self.assertIn("60 per score", out)
+
+    def test_missing_notes_are_incomplete_and_shown_invalid(self):
+        def no_spread(s):
+            del s["runs"]["feedbackDrawnP95Ms"]
+
+        def null_round(s):
+            s["runs"]["feedbackDrawnMaxMs"][2] = None
+
+        def gone(s):
+            del s["feedbackDrawnMaxMs"]
+            del s["runs"]["feedbackDrawnMaxMs"]
+
+        cases = {
+            "fewer than 50 notes": lambda s: s.update(
+                feedbackRequested=12, feedbackEvents=12
+            ),
+            "a round's p95 missing": no_spread,
+            "a round without notes": null_round,
+            "an unbudgeted spread time missing": gone,
+        }
+        for name, spoil in cases.items():
+            s = rounds_of(complete_score(), 5)
+            spoil(s)
+            for flags in ((), ("--enforce",)):
+                with self.subTest(name, flags=flags):
+                    code, out = run({"scores": [s]}, *flags)
+                    self.assertEqual(code, 2, out)
+                    self.assertIn("Incomplete data", out)
+            if name != "fewer than 50 notes":
+                spread = run({"scores": [s]})[1].split("Spread")[1]
+                self.assertIn("invalid", spread, name)
+
     def test_malformed_shapes_are_incomplete_not_a_crash(self):
         valid = rounds_of(complete_score(id="valid"), 5)
 
@@ -97,10 +146,7 @@ class PerfSummaryTest(unittest.TestCase):
             "runs is a list": [valid, bad(runs=["not a mapping"])],
             "runs is a number": [valid, bad(runs=42)],
             "a repeated time is a number": [bad_runs("openFirstPageMs", 42)],
-            "a repeated time is a mapping": [
-                valid,
-                bad_runs("zoomFirstPageMs", {"a": 1}),
-            ],
+            "a repeated time is a mapping": [valid, bad_runs("zoomFirstPageMs", {})],
             "stages are a list": [valid, bad(openStages=[{"x": 1}])],
             "stages are a number": [valid, bad(zoomStages=7)],
             "id is a number": [valid, bad(id=3, rounds=0)],
@@ -114,7 +160,7 @@ class PerfSummaryTest(unittest.TestCase):
 
     def test_invalid_data_fails_even_without_enforce(self):
         missing = complete_score()
-        del missing["feedbackDrawnMedianMs"]
+        del missing["feedbackDrawnP95Ms"]
         cases = {
             "no file": None,
             "not json": "{",

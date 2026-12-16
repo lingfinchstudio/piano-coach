@@ -344,16 +344,26 @@ class PerfBenchmarkTest {
         out.put("demoMainBlockMs", MainWatch.reset())
     }
 
+    /** Every note sample of a score over the rounds, and each round's own figures. */
+    private class Feedback {
+        val state = mutableListOf<Double>()
+        val drawn = mutableListOf<Double>()
+        val screen = mutableListOf<Double>()
+        var requested = 0
+        var screenExpected = 0
+        var mainBlock = 0L
+        val rounds = mutableListOf<Map<String, Double?>>()
+    }
+
     /**
-     * Wait mode with the fake piano: for each of [count] events, ms from the note-on to the cursor
-     * moving on (state), to a frame drawing the ring around the next note (drawn), and to the page
-     * picture with the next note's highlight ready (screen). Every
-     * expected sample is counted; a missing one is left out of the medians and shows in the counts,
-     * which the summary rejects as incomplete data.
+     * One round of wait mode with the fake piano: for each of [count] events, ms from the note-on to the
+     * cursor moving on (state), to a frame recording the ring around the next note (drawn), and to the
+     * page picture with the next note's highlight ready (screen). Every expected sample is counted; a
+     * missing one is left out of the figures and shows in the counts, which the summary rejects.
      */
     private fun feedback(
         count: Int,
-        out: JSONObject,
+        acc: Feedback,
     ) {
         compose.waitForIdle()
         SystemClock.sleep(500)
@@ -361,7 +371,6 @@ class PerfBenchmarkTest {
         val state = mutableListOf<Double>()
         val screen = mutableListOf<Double>()
         val drawn = mutableListOf<Double>()
-        var screenExpected = 0
         repeat(count) {
             val view = vm.practice.view.value ?: return@repeat
             val cursor = view.cursor
@@ -379,7 +388,7 @@ class PerfBenchmarkTest {
                 vm.practice.view.value!!
                     .current.noteIds
             if (next.isNotEmpty()) {
-                screenExpected++
+                acc.screenExpected++
                 val rules = next.map { "#$it, #$it *" }
 
                 fun ready() = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
@@ -394,27 +403,56 @@ class PerfBenchmarkTest {
             pitches.forEach { piano.noteOff(it) }
             SystemClock.sleep(150)
         }
-        out.put("feedbackRequested", count)
-        out.put("feedbackEvents", state.size)
-        out.put("feedbackScreenExpected", screenExpected)
-        out.put("feedbackScreenSamples", screen.size)
-        out.put("feedbackDrawnSamples", drawn.size)
-        if (state.isNotEmpty()) {
-            out.put("feedbackStateMedianMs", median(state))
-            out.put("feedbackStateMaxMs", state.max())
+        val block = MainWatch.reset()
+        acc.requested += count
+        acc.state += state
+        acc.drawn += drawn
+        acc.screen += screen
+        acc.mainBlock = maxOf(acc.mainBlock, block)
+        acc.rounds += figures(state, drawn, screen) + ("feedbackMainBlockMs" to block.toDouble())
+    }
+
+    /** Median, p95 and max of each kind of note sample, or null when there is none. */
+    private fun figures(
+        state: List<Double>,
+        drawn: List<Double>,
+        screen: List<Double>,
+    ): Map<String, Double?> {
+        val kinds = listOf("State" to state, "Drawn" to drawn, "Screen" to screen)
+        return kinds
+            .flatMap { (kind, xs) ->
+                val some = xs.isNotEmpty()
+                listOf(
+                    "feedback${kind}MedianMs" to (if (some) median(xs) else null),
+                    "feedback${kind}P95Ms" to (if (some) p95(xs) else null),
+                    "feedback${kind}MaxMs" to xs.maxOrNull(),
+                )
+            }.toMap()
+    }
+
+    /** A score's notes over every round into [out]: the figures of all of them, each round's under "runs". */
+    private fun putFeedback(
+        acc: Feedback,
+        out: JSONObject,
+    ) {
+        out.put("feedbackRequested", acc.requested)
+        out.put("feedbackEvents", acc.state.size)
+        out.put("feedbackScreenExpected", acc.screenExpected)
+        out.put("feedbackScreenSamples", acc.screen.size)
+        out.put("feedbackDrawnSamples", acc.drawn.size)
+        figures(acc.state, acc.drawn, acc.screen).forEach { (k, v) -> if (v != null) out.put(k, v) }
+        out.put("feedbackMainBlockMs", acc.mainBlock)
+        val runs = out.optJSONObject("runs") ?: JSONObject().also { out.put("runs", it) }
+        // A round without a value is null there, which the summary reports as incomplete data.
+        acc.rounds.flatMap { it.keys }.distinct().forEach { k ->
+            runs.put(k, JSONArray(acc.rounds.map { it[k] ?: JSONObject.NULL }))
         }
-        if (drawn.isNotEmpty()) {
-            out.put("feedbackDrawnMedianMs", median(drawn))
-            out.put("feedbackDrawnMaxMs", drawn.max())
-        }
-        if (screen.isNotEmpty()) {
-            out.put("feedbackScreenMedianMs", median(screen))
-            out.put("feedbackScreenMaxMs", screen.max())
-        }
-        out.put("feedbackMainBlockMs", MainWatch.reset())
     }
 
     private fun median(xs: List<Double>): Double = xs.sorted()[xs.size / 2]
+
+    /** The nearest-rank 95th percentile. */
+    private fun p95(xs: List<Double>): Double = xs.sorted()[(Math.ceil(0.95 * xs.size).toInt() - 1).coerceIn(0, xs.size - 1)]
 
     /**
      * One score's [rounds] as one: the median of each time, the peak of each memory figure, the median
@@ -508,21 +546,31 @@ class PerfBenchmarkTest {
         val results = CORPUS.associateWith { combine(rounds.getValue(it)).put("id", it.first).put("size", it.second) }
         // The demo would play on a connected piano: the played notes come after every demo.
         connectFakePiano()
+        // Notes are played in every round too, each score reopened so its notes start from the beginning.
+        val notes = CORPUS.associateWith { Feedback() }
+        repeat(ROUNDS) { round ->
+            for (entry in CORPUS) {
+                val info = score(entry.first)
+                pictures.clear()
+                rings.clear()
+                onUi { vm.core.practise(info) }
+                until("${info.asset} read", 600_000) { isLoaded(info) && vm.ui.value.pieceRead == ReadState.READY }
+                if (vm.ui.value.screen != Screen.PRACTICE) onUi { vm.core.navigate(Screen.PRACTICE) }
+                until("${info.asset} reopened", 600_000) {
+                    isLoaded(info) &&
+                        vm.practice.view.value != null &&
+                        vm.ui.value.pages
+                            .isNotEmpty()
+                }
+                until("${info.asset} pages near the view drawn", 600_000) { nearReady(vm.ui.value.pages) != null }
+                val acc = notes.getValue(entry)
+                feedback(FEEDBACK_EVENTS, acc)
+                Log.i(TAG, "notes round ${round + 1} ${entry.first}: ${acc.rounds.last()}")
+            }
+        }
         for (entry in CORPUS) {
             val out = results.getValue(entry)
-            val info = score(entry.first)
-            pictures.clear()
-            onUi { vm.core.practise(info) }
-            until("${info.asset} read", 600_000) { isLoaded(info) && vm.ui.value.pieceRead == ReadState.READY }
-            if (vm.ui.value.screen != Screen.PRACTICE) onUi { vm.core.navigate(Screen.PRACTICE) }
-            until("${info.asset} reopened", 600_000) {
-                isLoaded(info) &&
-                    vm.practice.view.value != null &&
-                    vm.ui.value.pages
-                        .isNotEmpty()
-            }
-            until("${info.asset} pages near the view drawn", 600_000) { nearReady(vm.ui.value.pages) != null }
-            feedback(FEEDBACK_EVENTS, out)
+            putFeedback(notes.getValue(entry), out)
             Log.i(TAG, out.toString())
         }
         val report =
@@ -539,6 +587,8 @@ class PerfBenchmarkTest {
 
     private companion object {
         const val TAG = "PerfBenchmark"
+
+        /** Notes played per score in each round: 60 over the rounds, so a p95 is of enough of them. */
         const val FEEDBACK_EVENTS = 12
 
         /** Rounds over the corpus; each time is the median of them. */
