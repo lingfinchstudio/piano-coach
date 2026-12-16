@@ -84,4 +84,22 @@ final class ScoreLayoutTests: XCTestCase {
         let again = try await engine.load(file, width: 1000, fingers: fingers)
         assertSamePages(again.pages, fresh.pages)
     }
+
+    func testMorePagesFollowTheGenerationOfNewFingerNumbers() async throws {
+        let file = try furElise()
+        let engine = ScoreEngine()
+        let first = try await engine.load(file, width: 1000, fingers: fingers, pageLimit: 1)
+        let result = await engine.redraw(first, fingers: FingerDisplay(mode: .all))
+        let drawn = try XCTUnwrap(result, "Für Elise's finger numbers could not be engraved")
+        XCTAssertNotEqual(drawn.generation, first.generation, "a new engraving is a new generation")
+        var redrawn = first
+        redrawn.pageCount = drawn.pages.count
+        redrawn.generation = drawn.generation
+        let more = try await engine.pages(of: redrawn, from: 1, count: 1)
+        XCTAssertEqual(more.count, 1)
+        do {
+            _ = try await engine.pages(of: first, from: 1, count: 1)
+            XCTFail("pages were drawn for the engraving the new finger numbers replaced")
+        } catch {}
+    }
 }

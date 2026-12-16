@@ -73,10 +73,14 @@ enum PianoSound: Equatable {
 }
 
 /// AVAudioEngine + AVAudioUnitSampler playing the grand piano (`PianoSound.grand`), else the upright,
-/// else the sampler's built-in tone; the reason is shown when the grand isn't used.
+/// else the sampler's built-in tone; the reason is shown when the grand isn't used. One for the app (`shared`),
+/// made on first use: each one starts its own engine and loads the ~30 MB SoundFont on the main thread, and a
+/// screen's `@State` default would make one every time SwiftUI re-creates that screen's struct.
 @MainActor
 @Observable
 final class SamplerOutput: NoteOutput {
+    static let shared = SamplerOutput()
+
     /// Why the speaker can't play, shown in the UI; `nil` when sound works.
     private(set) var lastError: String?
     /// Why the grand piano sound isn't used; `nil` when it loaded.
@@ -88,7 +92,7 @@ final class SamplerOutput: NoteOutput {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var sounding: Set<UInt8> = []
 
-    init() {
+    private init() {
         engine.attach(sampler)
         engine.connect(sampler, to: engine.mainMixerNode, format: nil)
         let loaded = PianoSound.load(into: sampler)

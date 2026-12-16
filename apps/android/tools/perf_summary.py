@@ -6,7 +6,9 @@ Reads PERF_DIR/perf.json and PERF_DIR/coldstart.txt and prints the table, each v
 against its budget. When the benchmark measured several rounds, each time is the median of them
 and the spread of the slowest paths is shown. Exit codes:
   2  the data is invalid or incomplete (no perf.json, empty corpus, a budgeted metric missing or
-     not a finite number, fewer samples than requested). Always, with or without --enforce.
+     not a finite number, fewer samples than requested, a round count that is not a positive
+     whole number, a repeated time without one finite value per round, a stage table that is not
+     a mapping). Always, with or without --enforce.
   1  a value is over its budget, only with --enforce.
   0  otherwise; without --enforce an over-budget value is reported but does not fail.
 
@@ -77,6 +79,30 @@ def finite(value):
     )
 
 
+def repeated(key):
+    """Times measured in every round; feedback is measured once, after the rounds."""
+    return key.endswith("Ms") and not key.startswith(("feedback", "peak"))
+
+
+def round_problems(s, rounds):
+    """Each repeated time of a several-round score must have one finite value per round."""
+    runs = s.get("runs")
+    if runs is None and rounds == 1:
+        return []
+    if not isinstance(runs, dict):
+        return [f"runs = {runs!r} for {rounds} rounds"]
+    found = []
+    for key, label, _ in METRICS:
+        if key not in s or not repeated(key):
+            continue
+        xs = runs.get(key)
+        if not isinstance(xs, list) or len(xs) != rounds:
+            found.append(f"{label}: {xs!r} for {rounds} rounds")
+        elif not all(finite(x) for x in xs):
+            found.append(f"{label}: a round is not a finite number ({xs!r})")
+    return found
+
+
 def problems(report):
     """Why the data cannot be trusted; empty when it is complete."""
     scores = report.get("scores") if isinstance(report, dict) else None
@@ -89,14 +115,19 @@ def problems(report):
             continue
         name = s.get("id", f"score {i}")
         rounds = s.get("rounds", 1)
-        if not finite(rounds) or rounds < 1:
+        if not finite(rounds) or rounds < 1 or rounds != int(rounds):
             found.append(f"{name}: rounds = {rounds!r}")
+        else:
+            found += [f"{name}: {p}" for p in round_problems(s, int(rounds))]
         for key, label, budget in METRICS:
             if key not in s:
                 if budget is not None:
                     found.append(f"{name}: {label} missing")
             elif not finite(s[key]):
                 found.append(f"{name}: {label} is not a finite number ({s[key]!r})")
+        for key in ("openStages", "zoomStages"):
+            if key in s and not isinstance(s[key], dict):
+                found.append(f"{name}: {key} = {s[key]!r} is not a mapping")
         for taken, expected in SAMPLES:
             got, want = s.get(taken), s.get(expected)
             if not (finite(got) and finite(want)) or want < 1 or got < want:
@@ -120,6 +151,24 @@ def cell(value, budget):
 SPREAD = ["openLoadMs", "openFirstPageMs", "zoomFirstPageMs", "feedbackDrawnMedianMs"]
 
 
+def score_id(s):
+    return str(s.get("id", "?"))
+
+
+def spread_cell(s, key):
+    """Fastest–slowest round, or "invalid" when the rounds are not a list (problems() says why)."""
+    runs = s.get("runs")
+    if runs is None:
+        return "–"
+    xs = runs.get(key) if isinstance(runs, dict) else None
+    if xs is None and isinstance(runs, dict):
+        return "–"
+    if not isinstance(xs, list):
+        return "invalid"
+    xs = [x for x in xs if finite(x)]
+    return f"{min(xs):.0f}–{max(xs):.0f}" if xs else "invalid"
+
+
 def spread_table(scores):
     """The fastest and slowest round of each of the SPREAD times, when there were several rounds."""
     if not any(isinstance(s.get("runs"), dict) for s in scores):
@@ -129,14 +178,11 @@ def spread_table(scores):
         "",
         "Spread across rounds (fastest–slowest, ms):",
         "",
-        "| Metric | " + " | ".join(s.get("id", "?") for s in scores) + " |",
+        "| Metric | " + " | ".join(score_id(s) for s in scores) + " |",
         "|---|" + "---|" * len(scores),
     ]
     for key in SPREAD:
-        row = []
-        for s in scores:
-            xs = [x for x in (s.get("runs") or {}).get(key, []) if finite(x)]
-            row.append(f"{min(xs):.0f}–{max(xs):.0f}" if xs else "–")
+        row = [spread_cell(s, key) for s in scores]
         lines.append(f"| {labels.get(key, key)} | " + " | ".join(row) + " |")
     return lines
 
@@ -145,18 +191,24 @@ def stage_table(scores):
     """Where an open and a zoom went: ms summed per stage (stages overlap across threads)."""
     lines = []
     for key, title in (("openStages", "Open"), ("zoomStages", "Zoom in and back")):
-        names = sorted({n for s in scores for n in s.get(key, {})})
+        stages = [s.get(key) for s in scores]
+        names = sorted({str(n) for st in stages if isinstance(st, dict) for n in st})
         if not names:
             continue
         lines += [
             "",
             f"{title}, time per stage (ms, summed; stages overlap across threads):",
             "",
-            "| Stage | " + " | ".join(s["id"] for s in scores) + " |",
+            "| Stage | " + " | ".join(score_id(s) for s in scores) + " |",
             "|---|" + "---|" * len(scores),
         ]
         for n in names:
-            row = [cell(s.get(key, {}).get(n), None)[0] for s in scores]
+            row = [
+                cell({str(k): v for k, v in st.items()}.get(n), None)[0]
+                if isinstance(st, dict)
+                else ("–" if st is None else "invalid")
+                for st in stages
+            ]
             lines.append(f"| {n} | " + " | ".join(row) + " |")
     return lines
 

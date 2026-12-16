@@ -329,11 +329,12 @@ SYNTH_JNI(jstring, nativeLoadSamples)(JNIEnv *env, jclass, jobject jassets) {
 /**
  * Renders [frames] frames at [rate] offline. [events] holds (frame, pitch, velocity) triples in frame
  * order, velocities as in [nativeNote]. With [samples] it uses the published bank (null if none), else
- * the additive tone.
+ * the additive tone. Null for a negative [frames], a non-positive [rate] or no [events].
  */
 SYNTH_JNI(jfloatArray, nativeRender)(JNIEnv *env, jclass, jint rate, jintArray events, jint frames, jboolean samples) {
     const Bank *bank = gBank.load(std::memory_order_acquire);
     if (samples && !bank) return nullptr;
+    if (events == nullptr || frames < 0 || rate <= 0) return nullptr;
     static const Bank kEmpty{};
     Engine engine(static_cast<float>(rate), samples ? bank : &kEmpty);
     std::vector<jint> ev(static_cast<size_t>(env->GetArrayLength(events)));
@@ -354,6 +355,7 @@ SYNTH_JNI(jfloatArray, nativeRender)(JNIEnv *env, jclass, jint rate, jintArray e
         }
     }
     jfloatArray result = env->NewFloatArray(frames);
+    if (result == nullptr) return nullptr; // OutOfMemoryError pending
     env->SetFloatArrayRegion(result, 0, frames, out.data());
     return result;
 }

@@ -6,6 +6,7 @@
     1. Find devices lists only the fake pianos (no USB/Bluetooth scan).
     2. "Fake piano" plays the section with one wrong note in pass 1, then clean passes: the report shows the goal
        reached and the wrong note.
+    2b. Practice started again from the piece page three times (same score, same window size) runs on with the notes.
     3. Demo while it is connected: the fake piano receives the demo's MIDI messages.
     4. "Fake piano, drops after playing": the "Piano disconnected" notice appears.
     5. Connecting again works.
@@ -146,12 +147,29 @@ $PC = [System.Windows.Automation.PropertyCondition]
 [PcWin]::NeedDesktop()
 New-Item -ItemType Directory -Force $Shots | Out-Null
 
+# Starts the app; reading its handle now keeps the exit code readable after it ends.
+function Start-App {
+    $p = Start-Process -FilePath $App -PassThru
+    $null = $p.Handle
+    $p
+}
+# A wait fails at once when the app has ended (a native crash): it names the exit code and the end of the app log,
+# instead of waiting out every later step against a window that is gone (M0 #399 S1).
+function Assert-AppAlive([string]$What) {
+    if (-not $script:proc -or -not $script:proc.HasExited) { return }
+    $code = try { '0x{0:X8}' -f $script:proc.ExitCode } catch { 'unknown' }
+    $log = Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 |
+        ForEach-Object { "`n== $($_.FullName)`n" + ((Get-Content $_.FullName -Tail 40) -join "`n") }
+    throw "The app exited ($code) while waiting for: $What$log"
+}
 function Wait-Until([scriptblock]$Condition, [int]$Seconds, [string]$What) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $deadline) {
+        Assert-AppAlive $What
         try { $v = & $Condition; if ($v) { return $v } } catch { }
         Start-Sleep -Milliseconds 500
     }
+    Assert-AppAlive $What
     throw "Timed out after ${Seconds}s waiting for: $What`n  status: $(Text 'DeviceStatus')`n  activity: $(Text 'MidiActivity')`n  progress: $(Text 'ProgressText')"
 }
 function Find-Once([string]$Id) {
@@ -439,7 +457,7 @@ $env:FAKE_AUDIVERIS = @{
     # Like the real Audiveris, a small image (staff lines about 5 pixels apart) is refused: the app enlarges it first.
     min_width = 1500
 } | ConvertTo-Json -Compress
-$proc = Start-Process -FilePath $App -PassThru
+$proc = Start-App
 try {
     $script:Window = Wait-Until { App-Window } 60 'the app window'
     Wait-Until { (Text 'ProgressText') -like 'Pass 1*' } 60 'the default score to load' | Out-Null
@@ -468,6 +486,21 @@ try {
     Start-Sleep -Seconds 3
     (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to resume' | Out-Null
+    # 2b (M0 #399 R1): practice started again from the piece page (same score, same window size) while the piano plays.
+    # Leaving practice does not pause it, so notes recolour the score behind Detail: its canvas is loaded, visible and
+    # sized under a collapsed page, and drawing feedback into it there crashed the app natively. Stops once the goal is
+    # reached before a round.
+    for ($round = 1; $round -le 3 -and (Text 'ProgressText') -notlike 'Finished*'; $round++) {
+        Click 'PracticeBack'
+        Wait-Until { Find-Once 'DetailStart' } 15 "the piece page (round $round)" | Out-Null
+        # No reads of practice controls here: Find would go back to the practice page.
+        Start-Sleep -Milliseconds 1500
+        Click 'DetailStart'
+        $at = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass*' -or $t -like 'Finished*') { $t } } 15 "practice from the piece page (round $round)"
+        $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -ne $at) { $t } } 30 "the notes to advance practice (round $round)"
+        Check (-not $proc.HasExited -and [bool]$moved) "practice started again from the piece page runs on with the piano's notes (round ${round}: $moved)"
+    }
+    Shot 'r1-restart-from-detail' 800
     Go-Page 'Settings'
     Wait-Until { (Text 'ProgressText') -like 'Finished*' } 180 'the goal to be reached' | Out-Null
     $report = Text 'ReportText'
@@ -1374,7 +1407,7 @@ try {
     $displayFile = Join-Path $historyDir 'display.json'
     Remove-Item $displayFile -ErrorAction SilentlyContinue
     New-Item -ItemType Directory $displayFile | Out-Null
-    $proc = Start-Process -FilePath $App -PassThru
+    $proc = Start-App
     $script:Window = Wait-Until { App-Window } 60 'the restarted app window'
     Wait-Until { Find-Name 'Display settings could not be read' } 30 'the display settings warning for a folder' | Out-Null
     Check (-not $proc.HasExited) 'a folder named display.json starts the app with a warning'
@@ -1382,7 +1415,7 @@ try {
     $proc.WaitForExit()
     Remove-Item $displayFile
     Set-Content $displayFile '[]'
-    $proc = Start-Process -FilePath $App -PassThru
+    $proc = Start-App
     $script:Window = Wait-Until { App-Window } 60 'the restarted app window'
     Wait-Until { Find-Name 'Display settings could not be read' } 30 'the display settings warning' | Out-Null
     Check (-not $proc.HasExited) 'an unusable display.json still starts the app, with a warning'
@@ -1495,7 +1528,7 @@ try {
     $proc.WaitForExit()
     $settingsLock = [System.IO.File]::Open($settingsFile, 'Open', 'Read', 'None')
     try {
-        $proc = Start-Process -FilePath $App -PassThru
+        $proc = Start-App
         $script:Window = Wait-Until { App-Window } 60 'the app restarted with the settings locked'
         Click 'RefreshButton' # the device list is empty after a restart
         Select-Device 'Fake piano (test)'
@@ -1628,7 +1661,7 @@ try {
     $proc.WaitForExit()
     $historyLock = [System.IO.File]::Open($historyFile, 'Open', 'Read', 'None')
     try {
-        $proc = Start-Process -FilePath $App -PassThru
+        $proc = Start-App
         $script:Window = Wait-Until { App-Window } 60 'the app restarted with the history locked'
         Wait-Until { (History-Failures) -ge 1 -and (Find-Once 'NoticeRetry') } 30 'the history read to fail' | Out-Null
         Check ((Text 'HistoryStatus') -like '*could not be read*') "Records says the history could not be read: $(Text 'HistoryStatus')"
@@ -1675,7 +1708,7 @@ try {
     $proc.WaitForExit()
     Set-Content $hold 'held'
     try {
-        $proc = Start-Process -FilePath $App -PassThru
+        $proc = Start-App
         $script:Window = Wait-Until { App-Window } 60 'the app restarted with the history read held'
         Go-Page 'Practice'
         Select-Item 'ScoreBox' $current
@@ -2010,7 +2043,7 @@ try {
     if (-not $proc.HasExited) { Stop-Process -Id $proc.Id }
     $proc.WaitForExit()
     $env:PIANOCOACH_THEME = 'Dark'
-    $proc = Start-Process -FilePath $App -PassThru
+    $proc = Start-App
     $script:Window = Wait-Until { App-Window } 60 'the dark app window'
     $pick = Wait-Until { Find-Pick 'Mia' } 30 'the picker on start with two profiles'
     Wait-Until { Find 'PickerTitle' } 15 'the picker title' | Out-Null

@@ -9,6 +9,7 @@ import io.github.lingshf.pianocoach.score.ScoreInfo
 import io.github.lingshf.pianocoach.ui.AppCore
 import io.github.lingshf.pianocoach.ui.PracticeMode
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -32,6 +33,7 @@ import pianocoach.score.ExpectedEvent
 import pianocoach.score.HandSelection
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 
 /** AN10: finished sessions are saved locally, listed per score, and can be deleted. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -265,6 +267,41 @@ class PracticeHistoryAppTest {
             assertFalse(File(tmp.root, "history.json.tmp").exists())
             run.core.close()
         }
+
+    @Test
+    fun theNextAppReadsTheHistoryAfterTheClosingOneHasWrittenIt() =
+        runTest(UnconfinedTestDispatcher()) {
+            val file = File(tmp.root, "history.json")
+            val disk = HeldDispatcher()
+            val first = Run(this, FileHistoryStore(file, disk), ReadyBackend(score))
+            disk.release()
+            first.play(60, 62) // a pass of three under way
+            first.core.close() // its save is still on the disk when the next app reads
+            val next = Run(this, FileHistoryStore(file, UnconfinedTestDispatcher(testScheduler)), ReadyBackend(score))
+            runCurrent()
+            assertEquals(emptyList<HistoryEntry>(), next.core.history.value)
+            disk.release()
+            runCurrent()
+            assertEquals(1, next.core.history.value.size)
+            assertEquals(1, PracticeHistory.decode(file.readText()).size)
+            next.core.close()
+        }
+
+    /** Runs nothing until released, like a disk that is slow to write. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val held = ArrayDeque<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            held.addLast(block)
+        }
+
+        fun release() {
+            while (held.isNotEmpty()) held.removeFirst().run()
+        }
+    }
 
     @Test
     fun theFileRoundTripsAndAMissingFileIsEmpty() =

@@ -57,7 +57,7 @@ struct ScoreScreen: View {
     @State private var tempo = TempoController()
     @State private var showTempoReport = false
     @State private var demo = DemoPlayer()
-    @State private var sampler = SamplerOutput()
+    private var sampler: SamplerOutput { .shared }
     /// Hidden by default when a piano is connected (set once the screen appears).
     @State private var showKeyboard = true
     @State private var showReport = false
@@ -169,6 +169,8 @@ struct ScoreScreen: View {
                 PerfProbe.enter("browse")
                 fakePiano.stop()
                 demo.stop()
+                // The shared sampler outlives this screen; its engine restarts on the next note.
+                sampler.suspend()
                 saveRunningLadder()
                 tempo.stop()
                 capture.close()
@@ -480,12 +482,14 @@ struct ScoreScreen: View {
     private func redrawFingers() async {
         let display = fingering.display(for: file.id)
         guard let current = score, current.fingering != nil, current.fingerDisplay != display else { return }
-        guard let pages = await ScoreEngine.shared.redraw(current, fingers: display), !Task.isCancelled,
+        guard let drawn = await ScoreEngine.shared.redraw(current, fingers: display), !Task.isCancelled,
             score?.layoutWidth == current.layoutWidth
         else { return }
-        score?.pages = pages
-        score?.pageCount = pages.count
+        score?.pages = drawn.pages
+        score?.pageCount = drawn.pages.count
         score?.fingerDisplay = display
+        // The engine's prepared score is the new engraving now: a later page or relayout must match it.
+        score?.generation = drawn.generation
     }
 
     private var practiceHighlight: Set<String> {
@@ -1717,17 +1721,22 @@ struct ScoreScreen: View {
         }
     }
 
-    /// Engraves the pages after the first, a few at a time so a zoom or new finger numbers never wait long for
-    /// the engine, and adds them under the pages shown.
+    /// Engraves the pages after the first, one page per engine call so a zoom or new finger numbers wait for at
+    /// most one page, and adds them under the pages shown a few at a time.
     private func loadRemainingPages() async {
-        while let current = score, current.pages.count < current.pageCount, !Task.isCancelled {
-            let start = current.pages.count
+        var batch: [ScorePage] = []
+        while let current = score, current.pages.count + batch.count < current.pageCount, !Task.isCancelled {
+            let start = current.pages.count + batch.count
             do {
-                let more = try await ScoreEngine.shared.pages(of: current, from: start, count: 4)
+                let more = try await ScoreEngine.shared.pages(of: current, from: start, count: 1)
                 guard !Task.isCancelled, !more.isEmpty, let now = score, now.generation == current.generation,
-                    now.layoutWidth == current.layoutWidth, now.pages.count == start
+                    now.layoutWidth == current.layoutWidth, now.pages.count + batch.count == start
                 else { return }
-                score?.pages += more
+                batch += more
+                if batch.count >= 4 || start + more.count >= current.pageCount {
+                    score?.pages += batch
+                    batch = []
+                }
             } catch {
                 // Another score was laid out since: lay this one out again, whole.
                 guard !Task.isCancelled,
