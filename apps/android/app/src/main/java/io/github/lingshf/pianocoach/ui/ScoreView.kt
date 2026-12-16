@@ -354,7 +354,10 @@ object PageRenderer {
     /** Told on the main thread each time a page's picture is ready to draw, with its CSS; the benchmark times by it. */
     @Volatile var onPicture: ((page: ScorePage, css: String) -> Unit)? = null
 
-    /** Told while a frame draws a page's rings, with their note ids; the benchmark times by it. */
+    /**
+     * Told while a frame's Canvas records the drawing of a page's rings, with their note ids; the benchmark times by it.
+     * The time is that of the draw being recorded on the main thread, before the frame is rendered and presented.
+     */
     @Volatile var onRings: ((page: ScorePage, ids: List<String>) -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
 
