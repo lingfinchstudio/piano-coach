@@ -2,13 +2,16 @@ name: android-sanitizer
 
 # A1: the intermittent ART GC SIGSEGV. Runs the library journey many times in fresh processes, once with every
 # native library (Verovio, the JNI bridge, the synth and the Vorbis decoder) built with AddressSanitizer on the
-# Android 14 image CI uses, and once as a plain build on Android 15 (the GC bug control).
+# Android 14 image CI uses, and once as a plain build on the same image (the control).
 on:
   workflow_dispatch:
     inputs:
       runs:
         description: Runs of the test per configuration
         default: "20"
+      test:
+        description: Instrumented test to soak (Class or Class#method)
+        default: io.github.lingshf.pianocoach.EmulatorJourneyTest#everyLibraryNoteLinksToItsEngravedNote
   pull_request:
     paths:
       - "apps/android/app/src/main/cpp/**"
@@ -28,6 +31,7 @@ env:
   NDK_VERSION: 27.2.12479018
   CMAKE_VERSION: 3.22.1
   RUNS: ${{ inputs.runs || '20' }}
+  SOAK_TEST: ${{ inputs.test || 'io.github.lingshf.pianocoach.EmulatorJourneyTest#everyLibraryNoteLinksToItsEngravedNote' }}
 
 jobs:
   soak:
@@ -40,8 +44,8 @@ jobs:
           - name: asan-api34
             api: 34
             asan: "true"
-          - name: plain-api35
-            api: 35
+          - name: plain-api34
+            api: 34
             asan: "false"
     name: soak (${{ matrix.name }})
     env:
@@ -136,7 +140,7 @@ jobs:
           script: |
             adb install -r -t app/build/outputs/apk/debug/app-debug.apk
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            EXPECT_ASAN=${{ matrix.asan }} bash tools/sanitizer_soak.sh "$RUNS" build/soak
+            EXPECT_ASAN=${{ matrix.asan }} bash tools/sanitizer_soak.sh "$RUNS" build/soak "$SOAK_TEST"
 
       - name: Summary
         if: always()
