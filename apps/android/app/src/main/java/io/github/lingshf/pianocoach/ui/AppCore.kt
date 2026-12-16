@@ -100,6 +100,8 @@ import pianocoach.take.TakeRecorder
 import pianocoach.take.Takes
 import java.io.InputStream
 import java.util.UUID
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -336,6 +338,7 @@ class AppCore(
 ) {
     companion object {
         private const val CLOSE_SAVE_MS = 3_000L
+        private val closeLog = Logger.getLogger("AppCore")
 
         /** Verovio's scale for a note reading prompt; the staff is then fitted to the screen. */
         private const val DRILL_SCALE = 100
@@ -3324,13 +3327,21 @@ class AppCore(
     fun close() {
         // The scope is going away, so a stopped practice is written on one that outlives it, on the same
         // thread, a moment at most: closing never waits for the disk (it held the main thread for seconds).
+        // It goes straight to the store, not through this instance's write lock, so on an immediate
+        // dispatcher it is queued on the file before close returns and the next instance reads after it.
         stoppedPracticeSlot()?.let { s ->
             val thread = scope.coroutineContext[ContinuationInterceptor] ?: Dispatchers.Default
             CoroutineScope(SupervisorJob() + thread).launch {
-                runCatching {
-                    withTimeoutOrNull(CLOSE_SAVE_MS) {
-                        if (s.loaded.await()) historyWrites.withLock { if (!s.retired) s.store.save(s.entries) }
-                    }
+                try {
+                    val saved =
+                        withTimeoutOrNull(CLOSE_SAVE_MS) {
+                            if (s.loaded.await() && !s.retired) s.store.save(s.entries)
+                        }
+                    if (saved == null) closeLog.warning("The practice under way was not saved within $CLOSE_SAVE_MS ms of closing")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    closeLog.log(Level.WARNING, "The practice under way could not be saved on closing", e)
                 }
             }
         }
