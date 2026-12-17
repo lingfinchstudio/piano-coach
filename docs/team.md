@@ -111,12 +111,12 @@ scan or timer enforcement is established by this charter.
 | --- | --- |
 | Mode / selection revision | `auto` / `auto-2026-11-30-r3` |
 | Policy revision | Installed `agile-ai-team/references/runtime-modes.md` at `c7cb3bfc7080cb2ff006253a548e069d95bdb969` |
-| Scope / target | Piano Coach Project, `lingwindstudio/piano-coach`; task branches pushed to `origin`, with PRs targeting `main` |
+| Scope / target | Piano Coach Project, `lingfinchstudio/piano-coach`; task branches pushed to `origin`, with PRs targeting `main` |
 | Decision source | Direct user instruction in the Piano Coach Project on 2026-11-30: “you create pr and merge” and “no approve from me”. The team creates and merges PRs without per-PR user approval. Installation alone was not a selection. |
 | Leader / executor | Existing native Piano Coach Project coordinator is the unique Team Leader. The authoring development session edits, commits, pushes, opens the PR and executes the approved merge. Knowledge Lead supplies documentation integration facts. |
 | Baseline authority | Non-author Team Leader may accept routine scoped baselines after applicable independent design review and domain-owner confirmation. Major scope/meaning changes return to the user/owner. |
 | Integration | The non-author Team Leader approves a merge only after independent code review passes on the exact head (separate conformance and quality conclusions), independent QA passes, and all required CI for that head is green. Docs-only changes trigger no workflow and must still pass review and QA. |
-| Merge executor | The authoring development session runs `gh pr merge <n> --repo lingwindstudio/piano-coach --squash --match-head-commit <approved SHA>`. Before merging it re-reads the PR head and target; `main` has no branch protection, so if `main` advanced in a way that affects the reviewed evidence, re-verify before merging. |
+| Merge executor | The authoring development session runs `gh pr merge <n> --repo lingfinchstudio/piano-coach --squash --match-head-commit <approved SHA>`. Before merging it re-reads the PR head and target; `main` has no branch protection, so if `main` advanced in a way that affects the reviewed evidence, re-verify before merging. |
 | Excluded | Release, TestFlight/store publishing, production deployment, destructive history operations, and repository settings or secrets. |
 | Allowed actions / host boundary | Task-scoped commit, push, PR and approved-merge actions remain subject to the current assignment and real tool approvals; auto does not bypass a denied operation. |
 | Local deployment | None configured: no safe target, recipe, startup/update/recovery or availability check. Local deployment is blocked alone; do not invent a target or block unrelated approved work. |

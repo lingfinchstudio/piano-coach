@@ -7,7 +7,7 @@ Verovio 6.4.1 - https://www.verovio.org - https://github.com/rism-digital/verovi
 Copyright (c) RISM Digital Center and contributors.
 Licensed under the GNU Lesser General Public License v3.0. Shipped unmodified as a separate dynamic
 framework (Verovio.framework). Source: https://github.com/rism-digital/verovio/releases/tag/version-6.4.1
-Build script and relinking instructions: https://github.com/lingwindstudio/piano-coach/tree/main/apps/apple
+Build script and relinking instructions: https://github.com/lingfinchstudio/piano-coach/tree/main/apps/apple
 
 Verovio includes the following components, compiled into Verovio.framework:
 ========================================================================

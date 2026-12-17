@@ -31,6 +31,9 @@ class PageCache(
         }
     }
 
+    /** Whether pages are stored under [key]; [get] may still find them unreadable. */
+    fun has(key: String): Boolean = File(dir, key + SUFFIX).isFile
+
     /** Stores [pages] under [key], replacing what was there whole, then keeps the folder under its size. */
     fun put(
         key: String,
