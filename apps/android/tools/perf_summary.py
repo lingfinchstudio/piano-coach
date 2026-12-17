@@ -6,18 +6,20 @@ Reads PERF_DIR/perf.json and PERF_DIR/coldstart.txt and prints the table, each v
 against its budget. When the benchmark measured several rounds, each time is the median of them
 and the spread of the slowest paths is shown. Exit codes:
   2  the data is invalid or incomplete (no perf.json, empty corpus, a budgeted metric missing or
-     not a finite number, fewer samples than requested, a round count that is not a positive
-     whole number, a repeated time without one finite value per round, a stage table that is not
-     a mapping). Always, with or without --enforce.
+     not a finite number, fewer samples than requested, fewer than MIN_NOTES notes
+     played, a round count that is not a positive whole number, a repeated time
+     without one finite value per round, a stage table that is not a mapping).
+     Always, with or without --enforce.
   1  a value is over its budget, only with --enforce.
   0  otherwise; without --enforce an over-budget value is reported but does not fail.
 
-The endpoints are what the benchmark can observe, not the photons or the sound: "ring drawn" is
-the frame whose Canvas draws the ring around the next note (the feedback a player sees first);
-"picture ready"
-is when the page's Picture (with the highlight) is recorded and handed to Compose, before the
-Canvas draws it; "highlight set" is the UI state with the first demo note, before any audio
-output is confirmed.
+The endpoints are what the benchmark can observe, not the photons or the sound:
+"ring drawn" is when a frame's Canvas records the drawing of the ring around the next
+note (the feedback a player sees first), before that frame is rendered and presented;
+"picture ready" is when the page's Picture (with the highlight) is recorded and handed
+to Compose, before the Canvas draws it; "highlight set" is the UI state with the first
+demo note, before any audio output is confirmed. The note times are pooled over every
+round, so a p95 is of at least MIN_NOTES notes.
 """
 
 import json
@@ -46,17 +48,24 @@ METRICS = [
     ("zoomMainBlockMs", "Zoom: longest UI-thread block (ms)", 100),
     ("demoStartMs", "Demo: tap → first note highlight set (ms)", None),
     ("demoMainBlockMs", "Demo: longest UI-thread block (ms)", 100),
-    ("feedbackStateMedianMs", "Note → cursor moves, median (ms)", 20),
+    ("feedbackStateMedianMs", "Note → cursor moves, median (ms)", None),
+    ("feedbackStateP95Ms", "Note → cursor moves, p95 (ms)", 20),
     ("feedbackStateMaxMs", "Note → cursor moves, max (ms)", None),
     (
         "feedbackDrawnMedianMs",
         "Note → ring around the next note drawn, median (ms)",
-        20,
+        None,
     ),
+    ("feedbackDrawnP95Ms", "Note → ring around the next note drawn, p95 (ms)", 20),
     ("feedbackDrawnMaxMs", "Note → ring around the next note drawn, max (ms)", None),
     (
         "feedbackScreenMedianMs",
         "Note → next note re-coloured, picture ready, median (ms)",
+        None,
+    ),
+    (
+        "feedbackScreenP95Ms",
+        "Note → next note re-coloured, picture ready, p95 (ms)",
         None,
     ),
     (
@@ -77,6 +86,9 @@ SAMPLES = [
     ("feedbackDrawnSamples", "feedbackScreenExpected"),
 ]
 
+# Notes played per score over all rounds: with fewer, a p95 is only the slowest note.
+MIN_NOTES = 50
+
 
 def finite(value):
     return (
@@ -87,8 +99,8 @@ def finite(value):
 
 
 def repeated(key):
-    """Times measured in every round; feedback is measured once, after the rounds."""
-    return key.endswith("Ms") and not key.startswith(("feedback", "peak"))
+    """Times measured in every round, the notes too; memory is the peak of them."""
+    return key.endswith("Ms") and not key.startswith("peak")
 
 
 def round_problems(s, rounds):
@@ -100,7 +112,7 @@ def round_problems(s, rounds):
         return [f"runs = {runs!r} for {rounds} rounds"]
     found = []
     for key, label, _ in METRICS:
-        if key not in s or not repeated(key):
+        if not repeated(key) or (key not in s and key not in SPREAD):
             continue
         xs = runs.get(key)
         if not isinstance(xs, list) or len(xs) != rounds:
@@ -135,6 +147,9 @@ def problems(report):
         for key in ("openStages", "openWarmStages", "zoomStages"):
             if key in s and not isinstance(s[key], dict):
                 found.append(f"{name}: {key} = {s[key]!r} is not a mapping")
+        notes = s.get("feedbackRequested")
+        if finite(notes) and notes < MIN_NOTES:
+            found.append(f"{name}: {notes!r} notes played, fewer than {MIN_NOTES}")
         for taken, expected in SAMPLES:
             got, want = s.get(taken), s.get(expected)
             if not (finite(got) and finite(want)) or want < 1 or got < want:
@@ -160,8 +175,10 @@ SPREAD = [
     "openFirstPageMs",
     "openWarmFirstPageMs",
     "zoomShownMs",
+    "pageTurnMs",
     "zoomFirstPageMs",
-    "feedbackDrawnMedianMs",
+    "feedbackDrawnP95Ms",
+    "feedbackDrawnMaxMs",
 ]
 
 
@@ -170,14 +187,12 @@ def score_id(s):
 
 
 def spread_cell(s, key):
-    """Fastest–slowest round, or "invalid" when the rounds are not a list (problems() says why)."""
+    """Fastest–slowest round, or "invalid" when a round is missing (problems() says why)."""
     runs = s.get("runs")
     if runs is None:
         return "–"
     xs = runs.get(key) if isinstance(runs, dict) else None
-    if xs is None and isinstance(runs, dict):
-        return "–"
-    if not isinstance(xs, list):
+    if not isinstance(xs, list) or not all(finite(x) for x in xs):
         return "invalid"
     xs = [x for x in xs if finite(x)]
     return f"{min(xs):.0f}–{max(xs):.0f}" if xs else "invalid"
@@ -282,10 +297,13 @@ def main(argv):
     ]
     rounds = sorted({s.get("rounds", 1) for s in scores if finite(s.get("rounds", 1))})
     if rounds and rounds != [1]:
+        counts = [s.get("feedbackRequested") for s in scores]
+        notes = "/".join(sorted({f"{n:.0f}" for n in counts if finite(n)}))
         lines += [
             "",
             f"Times are the median of {'/'.join(f'{r:.0f}' for r in rounds)} rounds; "
-            "memory is the peak of them. The note → highlight rows are of one round of 12 notes.",
+            "memory is the peak of them. The note rows are of every round's notes "
+            f"together ({notes or '?'} per score); their spread is of each round's.",
         ]
     lines += spread_table(scores)
     cold = folder / "coldstart.txt"

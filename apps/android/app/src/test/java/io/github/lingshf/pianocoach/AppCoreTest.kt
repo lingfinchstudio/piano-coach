@@ -6,6 +6,7 @@ import io.github.lingshf.pianocoach.playback.Synth
 import io.github.lingshf.pianocoach.score.FingeringStore
 import io.github.lingshf.pianocoach.score.FingeringView
 import io.github.lingshf.pianocoach.score.FirstPage
+import io.github.lingshf.pianocoach.score.LoadView
 import io.github.lingshf.pianocoach.score.LoadedScore
 import io.github.lingshf.pianocoach.score.MemoryFingeringStore
 import io.github.lingshf.pianocoach.score.ScoreBackend
@@ -125,7 +126,14 @@ class AppCoreTest {
             imported.remove(info)
         }
 
-        override suspend fun load(info: ScoreInfo) = CompletableDeferred<LoadedScore>().also { loads += info.asset to it }.await()
+        override suspend fun load(info: ScoreInfo): LoadedScore {
+            val done = CompletableDeferred<LoadedScore>().also { loads += info.asset to it }
+            loadEarly?.let { page -> currentCoroutineContext()[LoadView]?.let { currentCoroutineContext()[FirstPage]?.onFirst?.invoke(page) } }
+            return done.await()
+        }
+
+        /** A first page the load draws when told the view's size, before it returns. */
+        var loadEarly: ScorePage? = null
 
         override suspend fun render(
             score: LoadedScore,
@@ -643,6 +651,79 @@ class AppCoreTest {
             assertNull(done.earlyPages)
             assertEquals(listOf(first, rest), done.shownPages)
             assertEquals("the first page keeps its engraving, so it is not drawn again", shown.shownEngraving, done.shownEngraving)
+        }
+
+    @Test
+    fun theFirstPageIsShownWhileTheScoreStillLoadsAndKeptUntilAllAreDrawn() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = harness(twinkle)
+            h.backend.finishLoad(twinkle)
+            runCurrent()
+            h.core.setViewport(800, 600, 40)
+            h.backend.renders
+                .last()
+                .second
+                .complete(listOf(ScorePage("t1")))
+            runCurrent()
+
+            val first = ScorePage.of(1, File(fixtures, "verovio/twinkle.page1.svg").readText())
+            h.backend.loadEarly = first
+            h.core.selectScore(twinkle.info)
+            runCurrent()
+            val loading = h.core.ui.value
+            assertTrue(loading.loading)
+            assertEquals("drawn before the rest of the score is read", listOf(first), loading.shownPages)
+
+            h.backend.finishLoad(twinkle)
+            runCurrent()
+            val drawing = h.core.ui.value
+            assertEquals("the render of the same view keeps it shown", listOf(first), drawing.shownPages)
+            assertEquals(loading.shownEngraving, drawing.shownEngraving)
+
+            val rest = ScorePage("p2")
+            h.backend.renders
+                .last()
+                .second
+                .complete(listOf(first, rest))
+            runCurrent()
+            val done = h.core.ui.value
+            assertNull(done.earlyPages)
+            assertEquals(listOf(first, rest), done.shownPages)
+            assertEquals("the first page is not drawn again", loading.shownEngraving, done.shownEngraving)
+        }
+
+    @Test
+    fun aFailedLoadDropsItsEarlyPage() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = harness(twinkle)
+            h.core.setViewport(800, 600, 40)
+            h.backend.loadEarly = ScorePage("early")
+            h.core.selectScore(twinkle.info)
+            runCurrent()
+            assertEquals(listOf(ScorePage("early")), h.core.ui.value.shownPages)
+
+            h.backend.pending(twinkle.info.asset).completeExceptionally(IllegalStateException("broken file"))
+            runCurrent()
+            val failed = h.core.ui.value
+            assertNull(failed.earlyPages)
+            assertTrue(failed.shownPages.isEmpty())
+            assertEquals("broken file", failed.error)
+        }
+
+    @Test
+    fun anEarlyPageForAViewSinceResizedIsDropped() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = harness(twinkle)
+            h.core.setViewport(800, 600, 40)
+            h.backend.loadEarly = ScorePage("early")
+            h.core.selectScore(twinkle.info)
+            runCurrent()
+            h.core.setViewport(1200, 600, 40)
+            h.backend.finishLoad(twinkle)
+            runCurrent()
+            assertNull("drawn for the old size", h.core.ui.value.earlyPages)
+            val (width, _) = h.backend.renders.last()
+            assertEquals(1200, width)
         }
 
     @Test

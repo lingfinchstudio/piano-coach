@@ -387,7 +387,10 @@ object PageRenderer {
     /** Told on the main thread each time a frame lays the score out shown at a zoom, scaled or engraved; the benchmark times by it. */
     @Volatile var onZoomShown: ((zoom: Int) -> Unit)? = null
 
-    /** Told while a frame draws a page's rings, with their note ids; the benchmark times by it. */
+    /**
+     * Told while a frame's Canvas records the drawing of a page's rings, with their note ids; the benchmark times by it.
+     * The time is that of the draw being recorded on the main thread, before the frame is rendered and presented.
+     */
     @Volatile var onRings: ((page: ScorePage, ids: List<String>) -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
 
