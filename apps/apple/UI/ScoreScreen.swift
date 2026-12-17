@@ -63,6 +63,7 @@ struct ScoreScreen: View {
     @State private var showReport = false
     /// The settings chip's popover (a sheet on iPhone).
     @State private var showSettings = false
+    @State private var showPracticeMore = false
     /// The transport's ⋯ popover: zoom, the demo speed, End and the attribution.
     @State private var showMore = false
     /// The note whose finger is being chosen (A25).
@@ -362,12 +363,13 @@ struct ScoreScreen: View {
     private var settingsPanel: some View {
         NavigationStack {
             Form {
-                PracticeSettingsCard(settings: settingsBinding, score: score)
+                PracticeSettingsCard(settings: settingsBinding, score: score, showMore: $showPracticeMore)
                 SwiftUI.Section {
                 } footer: {
                     Text("Changes apply to the next pass.")
                 }
             }
+            .practiceMoreSheet(isPresented: $showPracticeMore, settings: settingsBinding, score: score)
             .navigationTitle("Practice settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
