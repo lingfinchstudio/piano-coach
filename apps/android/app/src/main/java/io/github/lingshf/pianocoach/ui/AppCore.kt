@@ -22,6 +22,7 @@ import io.github.lingshf.pianocoach.practice.TempoController
 import io.github.lingshf.pianocoach.score.FingeringStore
 import io.github.lingshf.pianocoach.score.FingeringView
 import io.github.lingshf.pianocoach.score.FirstPage
+import io.github.lingshf.pianocoach.score.LoadView
 import io.github.lingshf.pianocoach.score.LoadedScore
 import io.github.lingshf.pianocoach.score.MemoryFingeringStore
 import io.github.lingshf.pianocoach.score.PrivateFolderState
@@ -574,6 +575,12 @@ class AppCore(
     private var selection = 0
     private var viewport: Triple<Int, Int, Int>? = null
 
+    /** The selection, viewport and fingering the early page the load showed was drawn for; render keeps it if they hold. */
+    private var loadEarly: Triple<Int, Triple<Int, Int, Int>, FingeringView>? = null
+
+    /** Shows the load's early page once drawn; a render started meanwhile shows its own instead. */
+    private var loadEarlyJob: Job? = null
+
     /** The count-in and metronome clicks of the prepared tempo run (R14). */
     private var tempoPlan: MetronomePlan? = null
 
@@ -848,6 +855,7 @@ class AppCore(
         renderJob?.cancel()
         val sel = ++selection
         loaded = null
+        loadEarly = null
         settingsFor = null
         ladderRun = null
         lastLadder = null
@@ -878,15 +886,40 @@ class AppCore(
         }
         loadJob =
             scope.launch {
+                // With the view's size known, the first page is shown while the rest of the score is read (perf pass).
+                val v = viewport
+                val fingering = fingeringView(info)
+                val first = CompletableDeferred<ScorePage>()
+                val early =
+                    v?.let { at ->
+                        launch {
+                            val page = first.await()
+                            if (sel == selection && at == viewport && _ui.value.pages.isEmpty() && _ui.value.earlyPages == null) {
+                                loadEarly = Triple(sel, at, fingering)
+                                _ui.update { s -> s.copy(earlyPages = listOf(page)) }
+                            }
+                        }
+                    }
+                loadEarlyJob = early
                 val score =
                     try {
-                        backend.load(info, fingeringView(info))
+                        if (v == null) {
+                            backend.load(info, fingering)
+                        } else {
+                            val view = LoadView(v.first, v.second, v.third) + FirstPage { first.complete(it) }
+                            withContext(view) { backend.load(info, fingering) }
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        if (sel == selection) _ui.update { it.copy(loading = false, error = e.message ?: "Could not load the score") }
+                        early?.cancel()
+                        if (sel == selection) {
+                            _ui.update { it.copy(loading = false, earlyPages = null, error = e.message ?: "Could not load the score") }
+                        }
                         return@launch
                     }
+                // A backend that drew no early page never will.
+                if (!first.isCompleted) early?.cancel()
                 if (sel != selection) return@launch
                 // The active profile's settings of this piece (AN31); another profile chosen meanwhile is waited for too.
                 while (true) {
@@ -1253,7 +1286,11 @@ class AppCore(
 
         fun current() = sel == selection && v == viewport
         renderJob?.cancel()
-        _ui.update { it.copy(earlyPages = null) }
+        loadEarlyJob?.cancel()
+        // The load's early page is the first of this very render; any other would show a stale page meanwhile.
+        val keepEarly = loadEarly == Triple(sel, v, fingeringView(score.info))
+        loadEarly = null
+        if (!keepEarly) _ui.update { it.copy(earlyPages = null) }
         renderJob =
             scope.launch {
                 // A long score takes seconds to draw every page; the first is shown as soon as it is ready,
