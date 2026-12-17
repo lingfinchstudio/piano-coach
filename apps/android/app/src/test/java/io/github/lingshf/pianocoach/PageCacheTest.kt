@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -114,6 +115,8 @@ class PageCacheTest {
 
     @Test
     fun aReadWhileTheEntryIsReplacedGetsOneVersionWhole() {
+        // Windows will not rename over a file a reader holds open; Android (POSIX) replaces it atomically.
+        assumeFalse(System.getProperty("os.name").startsWith("Windows"))
         val cache = PageCache(folder.root)
         val first = listOf("a".repeat(50_000), "b".repeat(50_000))
         val second = listOf("c".repeat(70_000))
