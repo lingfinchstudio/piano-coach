@@ -352,24 +352,28 @@ private struct PageCanvas: View, Equatable {
 
     var body: some View {
         let height = page.viewBox.height * scale
-        // The page is drawn once; only the coloured notes are drawn again over it when the highlight moves, so
-        // a fast demo does not redraw thousands of shapes for every note.
+        // The page is drawn once; only the coloured notes are drawn again over it when the highlight moves, in a
+        // canvas just big enough for them, so a note's feedback rasterizes a few notes, not a whole page.
         PageInk(page: page, scale: scale)
             .equatable()
-            .overlay {
-                if !highlighted.isEmpty || !matched.isEmpty {
+            .overlay(alignment: .topLeading) {
+                if let marks = page.marks(of: highlighted.union(matched)) {
+                    // Room for what is drawn past the estimated boxes: antialiasing, and text glyphs.
+                    let pad = 16 / scale
+                    let box = Rect(
+                        x: marks.box.minX - pad, y: marks.box.minY - pad, width: marks.box.width + 2 * pad,
+                        height: marks.box.height + 2 * pad)
                     Canvas { context, _ in
                         PerfProbe.feedbackDrawn(matched: matched, highlighted: highlighted)
                         context.scaleBy(x: scale, y: scale)
-                        for item in page.items {
+                        context.translateBy(x: -box.minX, y: -box.minY)
+                        for item in marks.items {
                             guard let id = item.noteID else { continue }
-                            if matched.contains(id) {
-                                PageInk.draw(item, in: &context, color: .green)
-                            } else if highlighted.contains(id) {
-                                PageInk.draw(item, in: &context, color: highlightColor)
-                            }
+                            PageInk.draw(item, in: &context, color: matched.contains(id) ? .green : highlightColor)
                         }
                     }
+                    .frame(width: box.width * scale, height: box.height * scale)
+                    .offset(x: box.minX * scale, y: box.minY * scale)
                     .allowsHitTesting(false)
                 }
             }
