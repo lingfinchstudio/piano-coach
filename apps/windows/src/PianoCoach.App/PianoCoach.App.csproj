@@ -13,6 +13,8 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
+    <!-- Precompiled code: a fresh launch's first open would otherwise JIT the whole open path on the UI thread. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <!-- The app icon (assets/brand; apps/windows/tools/make-icon.py) for the exe, window and taskbar. -->
     <ApplicationIcon>Assets\PianoCoach.ico</ApplicationIcon>
     <!-- Publisher details; Piano Coach is proprietary, not open source. -->
