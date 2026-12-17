@@ -1078,16 +1078,7 @@ struct ScoreScreen: View {
             }
             .labelStyle(.iconOnly)
             .accessibilityIdentifier("fakePianoFailOutput")
-            Text(fakePianoStatus)
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(fakePiano.error == nil ? Color.secondary : Color.red)
-                .accessibilityIdentifier("fakePianoStatus")
-            Text("log")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .accessibilityLabel(Text(verbatim: fakePiano.receivedLog))
-                .accessibilityIdentifier("fakePianoLog")
+            FakePianoReadout()
             Spacer(minLength: 0)
         }
         .padding(.horizontal)
@@ -1096,13 +1087,6 @@ struct ScoreScreen: View {
         .task {
             if fakeScripts.isEmpty { fakeScripts = FakePiano.fixtureScripts(folder: "practice") }
         }
-    }
-
-    private var fakePianoStatus: String {
-        if let error = fakePiano.error { return error }
-        let state = fakePiano.isPlugged ? "plugged in" : "unplugged"
-        let playing = fakePiano.playing.map { " · playing \($0)" } ?? ""
-        return "\(state) · sent \(fakePiano.sentNotes) · received \(fakePiano.receivedNoteOns)\(playing)"
     }
 
     /// Plays the rest of the current pass (or the whole piece for the chosen hands) on the fake piano,
@@ -1816,6 +1800,32 @@ private struct BannerBackground: ViewModifier {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint.opacity(0.45), lineWidth: 1))
             .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+    }
+}
+
+/// The fake piano's counts and log. Its own view, so a script's every note re-renders only this, not the score
+/// screen whose feedback is being timed (a real piano has no such readout).
+private struct FakePianoReadout: View {
+    @Environment(FakePiano.self) private var fakePiano
+
+    var body: some View {
+        Text(status)
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(fakePiano.error == nil ? Color.secondary : Color.red)
+            .accessibilityIdentifier("fakePianoStatus")
+        Text("log")
+            .font(.caption2)
+            .foregroundStyle(.tertiary)
+            .accessibilityLabel(Text(verbatim: fakePiano.receivedLog))
+            .accessibilityIdentifier("fakePianoLog")
+    }
+
+    private var status: String {
+        if let error = fakePiano.error { return error }
+        let state = fakePiano.isPlugged ? "plugged in" : "unplugged"
+        let playing = fakePiano.playing.map { " · playing \($0)" } ?? ""
+        return "\(state) · sent \(fakePiano.sentNotes) · received \(fakePiano.receivedNoteOns)\(playing)"
     }
 }
 

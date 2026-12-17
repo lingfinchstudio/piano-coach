@@ -199,7 +199,9 @@ def summarise(path: Path) -> dict:
         noteAllP95Ms=percentile(feedback, 0.95),
         noteAllMaxMs=max(feedback, default=None),
         noteParts={
-            part: percentile([r[part] for r in clean_rows if is_time(r.get(part))], 0.95)
+            part: percentile(
+                [r[part] for r in clean_rows if is_time(r.get(part))], 0.95
+            )
             for part in NOTE_PARTS
         },
     )

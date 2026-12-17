@@ -91,7 +91,10 @@ class NoteAccounting(unittest.TestCase):
         ]
         summary = self.summary(records)
         self.assertEqual(summary["invalid"], [])
-        self.assertEqual((summary["notes"], summary["notesClean"]), (MIN_CLEAN_NOTES + 1, MIN_CLEAN_NOTES))
+        self.assertEqual(
+            (summary["notes"], summary["notesClean"]),
+            (MIN_CLEAN_NOTES + 1, MIN_CLEAN_NOTES),
+        )
         self.assertEqual((summary["noteMaxMs"], summary["noteAllMaxMs"]), (12, 500))
 
     def test_too_few_clean_notes_is_invalid(self):
