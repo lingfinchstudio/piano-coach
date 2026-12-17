@@ -337,3 +337,5 @@ expanded), and compressed `.mxl` files are still practised in written order.
 
 - Not yet tried on a real device or with the FP-10 (Backlog A7).
 - Mac build not yet run on a Mac (Backlog A11); no Intel Mac build; the layout is the iPad one.
+
+<!-- perf repeat run marker; throwaway branch, not for merge -->
