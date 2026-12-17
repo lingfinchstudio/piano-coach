@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from perf_report import summarise
+from perf_report import MIN_CLEAN_NOTES, summarise
 
 ENGINE = {
     "readMs": 1,
@@ -20,7 +20,9 @@ ENGINE = {
 
 
 def complete() -> list[dict]:
-    """A score's records with every measurement valid: three notes, timed, missing-free and one excluded."""
+    """A score's records with every measurement valid: MIN_CLEAN_NOTES notes timed while the test only waited (one
+    coalesced) and one excluded."""
+    notes = range(MIN_CLEAN_NOTES)
     return [
         {"metric": "coldStart", "ms": 900},
         {"metric": "open", "ms": 300},
@@ -31,12 +33,23 @@ def complete() -> list[dict]:
         {"metric": "engine", "kind": "relayout", "layoutMs": 10, "renderMs": 10},
         {"metric": "phase", "phase": "scroll", "maxStallMs": 20, "peakMB": 150},
         {"metric": "demoStart", "ms": 2},
-        {"metric": "noteArrived", "note": 0},
-        {"metric": "noteArrived", "note": 1},
-        {"metric": "noteArrived", "note": 2},
-        {"metric": "noteFeedback", "note": 0, "ms": 12},
-        {"metric": "noteFeedback", "note": 1, "ms": 14, "coalesced": True},
-        {"metric": "noteFeedbackExcluded", "note": 2, "reason": "chord"},
+        *({"metric": "noteArrived", "note": n, "t": 0.1} for n in notes),
+        {"metric": "noteArrived", "note": MIN_CLEAN_NOTES, "t": 0.1},
+        *(
+            {
+                "metric": "noteFeedback",
+                "note": n,
+                "ms": 12,
+                "t": 0.2,
+                "hopMs": 1,
+                "gradeMs": 2,
+                "updateMs": 3,
+                "presentMs": 6,
+                **({"coalesced": True} if n == 1 else {}),
+            }
+            for n in notes
+        ),
+        {"metric": "noteFeedbackExcluded", "note": MIN_CLEAN_NOTES, "reason": "chord"},
     ]
 
 
@@ -57,9 +70,42 @@ class NoteAccounting(unittest.TestCase):
         summary = self.summary(complete())
         self.assertEqual(summary["invalid"], [])
         self.assertEqual(
-            (summary["notes"], summary["notesExcluded"], summary["notesCoalesced"]),
-            (2, 1, 1),
+            (
+                summary["notes"],
+                summary["notesClean"],
+                summary["notesExcluded"],
+                summary["notesCoalesced"],
+            ),
+            (MIN_CLEAN_NOTES, MIN_CLEAN_NOTES, 1, 1),
         )
+        self.assertEqual(summary["noteP95Ms"], 12)
+        self.assertEqual(
+            summary["noteParts"],
+            {"hopMs": 1, "gradeMs": 2, "updateMs": 3, "presentMs": 6},
+        )
+
+    def test_a_note_timed_while_the_test_acted_is_counted_but_not_budgeted(self):
+        records = complete() + [
+            {"metric": "noteArrived", "note": 99, "t": 0.9},
+            {"metric": "noteFeedback", "note": 99, "ms": 500, "t": 1.5},
+        ]
+        summary = self.summary(records)
+        self.assertEqual(summary["invalid"], [])
+        self.assertEqual((summary["notes"], summary["notesClean"]), (MIN_CLEAN_NOTES + 1, MIN_CLEAN_NOTES))
+        self.assertEqual((summary["noteMaxMs"], summary["noteAllMaxMs"]), (12, 500))
+
+    def test_too_few_clean_notes_is_invalid(self):
+        records = [r for r in complete() if r.get("note") != 0]
+        summary = self.summary(records)
+        self.assertTrue(self.invalid(records))
+        self.assertIsNone(summary["noteP95Ms"])
+
+    def test_a_note_without_times_is_not_clean(self):
+        records = [
+            {k: v for k, v in r.items() if not (k == "t" and r.get("note") == 0)}
+            for r in complete()
+        ]
+        self.assertEqual(self.summary(records)["notesClean"], MIN_CLEAN_NOTES - 1)
 
     def test_outcomes_without_arrivals_are_invalid(self):
         records = [r for r in complete() if r["metric"] != "noteArrived"]
