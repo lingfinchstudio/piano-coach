@@ -713,6 +713,7 @@ public sealed partial class MainWindow : Window
         NewSession();
         RefreshRecordsHotspots();
         SyncDetailPerform();
+        _perfCommitDoneAt = System.Diagnostics.Stopwatch.GetTimestamp();
     }
 
     /// <summary>In test mode PIANOCOACH_SLOW_LOAD holds the load of a score whose file name contains it for 5 s (E2E: settings during a load).</summary>

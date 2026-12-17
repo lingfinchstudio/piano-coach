@@ -27,6 +27,7 @@ public sealed partial class MainWindow
     private double _perfLoadMs;
     private int _perfLoadWidth;
     private long _perfCommittedAt;
+    private long _perfCommitDoneAt;
     private long _perfCommittedGeneration;
     private readonly List<ScoreDrawn> _perfDraws = [];
     private readonly List<(long At, long Generation)> _perfKeyDraws = [];
@@ -209,6 +210,7 @@ public sealed partial class MainWindow
         // Where the first open's UI block goes: the synchronous open call (the practice page shown for the first time) and the
         // first drawing pass (SVG documents, drawing, surface).
         r["openCallMs"] = _perfOpenCallMs;
+        r["commitCallMs"] = Ms(_perfCommittedAt, _perfCommitDoneAt);
         r["firstDrawMs"] = Math.Round(first.DrawMs, 1);
         r["svgDocumentsMs"] = Math.Round(first.DocumentsMs, 1);
         r["firstSurfaceMs"] = Math.Round(first.SurfaceMs, 1);
@@ -311,6 +313,7 @@ public sealed partial class MainWindow
         r["openMs"] = Ms(t0, first.At);
         r["verovioLoadMs"] = Math.Round(_perfLoadMs, 1);
         r["commitMs"] = Ms(t0, committed);
+        r["commitCallMs"] = Ms(committed, _perfCommitDoneAt);
         r["firstDrawMs"] = Math.Round(first.DrawMs, 1);
         r["svgDocumentsMs"] = Math.Round(first.DocumentsMs, 1);
         r["pages"] = Score.PageCount;
