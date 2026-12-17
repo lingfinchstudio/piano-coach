@@ -1029,6 +1029,14 @@ struct ScoreScreen: View {
             Menu {
                 Button("Play this piece (1 wrong note)") { playFakePiece(wrongNote: true) }
                 Button("Play this piece") { playFakePiece(wrongNote: false) }
+                // The perf benchmark's: two passes, so the shortest score still gives it 40 notes, after a lead-in
+                // so the first one arrives once the menu's tap is over.
+                Button("Play this piece twice") {
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        playFakePiece(wrongNote: false, repeats: 2)
+                    }
+                }
                 if tempo.enabled {
                     Button("Play this piece in time (1 wrong note)") { playFakePieceInTime(wrongNote: true) }
                     Button("Play this piece in time") { playFakePieceInTime(wrongNote: false) }

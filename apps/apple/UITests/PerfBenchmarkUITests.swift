@@ -74,11 +74,12 @@ final class PerfBenchmarkUITests: XCTestCase {
         score.swipeDown()
         records.quiet(seconds: 1)
 
-        // The fake piano plays the piece in wait mode: every note's feedback is timed.
+        // The fake piano plays the piece twice in wait mode: every note's feedback is timed, and the report holds
+        // to the budget the notes that arrived and were shown while this test only waited.
         tap(app.buttons["fakePianoMenu"])
-        tap(app.buttons["Play this piece"])
+        tap(app.buttons["Play this piece twice"])
         XCTAssertTrue(
-            records.wait(for: "noteFeedback", count: 20, timeout: 30), "\(title): fewer than 20 notes answered")
+            records.wait(for: "noteFeedback", count: 40, timeout: 60), "\(title): fewer than 40 notes answered")
         // A short piece may have ended already, and with it the script.
         tap(app.buttons["fakePianoMenu"])
         let stop = app.buttons["Stop script"]
