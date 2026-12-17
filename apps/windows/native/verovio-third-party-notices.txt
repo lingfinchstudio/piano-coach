@@ -2,7 +2,7 @@ Third-party notices for Verovio 6.4.1 as built for Piano Coach (Windows app)
 
 verovio.dll in this folder is Verovio 6.4.1, built unmodified from
 https://github.com/rism-digital/verovio/tree/version-6.4.1 by apps/windows/native/build-verovio.ps1
-(https://github.com/lingwindstudio/piano-coach). Verovio itself is
+(https://github.com/lingfinchstudio/piano-coach). Verovio itself is
 Copyright (c) RISM Digital Center and contributors and licensed under the GNU Lesser General Public License
 v3.0; the LGPL and GPL texts are verovio-COPYING.LESSER and verovio-COPYING in this folder.
 
