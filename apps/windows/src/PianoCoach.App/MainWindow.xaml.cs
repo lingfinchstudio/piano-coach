@@ -660,6 +660,7 @@ public sealed partial class MainWindow : Window
         {
             SetLoading(_selection.Loading);
             Score.HoldLayout = _selection.Loading;
+            _perfSettledAt = System.Diagnostics.Stopwatch.GetTimestamp();
         }
     }
 

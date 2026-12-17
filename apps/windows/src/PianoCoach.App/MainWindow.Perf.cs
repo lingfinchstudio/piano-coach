@@ -28,6 +28,8 @@ public sealed partial class MainWindow
     private int _perfLoadWidth;
     private long _perfCommittedAt;
     private long _perfCommitDoneAt;
+    private long _perfLoadDoneAt;
+    private long _perfSettledAt;
     private long _perfCommittedGeneration;
     private readonly List<ScoreDrawn> _perfDraws = [];
     private readonly List<(long At, long Generation)> _perfKeyDraws = [];
@@ -211,6 +213,12 @@ public sealed partial class MainWindow
         // first drawing pass (SVG documents, drawing, surface).
         r["openCallMs"] = _perfOpenCallMs;
         r["commitCallMs"] = Ms(_perfCommittedAt, _perfCommitDoneAt);
+        // UI-thread checkpoints from the open, to place the longest block (openUiBlockAtMs + openUiBlockMs) among them.
+        r["loadDoneAtMs"] = Ms(t0, _perfLoadDoneAt);
+        r["committedAtMs"] = Ms(t0, _perfCommittedAt);
+        r["commitDoneAtMs"] = Ms(t0, _perfCommitDoneAt);
+        r["settledAtMs"] = Ms(t0, _perfSettledAt);
+        r["drawStartAtMs"] = Math.Round(Ms(t0, first.At) - first.DrawMs, 1);
         r["firstDrawMs"] = Math.Round(first.DrawMs, 1);
         r["svgDocumentsMs"] = Math.Round(first.DocumentsMs, 1);
         r["firstSurfaceMs"] = Math.Round(first.SurfaceMs, 1);
