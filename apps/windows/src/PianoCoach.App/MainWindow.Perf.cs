@@ -22,6 +22,8 @@ public sealed partial class MainWindow
 
     private static readonly JsonSerializerOptions PerfJson = new() { WriteIndented = true };
 
+    private double _perfOpenCallMs;
+    private long _perfMaxLagAt;
     private double _perfLoadMs;
     private int _perfLoadWidth;
     private long _perfCommittedAt;
@@ -79,6 +81,7 @@ public sealed partial class MainWindow
                     if (lag > _perfMaxLag)
                     {
                         _perfMaxLag = lag;
+                        _perfMaxLagAt = posted;
                     }
                 });
                 Thread.Sleep(10);
@@ -203,8 +206,15 @@ public sealed partial class MainWindow
         r["openMs"] = Ms(t0, first.At);
         r["layoutsWrittenAtFirstPage"] = await Task.Run(Kept) - kept;
         r["verovioLoadMs"] = Math.Round(_perfLoadMs, 1);
+        // Where the first open's UI block goes: the synchronous open call (the practice page shown for the first time) and the
+        // first drawing pass (SVG documents, drawing, surface).
+        r["openCallMs"] = _perfOpenCallMs;
+        r["firstDrawMs"] = Math.Round(first.DrawMs, 1);
+        r["svgDocumentsMs"] = Math.Round(first.DocumentsMs, 1);
+        r["firstSurfaceMs"] = Math.Round(first.SurfaceMs, 1);
         // Long enough for a re-layout the view's real width would ask for (250 ms debounce, then Verovio).
         await Task.Delay(3000);
+        r["openUiBlockAtMs"] = Ms(t0, _perfMaxLagAt); // when the longest block began, from the open
         r["openUiBlockMs"] = PerfLag();
         r["checkPageWidth"] = checkWidth;
         r["openLoadPageWidth"] = _perfLoadWidth;
@@ -280,6 +290,7 @@ public sealed partial class MainWindow
         PerfLag();
         var t0 = Stopwatch.GetTimestamp();
         OpenPractice(entry);
+        _perfOpenCallMs = Ms(t0, Stopwatch.GetTimestamp());
         await PerfWait(() => Equals(_selection.CurrentKey, entry) && !_selection.Loading, 180_000);
         if (_perfCommittedAt < t0)
         {
