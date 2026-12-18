@@ -373,6 +373,7 @@ public class VerovioTests
     /// app. Every library score builds a demo plan for each hand selection.
     /// </summary>
     [Fact]
+    [Trait("Regression", "#242")]
     public void EveryLibraryScorePlansADemo()
     {
         if (!Init.Value)

@@ -219,6 +219,7 @@ public sealed class FingeringTests
     [InlineData("[]")]
     [InlineData("\"marks\"")]
     [InlineData("null")]
+    [Trait("Regression", "#144")]
     public void AFileThatIsNotAnObjectIsReportedAsUnreadable(string json)
     {
         var file = Path.GetTempFileName();
