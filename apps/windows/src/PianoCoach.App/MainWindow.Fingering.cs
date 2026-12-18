@@ -146,6 +146,7 @@ public sealed partial class MainWindow
         var loading = System.Diagnostics.Stopwatch.GetTimestamp();
         var doc = await loader.LoadAsync(shown, width, firstPage);
         _perfLoadMs = System.Diagnostics.Stopwatch.GetElapsedTime(loading).TotalMilliseconds;
+        _perfLoadDoneAt = System.Diagnostics.Stopwatch.GetTimestamp();
         _plainXmlOf.AddOrUpdate(doc, musicXml);
         return doc;
     }
