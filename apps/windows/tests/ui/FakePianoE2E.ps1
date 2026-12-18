@@ -772,10 +772,13 @@ try {
     # offers Reconnect and 用屏幕键盘继续, which resumes the same pass on the on-screen keyboard.
     if ((Find 'PauseButton').Current.Name -eq 'Resume') { (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to run' | Out-Null
+    Click 'RestartButton'
+    $fresh = Wait-Until { $t = Text 'ProgressText'; if ($t -like '*Pass 1*') { $t } } 15 'a fresh pass to drop in'
+    Check ([bool]$fresh) "a fresh pass runs before the drop: $fresh"
     Select-Device 'Fake piano, drops mid-pass (test)'
     Click 'ConnectButton'
     Wait-Until { (Text 'DeviceStatus') -like 'Lost connection to Fake piano, drops mid-pass*' } 120 'the piano to drop mid-pass' | Out-Null
-    $paused = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 2 'the practice to pause on the loss'
+    $paused = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 2 "the practice to pause on the loss (progress: $(Text 'ProgressText'))"
     $kept = Text 'ProgressText'
     Check ($paused -and $kept -notmatch '^$') "a piano lost mid-pass pauses the practice: $kept"
     Check ([bool](Find-Once 'NoticeReconnect') -and [bool](Find-Once 'NoticeKeyboard')) 'the loss notice offers 重新连接 and 用屏幕键盘继续'
