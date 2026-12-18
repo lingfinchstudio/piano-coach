@@ -50,18 +50,10 @@ public sealed partial class ScoreView : UserControl
             return null;
         }
 
-        return Task.Run(() =>
-        {
-            try
-            {
-                return pages.AsParallel().AsOrdered().Select(p => CanvasSvgDocument.LoadFromXml(device, p.Svg)).ToList();
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                return null; // drawn the old way, which reports what is wrong
-            }
-        });
+        // An ordinary failure is drawn the old way (which reports what is wrong); out of memory reaches the draw.
+        return Task.Run(() => ParallelParse.AllOrNull(pages, p => CanvasSvgDocument.LoadFromXml(device, p.Svg)));
     }
+
     private readonly Dictionary<string, (int Page, SvgForDirect2D.MeasureBox Box)> _measureOf = [];
     private (int Page, SvgForDirect2D.MeasureBox Box)? _current;
     private readonly ScrollOwnership _scrolls = new();
@@ -818,7 +810,7 @@ public sealed partial class ScoreView : UserControl
             var start = Stopwatch.GetTimestamp();
             var parsing = _parsing;
             _parsing = null;
-            _documents = parsing?.Result ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
+            _documents = parsing?.GetAwaiter().GetResult() ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
             _systemElements = [.. _documents.Select((d, i) => SystemElements(d, _pages[i]))];
             foreach (var (id, color) in _colors)
             {
