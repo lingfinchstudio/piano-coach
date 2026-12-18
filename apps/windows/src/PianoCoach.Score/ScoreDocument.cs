@@ -42,7 +42,12 @@ public sealed class ScoreDocument
     /// out or render the score (only its version is asked, for the key), unless the score needs a pitch only Verovio
     /// knows; otherwise (missing, unreadable or damaged: then it is removed) it is laid out afresh and put there.
     /// </param>
-    public static ScoreDocument Load(VerovioToolkit toolkit, string musicXml, int pageWidth = 2100, int scale = Scale, LayoutCache? cache = null, Action<SvgForDirect2D.Page>? firstPage = null)
+    /// <param name="timing">
+    /// Gives another toolkit (asked only when the score is laid out) that works out its timeline (timemap, MEI, pitches) on another thread
+    /// while <paramref name="toolkit"/> lays out and draws the pages. It loads the score without page breaks, which spares
+    /// the layout: Verovio's timemap and ids do not depend on it. Both are done when this returns, even when it throws.
+    /// </param>
+    public static ScoreDocument Load(VerovioToolkit toolkit, string musicXml, int pageWidth = 2100, int scale = Scale, LayoutCache? cache = null, Action<SvgForDirect2D.Page>? firstPage = null, Func<VerovioToolkit>? timing = null)
     {
         var key = cache is null ? null : LayoutCache.KeyFor(musicXml, LayoutOptions(pageWidth, scale).ToJsonString(), toolkit.Version);
         if (key is not null && cache!.TryRead(key) is { } layout)
@@ -55,21 +60,34 @@ public sealed class ScoreDocument
             cache.Remove(key);
         }
 
-        SetLayout(toolkit, pageWidth, scale);
-        toolkit.LoadData(VerovioToolkit.StaffCountsUpFront(musicXml));
-        var fingers = FingersOf(toolkit.ResourcePath, musicXml);
-        var first = toolkit.PageCount > 0 ? SvgForDirect2D.Normalize(toolkit.RenderToSvg(1), fingers) : null;
-        if (first is not null)
+        var staffed = VerovioToolkit.StaffCountsUpFront(musicXml);
+        var other = timing?.Invoke();
+        var timed = other is null ? null : Task.Run(() => TimelineOf(other, staffed, musicXml, pageWidth, scale));
+        Timed own;
+        List<SvgForDirect2D.Page> pages;
+        try
         {
-            firstPage?.Invoke(first);
+            SetLayout(toolkit, pageWidth, scale);
+            toolkit.LoadData(staffed);
+            var fingers = FingersOf(toolkit.ResourcePath, musicXml);
+            var first = toolkit.PageCount > 0 ? SvgForDirect2D.Normalize(toolkit.RenderToSvg(1), fingers) : null;
+            if (first is not null)
+            {
+                firstPage?.Invoke(first);
+            }
+
+            own = timed is null ? TimelineOf(toolkit, null, musicXml, pageWidth, scale) : default;
+            var svgs = Enumerable.Range(2, Math.Max(0, toolkit.PageCount - 1)).Select(toolkit.RenderToSvg).ToList();
+            pages = first is null ? [] : [first, .. Normalize(fingers, svgs)];
+        }
+        catch when (timed is not null)
+        {
+            // The other toolkit is free only once it is done; its own failure is this one's.
+            ((IAsyncResult)timed).AsyncWaitHandle.WaitOne();
+            throw;
         }
 
-        var timemap = toolkit.RenderToTimemap();
-        var mei = toolkit.GetMei();
-        var pitches = new Dictionary<string, int>(StringComparer.Ordinal);
-        var timeline = ScoreTimeline.Parse(timemap, mei, id => pitches[id] = toolkit.GetMidiPitch(id), musicXml);
-        var svgs = Enumerable.Range(2, Math.Max(0, toolkit.PageCount - 1)).Select(toolkit.RenderToSvg).ToList();
-        List<SvgForDirect2D.Page> pages = first is null ? [] : [first, .. Normalize(fingers, svgs)];
+        var (timemap, mei, pitches, timeline) = timed is null ? own : timed.GetAwaiter().GetResult();
         var undrawn = new Dictionary<string, int>(StringComparer.Ordinal);
         var map = PageMap(timeline, pages, id => undrawn[id] = toolkit.GetPageWithElement(id) - 1);
         if (key is not null)
@@ -78,6 +96,26 @@ public sealed class ScoreDocument
         }
 
         return new ScoreDocument(musicXml, timeline, pages, map);
+    }
+
+    private readonly record struct Timed(string Timemap, string Mei, Dictionary<string, int> Pitches, ScoreTimeline Timeline);
+
+    // Verovio's timeline of the score: on a toolkit of its own, loaded (staffed) without breaks; or on the one that has just laid it out.
+    private static Timed TimelineOf(VerovioToolkit toolkit, string? staffed, string musicXml, int pageWidth, int scale)
+    {
+        if (staffed is not null)
+        {
+            var options = LayoutOptions(pageWidth, scale);
+            options["breaks"] = "none";
+            toolkit.SetOptions(options);
+            toolkit.LoadData(staffed);
+        }
+
+        var timemap = toolkit.RenderToTimemap();
+        var mei = toolkit.GetMei();
+        var pitches = new Dictionary<string, int>(StringComparer.Ordinal);
+        var timeline = ScoreTimeline.Parse(timemap, mei, id => pitches[id] = toolkit.GetMidiPitch(id), musicXml);
+        return new Timed(timemap, mei, pitches, timeline);
     }
 
     // The score from a kept layout, with no Verovio load, layout or render; null when it would need one (the layout lacks an answer) or

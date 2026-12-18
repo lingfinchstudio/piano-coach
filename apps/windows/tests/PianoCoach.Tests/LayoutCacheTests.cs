@@ -208,6 +208,54 @@ public sealed class LayoutCacheTests : IDisposable
         Assert.Null(cache.TryRead("b"));
     }
 
+    [Theory]
+    [MemberData(nameof(Corpus))]
+    public void ATimelineWorkedOutAlongsideTheLayoutIsTheSameScore(string id)
+    {
+        if (!VerovioTests.Init.Value)
+        {
+            return;
+        }
+
+        using var tk = new VerovioToolkit(Path.Combine(VerovioTests.Dir!, "data"));
+        using var other = new VerovioToolkit(Path.Combine(VerovioTests.Dir!, "data"));
+        var xml = LibraryCatalogTests.Xml(id);
+        var serial = new LayoutCache(Path.Combine(_dir, "serial"));
+        var parallel = new LayoutCache(Path.Combine(_dir, "parallel"));
+        var asked = 0;
+
+        var alone = ScoreDocument.Load(tk, xml, 1800, cache: serial);
+        var alongside = ScoreDocument.Load(tk, xml, 1800, cache: parallel, timing: () => { asked++; return other; });
+
+        Assert.Equal(1, asked);
+        Assert.Equal(Snapshot(alone), Snapshot(alongside));
+        // The kept layout (timemap, MEI, pitches, pages) is the same, but for when Verovio wrote its MEI.
+        var key = Path.GetFileNameWithoutExtension(Directory.GetFiles(Path.Combine(_dir, "serial")).Single());
+        Assert.Equal(Kept(serial.TryRead(key)!), Kept(parallel.TryRead(key)!));
+        // A kept layout needs no other toolkit.
+        ScoreDocument.Load(tk, xml, 1800, cache: parallel, timing: () => { asked++; return other; });
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public void AScoreVerovioCannotLoadLeavesBothToolkitsFree()
+    {
+        if (!VerovioTests.Init.Value)
+        {
+            return;
+        }
+
+        using var tk = new VerovioToolkit(Path.Combine(VerovioTests.Dir!, "data"));
+        using var other = new VerovioToolkit(Path.Combine(VerovioTests.Dir!, "data"));
+        Assert.ThrowsAny<Exception>(() => ScoreDocument.Load(tk, "<not-a-score/>", timing: () => other));
+
+        var xml = File.ReadAllText(Path.Combine(FixtureTests.FixturesDir, "scores", "c-major-scale.musicxml"));
+        Assert.Equal(Snapshot(ScoreDocument.Load(tk, xml)), Snapshot(ScoreDocument.Load(tk, xml, timing: () => other)));
+    }
+
+    private static string Kept(VerovioLayout layout) =>
+        JsonSerializer.Serialize(layout with { Mei = System.Text.RegularExpressions.Regex.Replace(layout.Mei, "isodate=\"[^\"]*\"", "isodate=\"\"") });
+
     private static string Snapshot(ScoreDocument doc) => JsonSerializer.Serialize(new
     {
         doc.Pages,
