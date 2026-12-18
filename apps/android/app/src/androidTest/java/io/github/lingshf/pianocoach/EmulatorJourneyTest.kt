@@ -1342,6 +1342,12 @@ class EmulatorJourneyTest {
         val expected = steps.flatMap { step -> step.on.map { step.atMs } }
         piano.clearReceived()
         compose.onNodeWithTag("demo").performSemanticsAction(SemanticsActions.OnClick)
+        // The piano's All Notes Off check runs on the demo thread first (the button shows Stop meanwhile).
+        // Read on the main thread: its demo-thread callback clears starting before it sets playing, never seen between frames.
+        assertTrue("Listen shows Stop at once", compose.runOnUiThread { vm.ui.value.demoPlaying || vm.ui.value.demoStarting })
+        val started = SystemClock.uptimeMillis() + 10_000
+        while (!vm.ui.value.demoPlaying && SystemClock.uptimeMillis() < started) SystemClock.sleep(5)
+        assertTrue("the demo started on the piano", vm.ui.value.demoPlaying)
         // Polled without the test harness, whose idle sync runs on the main thread and would itself hold notes back.
         val end = SystemClock.uptimeMillis() + 60_000
         while (vm.ui.value.demoPlaying && SystemClock.uptimeMillis() < end) SystemClock.sleep(50)

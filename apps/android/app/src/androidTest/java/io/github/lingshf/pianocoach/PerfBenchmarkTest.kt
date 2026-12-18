@@ -22,10 +22,13 @@ import io.github.lingshf.pianocoach.score.PageCache
 import io.github.lingshf.pianocoach.score.ScoreInfo
 import io.github.lingshf.pianocoach.score.ScorePage
 import io.github.lingshf.pianocoach.score.StageTimes
+import io.github.lingshf.pianocoach.ui.AppUiState
 import io.github.lingshf.pianocoach.ui.AppViewModel
+import io.github.lingshf.pianocoach.ui.PageImage
 import io.github.lingshf.pianocoach.ui.PageRenderer
 import io.github.lingshf.pianocoach.ui.ReadState
 import io.github.lingshf.pianocoach.ui.Screen
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -55,6 +58,12 @@ class PerfBenchmarkTest {
     private val vm: AppViewModel get() = ViewModelProvider(compose.activity)[AppViewModel::class.java]
     private val piano: FakePiano get() = checkNotNull(vm.fakePiano) { "debug builds have the fake piano" }
 
+    /**
+     * The app state, taken on the test thread for the watchdog: reaching [vm] goes through the activity scenario,
+     * which waits for the main thread, so the watchdog of a stuck main thread must never touch it.
+     */
+    @Volatile private var uiState: StateFlow<AppUiState>? = null
+
     /** A page's picture ready on the main thread, with its time in ms of [now]. */
     private class Picture(
         val at: Double,
@@ -71,6 +80,9 @@ class PerfBenchmarkTest {
     )
 
     private val rings: MutableList<Rings> = Collections.synchronizedList(mutableListOf())
+
+    /** When each frame of a wait was advanced, in ms of [now]: the frame that drew a ring tells waiting for a frame from its work. */
+    private val frames: MutableList<Double> = Collections.synchronizedList(mutableListOf())
 
     private fun now() = System.nanoTime() / 1e6
 
@@ -137,21 +149,70 @@ class PerfBenchmarkTest {
         condition: () -> Boolean,
     ) {
         val end = SystemClock.uptimeMillis() + timeoutMs
-        var nextFrame = 0L
-        while (!condition()) {
-            if (SystemClock.uptimeMillis() > end) {
-                val u = vm.ui.value
-                throw AssertionError(
-                    "Timed out after $timeoutMs ms waiting for: $what (screen ${u.screen}, read ${u.pieceRead}, loading ${u.loading}, " +
-                        "pages ${u.pages.size}, engraving ${u.engraving}, error ${u.error})",
-                )
+        if (uiState == null) uiState = vm.ui
+        val waiter = Thread.currentThread()
+        // A2: the loop itself can block (a frame waits for a stuck main thread), so it never reaches its own
+        // timeout; the watchdog then logs where every thread is.
+        val watchdog =
+            Thread(
+                {
+                    try {
+                        Thread.sleep(timeoutMs + WATCHDOG_GRACE_MS)
+                        Log.e(TAG, "Still waiting ${timeoutMs + WATCHDOG_GRACE_MS} ms for: $what; the wait itself is blocked\n${diagnostics(waiter)}")
+                    } catch (e: InterruptedException) {
+                        Log.v(TAG, "Done waiting for: $what (${e.javaClass.simpleName})")
+                    } catch (e: Throwable) {
+                        // An exception escaping this thread would end the instrumentation process.
+                        Log.e(TAG, "The watchdog for: $what failed", e)
+                    }
+                },
+                "perf-watchdog",
+            ).apply {
+                isDaemon = true
+                start()
             }
-            if (SystemClock.uptimeMillis() >= nextFrame) {
-                compose.mainClock.advanceTimeByFrame()
-                nextFrame = SystemClock.uptimeMillis() + 16
+        try {
+            var nextFrame = 0L
+            while (!condition()) {
+                if (SystemClock.uptimeMillis() > end) {
+                    val report = diagnostics(waiter)
+                    Log.e(TAG, "Timed out after $timeoutMs ms waiting for: $what\n$report")
+                    throw AssertionError("Timed out after $timeoutMs ms waiting for: $what\n$report")
+                }
+                if (SystemClock.uptimeMillis() >= nextFrame) {
+                    frames += now()
+                    compose.mainClock.advanceTimeByFrame()
+                    nextFrame = SystemClock.uptimeMillis() + 16
+                }
+                SystemClock.sleep(1)
             }
-            SystemClock.sleep(1)
+        } finally {
+            watchdog.interrupt()
         }
+    }
+
+    /**
+     * What a stuck wait needs to be told apart: the busy threads (first, as they never block), the app state, the
+     * pages near the view and their pictures. Safe on any thread: it never waits for the main thread.
+     */
+    private fun diagnostics(waiter: Thread): String {
+        val threads =
+            Thread
+                .getAllStackTraces()
+                .filterKeys { t -> t === waiter || t.name == "main" || t.name == "verovio" || t.name.startsWith("DefaultDispatcher") }
+                .entries
+                .joinToString("\n") { (t, stack) ->
+                    "  ${t.name} (${t.state}):\n" + stack.take(STACK_FRAMES).joinToString("\n") { "    at $it" }
+                }
+        val u = uiState?.value ?: return "app state not read yet\n$threads"
+        val shown = PageRenderer.near
+        val ready = readyPages(shown.pages)
+        val nearIndexes = shown.pages.indices.filter { shown.pages[it] in shown.near }
+        val missing = nearIndexes.filter { shown.pages[it] !in ready }
+        return "screen ${u.screen}, read ${u.pieceRead}, loading ${u.loading}, pages ${u.pages.size}, engraving ${u.engraving}, " +
+            "error ${u.error}; shown column ${if (shown.pages === u.pages) "is" else "is not"} the current pages, " +
+            "${shown.pages.size} pages, near ${nearIndexes.map { it + 1 }}, without a picture ${missing.map { it + 1 }}, " +
+            "renders pending ${PageRenderer.pending.get()}, pictures ${pictures.size}\n$threads"
     }
 
     /** Where the time went since the last [StageTimes.reset], ms per stage. */
@@ -242,6 +303,7 @@ class PerfBenchmarkTest {
     ) {
         // Records of other scores would keep their pages in memory.
         pictures.clear()
+        frames.clear()
         val before = vm.ui.value.engraving
         MainWatch.reset()
         StageTimes.reset()
@@ -261,9 +323,9 @@ class PerfBenchmarkTest {
                     .isNotEmpty()
         }
         val pages = vm.ui.value.pages
-        until("${info.asset} first page picture ready", 600_000) { firstPicture(t0, pages.first()) != null }
+        until("${info.asset} first page picture ready", PICTURE_TIMEOUT_MS) { firstPicture(t0, pages.first()) != null }
         val first = firstPicture(t0, pages.first())!!
-        until("${info.asset} pages near the view picture ready", 600_000) { nearReady(pages) != null }
+        until("${info.asset} pages near the view picture ready", PICTURE_TIMEOUT_MS) { nearReady(pages) != null }
         val near = nearReady(pages)!!
         out.put("pages", pages.size)
         out.put("nearPages", near.size)
@@ -287,6 +349,7 @@ class PerfBenchmarkTest {
         if (pages < 2) return
         compose.waitForIdle()
         MainWatch.reset()
+        StageTimes.reset()
         var worst = 0.0
         for (i in listOf(1, minOf(2, pages - 1), 0)) {
             val t0 = now()
@@ -295,6 +358,8 @@ class PerfBenchmarkTest {
         }
         out.put("pageTurnMs", worst)
         out.put("pageTurnMainBlockMs", MainWatch.reset())
+        // The three turns together.
+        out.put("pageTurnStages", stages())
     }
 
     /** Zooms to 125% (engraved again) and back: ms to the first page and to the pages near the view picture ready, the slower of the two. */
@@ -310,9 +375,9 @@ class PerfBenchmarkTest {
             until("zoom $z engraved", 600_000) { vm.ui.value.engraving > before || vm.ui.value.error != null }
             assertNull(vm.ui.value.error)
             val pages = vm.ui.value.pages
-            until("zoom $z first page picture ready", 600_000) { firstPicture(t0, pages.first()) != null }
+            until("zoom $z first page picture ready", PICTURE_TIMEOUT_MS) { firstPicture(t0, pages.first()) != null }
             first = maxOf(first, firstPicture(t0, pages.first())!! - t0)
-            until("zoom $z pages near the view picture ready", 600_000) { nearReady(pages) != null }
+            until("zoom $z pages near the view picture ready", PICTURE_TIMEOUT_MS) { nearReady(pages) != null }
             all = maxOf(all, lastPicture(t0, nearReady(pages)!!) - t0)
         }
         out.put("zoomFirstPageMs", first)
@@ -344,24 +409,40 @@ class PerfBenchmarkTest {
         out.put("demoMainBlockMs", MainWatch.reset())
     }
 
+    /** Every note sample of a score over the rounds, and each round's own figures. */
+    private class Feedback {
+        val state = mutableListOf<Double>()
+        val drawn = mutableListOf<Double>()
+        val toFrame = mutableListOf<Double>()
+        val frameWork = mutableListOf<Double>()
+        val screen = mutableListOf<Double>()
+        var requested = 0
+        var screenExpected = 0
+        var mainBlock = 0L
+        val rounds = mutableListOf<Map<String, Double?>>()
+    }
+
     /**
-     * Wait mode with the fake piano: for each of [count] events, ms from the note-on to the cursor
-     * moving on (state), to a frame drawing the ring around the next note (drawn), and to the page
-     * picture with the next note's highlight ready (screen). Every
-     * expected sample is counted; a missing one is left out of the medians and shows in the counts,
-     * which the summary rejects as incomplete data.
+     * One round of wait mode with the fake piano: for each of [count] events, ms from the note-on to the
+     * cursor moving on (state), to a frame recording the ring around the next note (drawn), and to the
+     * page picture with the next note's highlight ready (screen). A drawn sample is split at the start of
+     * the frame that drew the ring: note to that frame (toFrame, waiting for a frame) and frame to ring
+     * (frameWork, recomposing and recording it). Every expected sample is counted; a
+     * missing one is left out of the figures and shows in the counts, which the summary rejects.
      */
     private fun feedback(
         count: Int,
-        out: JSONObject,
+        acc: Feedback,
     ) {
         compose.waitForIdle()
         SystemClock.sleep(500)
         MainWatch.reset()
+        frames.clear()
         val state = mutableListOf<Double>()
         val screen = mutableListOf<Double>()
         val drawn = mutableListOf<Double>()
-        var screenExpected = 0
+        val toFrame = mutableListOf<Double>()
+        val frameWork = mutableListOf<Double>()
         repeat(count) {
             val view = vm.practice.view.value ?: return@repeat
             val cursor = view.cursor
@@ -379,7 +460,7 @@ class PerfBenchmarkTest {
                 vm.practice.view.value!!
                     .current.noteIds
             if (next.isNotEmpty()) {
-                screenExpected++
+                acc.screenExpected++
                 val rules = next.map { "#$it, #$it *" }
 
                 fun ready() = synchronized(pictures) { pictures.firstOrNull { p -> p.at >= t0 && rules.any { it in p.css } }?.at }
@@ -387,34 +468,74 @@ class PerfBenchmarkTest {
                 fun ringed() = synchronized(rings) { rings.firstOrNull { r -> r.at >= t0 && next.any { it in r.ids } }?.at }
                 // A timeout is recorded as a missing sample, not a failure, so the other numbers still report.
                 runCatching { until("event $cursor ring drawn", 10_000) { ringed() != null } }
-                ringed()?.let { drawn += it - t0 }
+                ringed()?.let { ring ->
+                    drawn += ring - t0
+                    // The last frame started before the ring was recorded, and after the note.
+                    synchronized(frames) { frames.lastOrNull { it in t0..ring } }?.let { frame ->
+                        toFrame += frame - t0
+                        frameWork += ring - frame
+                    }
+                }
                 runCatching { until("event $cursor highlight picture ready", 10_000) { ready() != null } }
                 ready()?.let { screen += it - t0 }
             }
             pitches.forEach { piano.noteOff(it) }
             SystemClock.sleep(150)
         }
-        out.put("feedbackRequested", count)
-        out.put("feedbackEvents", state.size)
-        out.put("feedbackScreenExpected", screenExpected)
-        out.put("feedbackScreenSamples", screen.size)
-        out.put("feedbackDrawnSamples", drawn.size)
-        if (state.isNotEmpty()) {
-            out.put("feedbackStateMedianMs", median(state))
-            out.put("feedbackStateMaxMs", state.max())
+        val block = MainWatch.reset()
+        acc.requested += count
+        acc.state += state
+        acc.drawn += drawn
+        acc.toFrame += toFrame
+        acc.frameWork += frameWork
+        acc.screen += screen
+        acc.mainBlock = maxOf(acc.mainBlock, block)
+        acc.rounds += figures(state, drawn, screen, toFrame, frameWork) + ("feedbackMainBlockMs" to block.toDouble())
+    }
+
+    /** Median, p95 and max of each kind of note sample, or null when there is none. */
+    private fun figures(
+        state: List<Double>,
+        drawn: List<Double>,
+        screen: List<Double>,
+        toFrame: List<Double>,
+        frameWork: List<Double>,
+    ): Map<String, Double?> {
+        val kinds = listOf("State" to state, "Drawn" to drawn, "Screen" to screen, "ToFrame" to toFrame, "FrameWork" to frameWork)
+        return kinds
+            .flatMap { (kind, xs) ->
+                val some = xs.isNotEmpty()
+                listOf(
+                    "feedback${kind}MedianMs" to (if (some) median(xs) else null),
+                    "feedback${kind}P95Ms" to (if (some) p95(xs) else null),
+                    "feedback${kind}MaxMs" to xs.maxOrNull(),
+                )
+            }.toMap()
+    }
+
+    /** A score's notes over every round into [out]: the figures of all of them, each round's under "runs". */
+    private fun putFeedback(
+        acc: Feedback,
+        out: JSONObject,
+    ) {
+        out.put("feedbackRequested", acc.requested)
+        out.put("feedbackEvents", acc.state.size)
+        out.put("feedbackScreenExpected", acc.screenExpected)
+        out.put("feedbackScreenSamples", acc.screen.size)
+        out.put("feedbackDrawnSamples", acc.drawn.size)
+        figures(acc.state, acc.drawn, acc.screen, acc.toFrame, acc.frameWork).forEach { (k, v) -> if (v != null) out.put(k, v) }
+        out.put("feedbackMainBlockMs", acc.mainBlock)
+        val runs = out.optJSONObject("runs") ?: JSONObject().also { out.put("runs", it) }
+        // A round without a value is null there, which the summary reports as incomplete data.
+        acc.rounds.flatMap { it.keys }.distinct().forEach { k ->
+            runs.put(k, JSONArray(acc.rounds.map { it[k] ?: JSONObject.NULL }))
         }
-        if (drawn.isNotEmpty()) {
-            out.put("feedbackDrawnMedianMs", median(drawn))
-            out.put("feedbackDrawnMaxMs", drawn.max())
-        }
-        if (screen.isNotEmpty()) {
-            out.put("feedbackScreenMedianMs", median(screen))
-            out.put("feedbackScreenMaxMs", screen.max())
-        }
-        out.put("feedbackMainBlockMs", MainWatch.reset())
     }
 
     private fun median(xs: List<Double>): Double = xs.sorted()[xs.size / 2]
+
+    /** The nearest-rank 95th percentile. */
+    private fun p95(xs: List<Double>): Double = xs.sorted()[(Math.ceil(0.95 * xs.size).toInt() - 1).coerceIn(0, xs.size - 1)]
 
     /**
      * One score's [rounds] as one: the median of each time, the peak of each memory figure, the median
@@ -475,54 +596,82 @@ class PerfBenchmarkTest {
                 .isNotEmpty()
         }
         // One emulator run is noisy (the same code's stages differ by 2x between runs): every score is
-        // measured in each of several rounds, and each time reported is the median of its rounds.
-        val rounds = CORPUS.associateWith { mutableListOf<JSONObject>() }
+        // measured in each of several rounds, and each time reported is the median of its rounds. Each
+        // round measures the corpus with pages drawn as bitmaps (shipped) and as Pictures (the baseline),
+        // in turn and in alternating order, so the two are compared on the same runner.
         // The budgets are for a piece engraved afresh: these rounds never read pages kept on disk.
         PageCache.reads = false
-        repeat(ROUNDS) { round ->
-            for (entry in CORPUS) {
-                val out = JSONObject()
-                val info = score(entry.first)
-                settle()
-                open(info, out)
-                pageTurn(out)
-                zoom(out)
-                demo(out)
-                memory.sample()
-                out.put("peakPssMb", memory.pssKb / 1024.0)
-                out.put("peakNativeHeapMb", memory.nativeBytes / 1048576.0)
-                out.put("peakJavaHeapMb", memory.javaBytes / 1048576.0)
-                Log.i(TAG, "round ${round + 1}: $out")
-                rounds.getValue(entry).add(out)
+        val rounds = PageImage.entries.associateWith { CORPUS.associateWith { mutableListOf<JSONObject>() } }
+        try {
+            repeat(ROUNDS) { round ->
+                val order = if (round % 2 == 0) PageImage.entries else PageImage.entries.reversed()
+                for (image in order) {
+                    PageRenderer.image = image
+                    for (entry in CORPUS) {
+                        val out = JSONObject()
+                        val info = score(entry.first)
+                        settle()
+                        open(info, out)
+                        pageTurn(out)
+                        zoom(out)
+                        demo(out)
+                        memory.sample()
+                        out.put("peakPssMb", memory.pssKb / 1024.0)
+                        out.put("peakNativeHeapMb", memory.nativeBytes / 1048576.0)
+                        out.put("peakJavaHeapMb", memory.javaBytes / 1048576.0)
+                        Log.i(TAG, "round ${round + 1} $image: $out")
+                        rounds.getValue(image).getValue(entry).add(out)
+                    }
+                }
             }
+        } finally {
+            PageRenderer.image = SHIPPED
         }
-        // Each piece opened again, its pages kept on disk by the rounds above: the warm open (no budget). Like a
-        // cold open it starts settled, never straight after the last open while that piece's pages still fill in.
+        // Each piece opened again, its pages kept on disk by the rounds above: the warm open (no budget), drawn
+        // the shipped way. Like a cold open it starts settled, never while that piece's pages still fill in.
         PageCache.reads = true
         repeat(ROUNDS) { round ->
             for (entry in CORPUS) {
                 settle()
-                open(score(entry.first), rounds.getValue(entry)[round], "openWarm")
+                open(score(entry.first), rounds.getValue(SHIPPED).getValue(entry)[round], "openWarm")
             }
         }
-        val results = CORPUS.associateWith { combine(rounds.getValue(it)).put("id", it.first).put("size", it.second) }
+        val combined = { image: PageImage ->
+            CORPUS.associateWith {
+                combine(rounds.getValue(image).getValue(it))
+                    .put("id", it.first)
+                    .put("size", it.second)
+            }
+        }
+        val results = combined(SHIPPED)
+        val baseline = combined(BASELINE)
         // The demo would play on a connected piano: the played notes come after every demo.
         connectFakePiano()
+        // Notes are played in every round too, each score reopened so its notes start from the beginning.
+        val notes = CORPUS.associateWith { Feedback() }
+        repeat(ROUNDS) { round ->
+            for (entry in CORPUS) {
+                val info = score(entry.first)
+                pictures.clear()
+                rings.clear()
+                onUi { vm.core.practise(info) }
+                until("${info.asset} read", 600_000) { isLoaded(info) && vm.ui.value.pieceRead == ReadState.READY }
+                if (vm.ui.value.screen != Screen.PRACTICE) onUi { vm.core.navigate(Screen.PRACTICE) }
+                until("${info.asset} reopened", 600_000) {
+                    isLoaded(info) &&
+                        vm.practice.view.value != null &&
+                        vm.ui.value.pages
+                            .isNotEmpty()
+                }
+                until("${info.asset} pages near the view drawn", PICTURE_TIMEOUT_MS) { nearReady(vm.ui.value.pages) != null }
+                val acc = notes.getValue(entry)
+                feedback(FEEDBACK_EVENTS, acc)
+                Log.i(TAG, "notes round ${round + 1} ${entry.first}: ${acc.rounds.last()}")
+            }
+        }
         for (entry in CORPUS) {
             val out = results.getValue(entry)
-            val info = score(entry.first)
-            pictures.clear()
-            onUi { vm.core.practise(info) }
-            until("${info.asset} read", 600_000) { isLoaded(info) && vm.ui.value.pieceRead == ReadState.READY }
-            if (vm.ui.value.screen != Screen.PRACTICE) onUi { vm.core.navigate(Screen.PRACTICE) }
-            until("${info.asset} reopened", 600_000) {
-                isLoaded(info) &&
-                    vm.practice.view.value != null &&
-                    vm.ui.value.pages
-                        .isNotEmpty()
-            }
-            until("${info.asset} pages near the view drawn", 600_000) { nearReady(vm.ui.value.pages) != null }
-            feedback(FEEDBACK_EVENTS, out)
+            putFeedback(notes.getValue(entry), out)
             Log.i(TAG, out.toString())
         }
         val report =
@@ -530,6 +679,14 @@ class PerfBenchmarkTest {
                 .put("device", "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} ${Build.SUPPORTED_ABIS.first()}")
                 .put("build", BuildConfig.BUILD_TYPE)
                 .put("scores", JSONArray(CORPUS.map { results.getValue(it) }))
+                .put(
+                    "ab",
+                    JSONObject()
+                        .put("variable", "pageImage")
+                        .put("shipped", SHIPPED.name.lowercase())
+                        .put("baseline", BASELINE.name.lowercase())
+                        .put("scores", JSONArray(CORPUS.map { baseline.getValue(it) })),
+                )
         val dir =
             InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File)
                 ?: File(compose.activity.externalMediaDirs.first(), "additional_test_output")
@@ -539,10 +696,27 @@ class PerfBenchmarkTest {
 
     private companion object {
         const val TAG = "PerfBenchmark"
+
+        /** A page's picture comes seconds after its engraving; waiting minutes for it only hides a lost one (A2). */
+        const val PICTURE_TIMEOUT_MS = 120_000L
+
+        /** How long past its timeout a blocked wait goes before the watchdog logs the threads. */
+        const val WATCHDOG_GRACE_MS = 30_000L
+
+        /** Frames of each thread's stack in a diagnostic. */
+        const val STACK_FRAMES = 15
+
+        /** Notes played per score in each round: 60 over the rounds, so a p95 is of enough of them. */
         const val FEEDBACK_EVENTS = 12
 
         /** Rounds over the corpus; each time is the median of them. */
         const val ROUNDS = 5
+
+        /** How the app draws pages; the benchmark's scores are of it, the "ab" section of the other way. */
+        val SHIPPED = PageImage.BITMAP
+
+        /** The other way, measured in the same rounds for the comparison. */
+        val BASELINE = PageImage.entries.single { it != SHIPPED }
 
         /** Counts, the same in every round, not times. */
         val COUNTS = setOf("pages", "nearPages")

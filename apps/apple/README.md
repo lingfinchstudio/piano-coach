@@ -200,7 +200,7 @@ No Mac needed; the IPA is unsigned and Sideloadly signs it with your free Apple 
 1. On Windows, install iTunes and iCloud from apple.com (not the Microsoft Store), then
    [Sideloadly](https://sideloadly.io).
 2. Download the `PianoCoach-<sha>` artifact of the latest green run for the last merged pull request
-   from the [Apple workflow runs](https://github.com/lingwindstudio/piano-coach/actions/workflows/apple.yml?query=branch%3Amain+is%3Asuccess)
+   from the [Apple workflow runs](https://github.com/lingfinchstudio/piano-coach/actions/workflows/apple.yml?query=branch%3Amain+is%3Asuccess)
    and unzip it to get `PianoCoach.ipa`.
 3. Connect the iPad/iPhone by USB, tap *Trust*. In Sideloadly pick the device, enter your Apple ID,
    drag in the IPA and press *Start*.
@@ -216,7 +216,7 @@ The Mac build is Mac Catalyst, arm64 only (no Intel Macs), and needs macOS 14 So
 certificate) and not notarized, so macOS warns the first time.
 
 1. Download the latest `PianoCoach-mac-<sha>` artifact from the
-   [Apple workflow runs](https://github.com/lingwindstudio/piano-coach/actions/workflows/apple.yml?query=branch%3Amain+is%3Asuccess) and unzip it
+   [Apple workflow runs](https://github.com/lingfinchstudio/piano-coach/actions/workflows/apple.yml?query=branch%3Amain+is%3Asuccess) and unzip it
    (GitHub zips the zip) until you have `PianoCoach.app`; move it to *Applications*.
 2. Open it once; when macOS blocks it, go to System Settings → Privacy & Security and choose
    *Open Anyway* (or run `xattr -dr com.apple.quarantine /Applications/PianoCoach.app`).

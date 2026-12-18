@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/lingwindstudio/piano-coach/fixtures/library/catalog.schema.json",
+  "$id": "https://github.com/lingfinchstudio/piano-coach/fixtures/library/catalog.schema.json",
   "title": "Piano Coach library catalog (D12)",
   "type": "object",
   "required": ["schemaVersion", "levels", "tags", "pieces"],
