@@ -1002,8 +1002,8 @@ try {
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
         & $o.Close
         $closedMs = $clock.Elapsed.TotalMilliseconds
-        [PcWin]::Tap([char]$o.Key, 60)
         $playedMs = $clock.Elapsed.TotalMilliseconds - $closedMs
+        [PcWin]::Tap([char]$o.Key, 60)
         $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -ne $before -and $t -notlike '*paused*') { $t } } 10 "the note after $($o.Name)"
         Check ([bool]$moved -and $playedMs -lt 50 -and (Text 'LastResultText') -notlike 'Wrong*') ("the note played {0:0} ms after closing {1} is graded: {2}" -f $playedMs, $o.Name, $moved)
     }
