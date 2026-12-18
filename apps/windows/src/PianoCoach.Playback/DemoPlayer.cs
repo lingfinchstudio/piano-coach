@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace PianoCoach.Playback;
 
-/// <summary>Where demo notes sound: the connected piano, else the Windows GS synth (fakes in tests).</summary>
+/// <summary>Where demo notes sound: the connected piano, else the sampled piano (or the Windows GS synth) (fakes in tests).</summary>
 public interface IDemoOutput
 {
     void NoteOn(int pitch);

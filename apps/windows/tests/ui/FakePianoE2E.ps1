@@ -440,6 +440,26 @@ $privateCatalog.pieces = @([ordered]@{
         tempo = 100; measures = 4; durationSeconds = 10; source = 'private'; file = 'scores/e2e-private.musicxml'
         licence = @{ name = 'All rights reserved (personal copy)'; url = '' }; attribution = 'Someone, Private Tune · personal copy'
     })
+# ST-5: the shared bad files (fixtures/bad, and its generated 100 001-measure score) as private pieces, each opened below.
+$badFiles = [ordered]@{ 'Broken Empty' = 'empty.musicxml'; 'Broken Truncated' = 'truncated.mxl'; 'Broken Unparseable' = 'unparseable.musicxml'; 'Broken Huge' = 'huge.musicxml' }
+$badDir = Join-Path $PSScriptRoot '..\..\..\..\fixtures\bad'
+foreach ($name in $badFiles.Keys) {
+    $target = Join-Path $private "scores\$($badFiles[$name])"
+    if ($badFiles[$name] -eq 'huge.musicxml') {
+        $note = '<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>'
+        $huge = [Text.StringBuilder]::new("<?xml version=`"1.0`" encoding=`"UTF-8`"?>`n<score-partwise version=`"4.0`"><part-list><score-part id=`"P1`"><part-name>Piano</part-name></score-part></part-list><part id=`"P1`">`n")
+        [void]$huge.Append("<measure number=`"1`"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>$note</measure>`n")
+        for ($n = 2; $n -le 100001; $n++) { [void]$huge.Append("<measure number=`"$n`">$note</measure>`n") }
+        [IO.File]::WriteAllText($target, $huge.Append("</part></score-partwise>`n").ToString())
+    }
+    else { Copy-Item (Join-Path $badDir $badFiles[$name]) $target }
+    $privateCatalog.pieces += [ordered]@{
+        id = 'e2e-' + $name.ToLowerInvariant().Replace(' ', '-'); title = @{ zh = $name; en = $name; pinyin = $name.ToLowerInvariant() }
+        composer = @{ zh = ''; en = ''; pinyin = '' }; level = 6; tags = @('modern'); key = 'C major'; metre = '4/4'
+        tempo = 100; measures = 4; durationSeconds = 10; source = 'private'; file = "scores/$($badFiles[$name])"
+        licence = @{ name = 'Test file'; url = '' }; attribution = 'ST-5 bad file'
+    }
+}
 $privateCatalog | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $private 'catalog.json') -Encoding utf8
 $env:PIANOCOACH_PRIVATE_SCORES = $private
 # From image/PDF… runs the real tools/omr/omr.py (shipped with the app) against a fake Audiveris: it reports progress,
@@ -1277,6 +1297,24 @@ try {
     Set-Text 'LibrarySearch' 'srq'
     $rows = Wait-Until { $r = @(Library-Rows); if ($r.Count -eq 1) { , $r } } 10 "'srq' to find the private piece"
     Check ($rows[0].Current.Name -like 'Private Tune · 私人曲 — *private*') "a piece from the private scores checkout is in the library: $($rows[0].Current.Name)"
+    # ST-5: each bad file shows its cause with Try again and Back within 10 s; the library stays usable (Satie opens next).
+    foreach ($name in $badFiles.Keys) {
+        Set-Text 'LibrarySearch' $name
+        $row = Wait-Until { $r = @(Library-Rows); if ($r.Count -eq 1) { $r[0] } } 10 "'$name' to leave one piece"
+        $row.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Click 'LibraryOpen'
+        $notice = Wait-Until { $n = Find-Name '这首曲子打不开 · This piece can''t be opened'; if ($n -and (Find-Once 'NoticeRetry') -and (Find-Once 'NoticeBack')) { $n } } 10 "the can't-open notice for $name"
+        $why = (Find-Once 'Notice').Current.HelpText
+        Check ([bool]$notice) "$name shows 这首曲子打不开 with 重试 and 返回 within 10 s $why"
+        if ($name -eq 'Broken Empty') {
+            Click 'NoticeRetry'
+            Wait-Until { Find-Name '这首曲子打不开 · This piece can''t be opened' } 10 'the notice again after Try again' | Out-Null
+        }
+        Click 'NoticeBack'
+        Wait-Until { Find-Once 'LibraryList' } 10 "Back to the library after $name" | Out-Null
+        Check (-not $proc.HasExited) "the app is still running after $name"
+    }
+    Set-Text 'LibrarySearch' 'srq'
     Set-Text 'LibrarySearch' ''
     (Wait-Until { Find 'Tag-japan' } 10 'the Japan tag').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     $japan = Wait-Until { $t = Text 'LibraryCount'; if ($t -match '^(\d+) of') { if ([int]$Matches[1] -lt $all -and [int]$Matches[1] -gt 0) { $t } } } 10 'the Japan tag to narrow the list'

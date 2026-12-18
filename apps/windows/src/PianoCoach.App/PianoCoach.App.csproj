@@ -27,6 +27,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -67,4 +68,8 @@
     <Error Condition="!Exists('$(OutDir)$(AssemblyName).pri')" Text="$(OutDir)$(AssemblyName).pri was not built." />
     <Copy SourceFiles="@(_AppXamlResource)" DestinationFiles="@(_AppXamlResource->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
+  <ItemGroup>
+    <!-- W46: the sampled grand piano (Salamander Grand Piano V3, CC BY 3.0; see Licenses). -->
+    <Content Include="..\..\assets\piano\*.ogg;..\..\assets\piano\*.txt" Link="Piano\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
