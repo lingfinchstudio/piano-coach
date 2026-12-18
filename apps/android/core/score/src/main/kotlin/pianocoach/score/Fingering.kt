@@ -2,14 +2,10 @@ package pianocoach.score
 
 import org.w3c.dom.Document
 import org.w3c.dom.Element
+import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
-import java.io.StringWriter
 import java.util.TreeMap
 import javax.xml.parsers.DocumentBuilderFactory
-import javax.xml.transform.OutputKeys
-import javax.xml.transform.TransformerFactory
-import javax.xml.transform.dom.DOMSource
-import javax.xml.transform.stream.StreamResult
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -129,14 +125,79 @@ object Fingering {
         }
     }
 
+    /**
+     * [doc] as XML, as a default identity transform writes it (declaration, no DOCTYPE), by one walk of
+     * the tree: the platform transformer took most of a long score's preparation (perf pass).
+     */
     internal fun serialize(doc: Document): String {
-        val out = StringWriter()
-        TransformerFactory
-            .newInstance()
-            .newTransformer()
-            .apply { setOutputProperty(OutputKeys.ENCODING, "UTF-8") }
-            .transform(DOMSource(doc), StreamResult(out))
+        val out = StringBuilder(4096)
+        out.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>")
+        var child = doc.firstChild
+        while (child != null) {
+            if (child.nodeType != Node.DOCUMENT_TYPE_NODE) write(child, out)
+            child = child.nextSibling
+        }
         return out.toString()
+    }
+
+    private fun write(
+        node: Node,
+        out: StringBuilder,
+    ) {
+        when (node.nodeType) {
+            Node.ELEMENT_NODE -> {
+                out.append('<').append(node.nodeName)
+                val attrs = node.attributes
+                for (i in 0 until attrs.length) {
+                    val a = attrs.item(i)
+                    out.append(' ').append(a.nodeName).append("=\"")
+                    escape(a.nodeValue, out, attribute = true)
+                    out.append('"')
+                }
+                var child = node.firstChild
+                if (child == null) {
+                    out.append("/>")
+                    return
+                }
+                out.append('>')
+                while (child != null) {
+                    write(child, out)
+                    child = child.nextSibling
+                }
+                out.append("</").append(node.nodeName).append('>')
+            }
+            Node.TEXT_NODE -> escape(node.nodeValue, out, attribute = false)
+            Node.CDATA_SECTION_NODE -> out.append("<![CDATA[").append(node.nodeValue).append("]]>")
+            Node.COMMENT_NODE -> out.append("<!--").append(node.nodeValue).append("-->")
+            Node.PROCESSING_INSTRUCTION_NODE ->
+                out
+                    .append("<?")
+                    .append(node.nodeName)
+                    .append(' ')
+                    .append(node.nodeValue)
+                    .append("?>")
+            Node.ENTITY_REFERENCE_NODE -> out.append('&').append(node.nodeName).append(';')
+        }
+    }
+
+    private fun escape(
+        text: String,
+        out: StringBuilder,
+        attribute: Boolean,
+    ) {
+        for (c in text) {
+            when {
+                c == '&' -> out.append("&amp;")
+                c == '<' -> out.append("&lt;")
+                c == '>' -> out.append("&gt;")
+                attribute && c == '"' -> out.append("&quot;")
+                attribute && c == '\n' -> out.append("&#10;")
+                attribute && c == '\r' -> out.append("&#13;")
+                attribute && c == '\t' -> out.append("&#9;")
+                !attribute && c == '\r' -> out.append("&#13;")
+                else -> out.append(c)
+            }
+        }
     }
 
     /** The pitched note with [id] in a [decorate]d score, or null when there is no such note. */

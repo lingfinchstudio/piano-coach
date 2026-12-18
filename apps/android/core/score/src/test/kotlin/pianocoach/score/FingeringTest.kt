@@ -281,4 +281,20 @@ class FingeringTest {
                     .map { it.readText().replace("class=\"note\"", "class=\"fing\" data-startid=\"#n1\"") }
         for (svg in pages) assertEquals(svg.take(60), before(svg), Fingering.colorSvg(svg, colors))
     }
+
+    @Test
+    fun aDrawnScoreIsWrittenAsTheTransformerWroteIt() {
+        // As the platform transformer wrote it: a declaration, no DOCTYPE, markup escaped, comments kept.
+        val doc =
+            Fingering.parse(
+                "<?xml version=\"1.0\"?>\n<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" " +
+                    "\"http://www.musicxml.org/dtds/partwise.dtd\">\n<!-- made by hand -->\n<score-partwise version=\"4.0\">" +
+                    "<work><work-title a=\"x &quot;&amp;&lt; y&#10;\">Tom &amp; Jerry &lt;1&gt;</work-title></work><part-list/></score-partwise>",
+            )
+        assertEquals(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?><!-- made by hand --><score-partwise version=\"4.0\">" +
+                "<work><work-title a=\"x &quot;&amp;&lt; y&#10;\">Tom &amp; Jerry &lt;1&gt;</work-title></work><part-list/></score-partwise>",
+            Fingering.serialize(doc),
+        )
+    }
 }

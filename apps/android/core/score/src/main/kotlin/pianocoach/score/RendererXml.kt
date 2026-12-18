@@ -3,12 +3,7 @@ package pianocoach.score
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
-import java.io.StringWriter
 import javax.xml.parsers.DocumentBuilderFactory
-import javax.xml.transform.OutputKeys
-import javax.xml.transform.TransformerFactory
-import javax.xml.transform.dom.DOMSource
-import javax.xml.transform.stream.StreamResult
 
 /**
  * Prepares the engraver's copy of a MusicXML score. Verovio sizes each part by the staves declared
@@ -78,13 +73,7 @@ object RendererXml {
             changed = true
         }
         if (!changed) return musicXml
-        val out = StringWriter()
-        TransformerFactory
-            .newInstance()
-            .newTransformer()
-            .apply { setOutputProperty(OutputKeys.ENCODING, "UTF-8") }
-            .transform(DOMSource(doc), StreamResult(out))
-        return out.toString()
+        return Fingering.serialize(doc)
     }
 
     private val Element.name: String get() = localName ?: tagName
