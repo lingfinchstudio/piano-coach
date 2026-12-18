@@ -80,7 +80,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 900));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "PianoCoach.ico"));
         _demo = new DemoPlayer(
-            async () => MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SynthOutput.OpenAsync(),
+            async () => MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SampledPianoOutput.OpenAsync(),
             action => OnUi("Demo", action));
         _demo.ActionPlayed += OnDemoAction;
         _demo.Stopped += OnDemoStopped;
@@ -88,7 +88,7 @@ public sealed partial class MainWindow : Window
         _demo.Failed += ex => Show(InfoBarSeverity.Error, "Demo stopped", ex.Message);
         _ = _demo.WarmUp();
         // Input without a sound of its own (computer keyboard, on-screen keys) sounds here as it is played; a piano does not.
-        _echo = new NoteEcho(async () => MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SynthOutput.OpenAsync());
+        _echo = new NoteEcho(async () => MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SampledPianoOutput.OpenAsync());
         _echo.Failed += ex => _log.Error("Note sound", ex);
         _ = _echo.WarmUp();
         _tempoTimer = DispatcherQueue.CreateTimer();

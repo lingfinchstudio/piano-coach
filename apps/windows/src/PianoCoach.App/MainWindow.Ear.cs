@@ -55,7 +55,7 @@ public sealed partial class MainWindow
     private void InitEar()
     {
         _earPlayer = new DemoPlayer(
-            async () => MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SynthOutput.OpenAsync(),
+            async () => MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SampledPianoOutput.OpenAsync(),
             action => OnUi("Phrase", action));
         _earPlayer.Failed += ex => _earFailure ??= ex;
         _earPlayer.Stopped += () => _log.Guard("Phrase", OnPhraseStopped, ReportFailure);
