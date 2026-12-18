@@ -376,10 +376,13 @@ public sealed partial class MainWindow
         r["pageTurnUiBlockMs"] = PerfLag();
 
         // Zoom in one step and back: the first (scaled) frame, then Verovio's new layout until it is drawn.
-        double zoomFirst = 0, relayout = 0, zoomTotal = 0;
+        double zoomFirst = 0, relayout = 0, zoomTotal = 0, zoomDrawMax = 0, zoomDocumentsMax = 0, zoomBlock = 0;
+        string? zoomBlockStage = null;
+        PerfLag();
         foreach (var percent in new[] { ScoreZoom.In(Score.ZoomPercent), Score.ZoomPercent })
         {
             var t = Stopwatch.GetTimestamp();
+            var draws = _perfDraws.Count;
             var layouts = _perfLayouts.Count;
             var before = Score.Generation;
             Score.SetZoom(percent);
@@ -392,7 +395,22 @@ public sealed partial class MainWindow
             zoomTotal = Math.Max(zoomTotal, Ms(t, laid.At));
 
             await Task.Delay(300);
+            // Which stage blocked the UI thread longest: the scaled first frame, waiting for Verovio, or the new layout.
+            foreach (var drawn in _perfDraws.Skip(draws))
+            {
+                zoomDrawMax = Math.Max(zoomDrawMax, drawn.DrawMs);
+                zoomDocumentsMax = Math.Max(zoomDocumentsMax, drawn.DocumentsMs);
+            }
+            var block = Math.Round(_perfMaxLag * 1000.0 / Stopwatch.Frequency, 1);
+            if (block > zoomBlock)
+            {
+                zoomBlock = block;
+                zoomBlockStage = _perfMaxLagAt < d.At ? "first frame" : _perfMaxLagAt < layout.At ? "re-layout" : "new layout drawn";
+            }
         }
+        r["zoomDrawMaxMs"] = zoomDrawMax;
+        r["zoomDocumentsMaxMs"] = zoomDocumentsMax;
+        r["zoomUiBlockStage"] = zoomBlockStage;
         r["zoomFirstFrameMs"] = zoomFirst;
         r["zoomRelayoutMs"] = relayout;
         r["zoomTotalMs"] = zoomTotal;

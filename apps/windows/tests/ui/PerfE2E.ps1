@@ -59,9 +59,10 @@ if ($From) {
 }
 else {
     $Json = [IO.Path]::GetFullPath($Json)
-    $files = if ($Runs -eq 1) { @($Json) } else {
-        @(1..$Runs | ForEach-Object { Join-Path (Split-Path $Json) ("{0}-{1}{2}" -f [IO.Path]::GetFileNameWithoutExtension($Json), $_, [IO.Path]::GetExtension($Json)) })
-    }
+    # @(...) around the if: an if's single result is a string, and indexing a string gives a character.
+    $files = @(if ($Runs -eq 1) { $Json } else {
+        1..$Runs | ForEach-Object { Join-Path (Split-Path $Json) ("{0}-{1}{2}" -f [IO.Path]::GetFileNameWithoutExtension($Json), $_, [IO.Path]::GetExtension($Json)) }
+    })
     for ($i = 0; $i -lt $files.Count; $i++) {
         Invoke-PerfRun $files[$i] (Join-Path ([IO.Path]::GetTempPath()) "pianocoach-perf-$PID-$($i + 1)")
     }
