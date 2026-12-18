@@ -82,6 +82,8 @@ $budget = [ordered]@{
     openUiBlockMs = 100; reopenUiBlockMs = 100; importedOpenUiBlockMs = 100; pageTurnUiBlockMs = 100; zoomUiBlockMs = 100; demoUiBlockMs = 100; noteUiBlockMs = 100
 }
 # A fresh launch's library import, then its first open (MainWindow.Perf.cs PerfFreshImportAsync).
+# The fresh launch's first open is held to the same budgets as any open.
+$freshBudget = [ordered]@{ openMs = $budget.openMs; openUiBlockMs = $budget.openUiBlockMs }
 $freshKeys = 'checkMs', 'openMs', 'verovioLoadMs', 'openUiBlockMs', 'checkPageWidth', 'openLoadPageWidth', 'openPageWidth', 'layoutsWritten', 'relayouts'
 # Its first open must draw the layout the import check kept, at a width the view keeps (ScoreView.Fits: within 10 units or 1%,
 # layout rounding): anything else is a failure, not a number.
@@ -148,7 +150,7 @@ foreach ($c in $columns.GetEnumerator()) {
 }
 $f = { param($k) Cell @($all | ForEach-Object { $_.freshImport.$k }) $k }
 $lines += '', "Fresh launch → library import → first open ($($first.freshImport.score)): check $(& $f 'checkMs') ms, open → first page $(& $f 'openMs') ms (Verovio load $(& $f 'verovioLoadMs')), UI block $(& $f 'openUiBlockMs') ms; page width check/open load/view $(& $f 'checkPageWidth')/$(& $f 'openLoadPageWidth')/$(& $f 'openPageWidth'), layouts written $(& $f 'layoutsWritten'), re-layouts $(& $f 'relayouts')."
-$lines += '', "Budgets (worst run): open, reopen and first open after import < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
+$lines += '', "Budgets (worst run): open (fresh launch too), reopen and first open after import < 1000, page turn and zoom re-layout < 100, note → feedback < 20, UI block < 100 (⚠ = over; – = no data)."
 $table = $lines -join "`n"
 Write-Host $table
 if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $table }
@@ -165,6 +167,8 @@ if ($faults) { throw "Fresh-launch import:`n$($faults -join "`n")" }
 if ($Budgets) {
     $over = for ($i = 0; $i -lt $all.Count; $i++) {
         foreach ($s in $all[$i].scores) { foreach ($k in $budget.Keys) { if ($null -ne $s.$k -and $s.$k -gt $budget[$k]) { "run $($i + 1): $($s.score) $k = $($s.$k) (budget $($budget[$k]))" } } }
+        $fresh = $all[$i].freshImport
+        foreach ($k in $freshBudget.Keys) { if ($null -ne $fresh.$k -and $fresh.$k -gt $freshBudget[$k]) { "run $($i + 1): freshImport $($fresh.score) $k = $($fresh.$k) (budget $($freshBudget[$k]))" } }
     }
     if ($over) { throw "Over budget:`n$($over -join "`n")" }
 }
