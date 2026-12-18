@@ -34,10 +34,10 @@ public sealed partial class ScoreView : UserControl
     private List<List<SystemElement>>? _systemElements;
     // The pages' documents being parsed off the UI thread since they were set: a long score's took its first draw over
     // 60 ms on the UI thread. The draw waits only for what is left (null: none started, it parses them itself).
-    private Task<List<CanvasSvgDocument>?>? _parsing;
+    private BackgroundParse<CanvasSvgDocument>? _parsing;
 
     // Null before the canvas has a device (the first draw then parses the pages itself); a failed parse yields null too.
-    private Task<List<CanvasSvgDocument>?>? Parse(IReadOnlyList<SvgForDirect2D.Page> pages)
+    private BackgroundParse<CanvasSvgDocument>? Parse(IReadOnlyList<SvgForDirect2D.Page> pages)
     {
         if (!_canvas.ReadyToDraw || _canvas.Device is not { } device || pages.Count == 0)
         {
@@ -45,7 +45,21 @@ public sealed partial class ScoreView : UserControl
         }
 
         // An ordinary failure is drawn the old way (which reports what is wrong); out of memory reaches the draw.
-        return Task.Run(() => ParallelParse.AllOrNull(pages, p => CanvasSvgDocument.LoadFromXml(device, p.Svg)));
+        return ParallelParse.Start(pages, p => CanvasSvgDocument.LoadFromXml(device, p.Svg));
+    }
+
+    // A parse whose pages were replaced (an early page by the whole score, a layout by another) before a draw took it:
+    // stopped, and a fatal error it met is thrown on the UI thread as the draw would have.
+    private void DropParse()
+    {
+        if (_parsing is not { } old)
+        {
+            return;
+        }
+
+        _parsing = null;
+        var ui = DispatcherQueue;
+        _ = old.Abandon(e => ui?.TryEnqueue(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e)));
     }
 
     private readonly Dictionary<string, (int Page, SvgForDirect2D.MeasureBox Box)> _measureOf = [];
@@ -207,7 +221,11 @@ public sealed partial class ScoreView : UserControl
         _scroller.Content = _canvas;
         Content = _scroller;
         _canvas.RegionsInvalidated += OnRegionsInvalidated;
-        _canvas.CreateResources += (_, _) => (_documents, _parsing) = (null, null); // a new device: documents of the old one are lost
+        _canvas.CreateResources += (_, _) =>
+        {
+            _documents = null; // a new device: documents of the old one are lost
+            DropParse();
+        };
         _canvas.PointerPressed += OnPointerPressed;
         _scroller.SizeChanged += (_, _) => { _scrolls.LayoutStarted(); Relayout(); ShowCurrent(); ScheduleRender(); };
         _scroller.ViewChanged += OnViewChanged;
@@ -280,6 +298,7 @@ public sealed partial class ScoreView : UserControl
     {
         _pages = pages;
         _documents = null;
+        DropParse();
         _parsing = Parse(pages);
         _laidOutWidth = pages.Count > 0 ? ScoreDocument.PageWidthFor(pages.Max(p => p.Width)) : 0;
         _measureOf.Clear();
@@ -828,7 +847,7 @@ public sealed partial class ScoreView : UserControl
             var start = Stopwatch.GetTimestamp();
             var parsing = _parsing;
             _parsing = null;
-            _documents = parsing?.GetAwaiter().GetResult() ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
+            _documents = parsing?.Result.GetAwaiter().GetResult() ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
             _systemElements = [.. _documents.Select((d, i) => SystemElements(d, _pages[i]))];
             foreach (var (id, color) in _colors)
             {
