@@ -768,6 +768,27 @@ try {
     Check $true 'reconnect after the loss'
     Shot '5-reconnected'
 
+    # 5b. ST-6: the piano drops mid-pass. The practice pauses where it is (pass, streak and position kept) and the notice
+    # offers Reconnect and 用屏幕键盘继续, which resumes the same pass on the on-screen keyboard.
+    if ((Find 'PauseButton').Current.Name -eq 'Resume') { (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
+    Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to run' | Out-Null
+    Select-Device 'Fake piano, drops mid-pass (test)'
+    Click 'ConnectButton'
+    Wait-Until { (Text 'DeviceStatus') -like 'Lost connection to Fake piano, drops mid-pass*' } 120 'the piano to drop mid-pass' | Out-Null
+    $paused = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 2 'the practice to pause on the loss'
+    $kept = Text 'ProgressText'
+    Check ($paused -and $kept -notmatch '^$') "a piano lost mid-pass pauses the practice: $kept"
+    Check ([bool](Find-Once 'NoticeReconnect') -and [bool](Find-Once 'NoticeKeyboard')) 'the loss notice offers 重新连接 and 用屏幕键盘继续'
+    Start-Sleep 1
+    Check ((Text 'ProgressText') -eq $kept) 'nothing moves while paused for the loss'
+    Shot '5b-lost-mid-pass'
+    Click 'NoticeKeyboard'
+    $resumed = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 5 'the practice to resume on the screen keyboard'
+    $after = Text 'ProgressText'
+    Check ($resumed -and (Find 'KeyboardToggle').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' -and $after -eq $kept) "用屏幕键盘继续 resumes the same pass on the on-screen keyboard: $after"
+    (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 10 'the practice to pause' | Out-Null
+
     # 5a. A piano that refuses MIDI from this PC (an unpaired FP-10): the demo is never silent, it plays on the PC and
     # the app says why.
     Select-Device 'Fake piano, refuses MIDI from this PC (test)'

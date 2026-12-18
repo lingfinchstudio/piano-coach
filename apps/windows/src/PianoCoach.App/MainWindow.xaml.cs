@@ -136,6 +136,7 @@ public sealed partial class MainWindow : Window
             OnDrillReleased(pitch);
         };
         _input.FakeScript = FakeScript;
+        _input.FakeDropsMidScript = FakeDropsMidScript;
         _input.FakePerformScript = FakePerformScript;
         InitDrill();
         InitTakes();
@@ -1811,6 +1812,17 @@ public sealed partial class MainWindow : Window
         SyncFakeGate();
         // The dropping fake tests a lost connection, not practice: it plays and drops even while the practice is paused.
         return new FakePianoScript(FakePiano.PlayThrough(events, _session.Goal + 1, wrongAt, wrong, loseAtEnd), Gate: loseAtEnd ? null : FakeGate);
+    }
+
+    /// <summary>
+    /// ST-6: plays the first half of the current wait-mode pass correctly (gated like the plain fake), then drops the
+    /// connection mid-pass, so the practice is paused where it is.
+    /// </summary>
+    private FakePianoScript FakeDropsMidScript()
+    {
+        var events = _session is { } session ? session.Events.Skip(session.CurrentIndex).Select(ev => ev.Pitches).ToList() : [];
+        SyncFakeGate();
+        return new FakePianoScript(FakePiano.PlayThrough([.. events.Take(Math.Max(1, events.Count / 2))], 1, loseAtEnd: true), Gate: FakeGate);
     }
 
     /// <summary>When the latest tempo run or ladder pass started (the clock of <see cref="Now"/>); read by the fake piano's worker.</summary>

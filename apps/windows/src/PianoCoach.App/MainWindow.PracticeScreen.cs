@@ -320,7 +320,10 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>The piano was lost: pause the practice (resumed when a piano connects again) and offer to reconnect it.</summary>
+    /// <summary>
+    /// The piano was lost (ST-6): pause the practice where it is (resumed when a piano connects again) and offer to reconnect
+    /// that piano or to go on with the on-screen keyboard.
+    /// </summary>
     private void OnPianoLost(MidiDeviceEntry device)
     {
         if (_perf is { Stage: PerformStage.Running })
@@ -352,6 +355,25 @@ public sealed partial class MainWindow
             Notice.IsOpen = false;
         };
         Notice.ActionButton = reconnect;
+        var onScreen = new Button { Content = "用屏幕键盘继续 · Continue on screen keyboard" };
+        AutomationProperties.SetAutomationId(onScreen, "NoticeKeyboard");
+        onScreen.Click += (_, _) =>
+        {
+            Notice.IsOpen = false;
+            KeyboardToggle.IsChecked = DrillKeyboardToggle.IsChecked = true;
+            KeyboardPanel.Visibility = DrillKeyboard.Visibility = Visibility.Visible;
+            if (_pausedForLoss)
+            {
+                _pausedForLoss = false;
+                if (HasPractice && PracticePaused && !_demo.Active)
+                {
+                    ResumePractice("on-screen keyboard after the piano was lost");
+                    PauseButton.IsChecked = false;
+                    Refresh();
+                }
+            }
+        };
+        Notice.Content = onScreen;
     }
 
     // ---- Shortcuts ----
