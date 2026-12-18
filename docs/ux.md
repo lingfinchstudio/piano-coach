@@ -242,7 +242,8 @@ The player must never see a hang or lose work. These are product rules; budgets 
 | State | What the player sees | Rule |
 | --- | --- | --- |
 | Opening a piece | The first page within 1 s, measured cold (no kept pages), the rest filling in; an open with kept pages is reported and never blocks the UI over 100 ms | Never a blank or frozen window; a spinner only after 300 ms |
-| Page turn, zoom | Within 100 ms | Layout off the UI thread; no UI-thread block over 100 ms anywhere |
+| Page turn | Within 100 ms | Layout off the UI thread; no UI-thread block over 100 ms anywhere |
+| Zoom (buttons, pinch, profile) | The score at the new size within 100 ms, scaled about the current system; the sharp re-engraved pages swap in when ready | The current system and note stay where they are on screen through the swap (no jump); re-engraving is measured but has no budget; no UI-thread block over 100 ms |
 | Note feedback | Colour and cursor within 20 ms of the note | Measured note-to-draw in CI, median and p95 |
 | Load error or timeout (10 s) | "这首曲子打不开：<cause>" / "Can't open this piece: <cause>" with **重试** / **Try again** and **返回** / **Back** | Never a crash; the library stays usable |
 | Piano lost | Practice pauses; banner "钢琴断开了，练习已暂停。位置保留在第 10 小节。" / "Piano disconnected — practice paused. Position kept at m. 10." with **重新连接** / **Reconnect** and **用屏幕键盘继续** / **Continue with screen keyboard**; the pill shows "正在重新连接…" / "Reconnecting…" | Pass, streak and position are kept; reconnect never swaps devices (D5); Space resumes |

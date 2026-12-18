@@ -192,6 +192,8 @@ data class AppUiState(
     val following: Boolean = true,
     /** The score zoom in percent ([ScoreZoom]), the active profile's own (AN18). */
     val zoom: Int = ScoreZoom.DEFAULT,
+    /** The zoom [pages] were engraved at; until they are engraved at [zoom], the view shows them scaled to it. */
+    val pagesZoom: Int = ScoreZoom.DEFAULT,
     val demoPlaying: Boolean = false,
     /** A demo start waits for the piano to take its All Notes Off check; Listen shows Stop meanwhile. */
     val demoStarting: Boolean = false,
@@ -1283,6 +1285,7 @@ class AppCore(
     private fun render(v: Triple<Int, Int, Int>) {
         val score = loaded ?: return
         val sel = selection
+        val zoom = _ui.value.zoom
 
         fun current() = sel == selection && v == viewport
         renderJob?.cancel()
@@ -1314,7 +1317,7 @@ class AppCore(
                     }
                 early.cancel()
                 if (!current()) return@launch
-                _ui.update { it.copy(pages = pages, earlyPages = null, engraving = it.engraving + 1) }
+                _ui.update { it.copy(pages = pages, earlyPages = null, engraving = it.engraving + 1, pagesZoom = zoom) }
             }
     }
 
@@ -3467,6 +3470,9 @@ class AppCore(
 
 /** The pages the score view shows: the first of an engraving under way, or all of the last one. */
 val AppUiState.shownPages: List<ScorePage> get() = earlyPages ?: pages
+
+/** The zoom [shownPages] were engraved at: an early page is always of the current view. */
+val AppUiState.shownZoom: Int get() = if (earlyPages != null) zoom else pagesZoom
 
 /** The engraving [shownPages] belong to: an early first page is that of the next one, so it is not drawn twice. */
 val AppUiState.shownEngraving: Int get() = if (earlyPages != null) engraving + 1 else engraving

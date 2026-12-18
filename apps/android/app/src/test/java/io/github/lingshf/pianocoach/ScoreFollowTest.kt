@@ -92,6 +92,20 @@ class ScoreFollowTest {
         }
     }
 
+    @Test
+    fun pagesEngravedAgainKeepTheCurrentSystemWhereItWasWhenItFits() {
+        // The system was 300 px down the view; engraved larger it is now at 1500..1800 px.
+        assertEquals(1200, ScoreFollow.anchor(300f, 1000, Span(1500f, 1800f), Span(1850f, 2100f), 8f))
+    }
+
+    @Test
+    fun pagesEngravedAgainThatNoLongerFitTheSystemThereBringItWholeIntoView() {
+        // Back to 100% from 175%: the system was near the view's bottom and is now taller than the room under it.
+        assertEquals(1322, ScoreFollow.anchor(1000f, 1222, Span(1330f, 1742f), Span(1760f, 2100f), 8f))
+        // A system that was above the view comes in at its top.
+        assertEquals(500, ScoreFollow.anchor(-200f, 1000, Span(500f, 800f), Span(850f, 1100f), 8f))
+    }
+
     private fun assertSpan(
         what: String,
         expected: Span,
