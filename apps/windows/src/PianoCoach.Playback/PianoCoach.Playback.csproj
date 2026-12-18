@@ -7,4 +7,7 @@
     <ProjectReference Include="..\PianoCoach.Input\PianoCoach.Input.csproj" />
     <ProjectReference Include="..\PianoCoach.Practice\PianoCoach.Practice.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+  </ItemGroup>
 </Project>

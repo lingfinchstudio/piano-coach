@@ -304,7 +304,7 @@ public sealed partial class MainWindow
 
         try
         {
-            _quickFixSound ??= MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SynthOutput.OpenAsync();
+            _quickFixSound ??= MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SampledPianoOutput.OpenAsync();
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Runtime.InteropServices.COMException)
         {

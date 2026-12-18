@@ -7,13 +7,15 @@ namespace PianoCoach.Tests;
 /// <summary>The About / licenses screen states what the app really ships (W9).</summary>
 public partial class NoticesTests
 {
+    private static readonly string[] PackageProjects = ["PianoCoach.App", "PianoCoach.Playback"];
+
     private static readonly string WindowsDir = Path.Combine(Path.GetDirectoryName(FixtureTests.FixturesDir)!, "apps", "windows");
 
     [Fact]
     public void PackageVersionsMatchTheAppProject()
     {
-        var refs = XDocument.Load(Path.Combine(WindowsDir, "src", "PianoCoach.App", "PianoCoach.App.csproj"))
-            .Descendants("PackageReference")
+        var refs = PackageProjects
+            .SelectMany(p => XDocument.Load(Path.Combine(WindowsDir, "src", p, p + ".csproj")).Descendants("PackageReference"))
             .ToDictionary(r => (string)r.Attribute("Include")!, r => (string)r.Attribute("Version")!);
 
         Assert.All(refs, r => Assert.Contains(ThirdPartyNotices.Components, c => c.Package == r.Key));

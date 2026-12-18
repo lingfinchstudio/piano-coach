@@ -11,7 +11,7 @@ It passes the shared [fixtures](../../fixtures/README.md) for the [matching rule
 | `src/PianoCoach.Input` | MIDI 1.0 / UMP decoding to played notes (R2), BLE-MIDI packet decoder, `ConnectionGate` (R2.3: notes from an old, switched or lost connection are dropped), `ComputerKeyboard` (QWERTY keys to MIDI bytes) | — |
 | `src/PianoCoach.Practice` | Wait mode, sections, passes, goal, report (R3–R5); tempo mode (`TempoSession`, R6/D7). The only judge (D1); plain .NET, no WinUI/WinRT | — |
 | `src/PianoCoach.Playback` | Demo schedule (`DemoPlan`) and `DemoPlayer` (lifetime: a pending start can be cancelled, a new run starts only after the old one released its notes) behind `IDemoOutput` | Score |
-| `src/PianoCoach.App` | WinUI 3 UI, device connection (`MidiInputService`), demo audio (`SynthOutput`, Windows GS synth), score and keyboard views | all |
+| `src/PianoCoach.App` | WinUI 3 UI, device connection (`MidiInputService`), demo audio (`SampledPianoOutput`, GS synth fallback `SynthOutput`), score and keyboard views | all |
 | `tests/PianoCoach.Tests` | xUnit: every shared fixture, unit tests, and real-Verovio tests (when `VEROVIO_DIR` is set) | Score, Input, Practice, Playback |
 
 ## Build, test, run
@@ -283,8 +283,13 @@ pressed note by note; the metronome only counts its clicks.
 - **Score drawing.** Verovio renders SVG; `SvgForDirect2D` rewrites it to what Direct2D draws (no CSS, no
   `<text>`, one root `<svg>`), keeping element ids. Win2D `CanvasSvgDocument` draws it, and notes are highlighted
   by setting `fill`/`stroke` on the note's element. Text (titles, measure numbers, tempo) is dropped for now.
-- **Demo audio** uses the built-in Microsoft GS Wavetable Synth via WinRT `MidiSynthesizer`, which needs no samples
-  (chosen over NAudio for slice 1). It takes a few seconds to open, so the app opens it at start-up. With a piano
+- **Demo audio** (W46) is a sampled grand piano: Salamander Grand Piano V3 (CC BY 3.0), the same 120 Ogg Vorbis
+  samples as Android (30 notes a minor third apart x 4 velocity layers, 4 MB, `assets/piano`). `PianoBank` (Playback)
+  decodes them with NVorbis; `PianoSynth` plays them like Android's engine (velocity layers and gain, a semitone of
+  pitch shift between recorded notes, 60 ms dampers, CC64 sustain, no dampers from F6 up, 48 voices) and is tested
+  offline; `SampledPianoOutput` plays it through NAudio WASAPI (shared mode, the device mix format, 20 ms). If the
+  samples or the audio device cannot be opened, the built-in Microsoft GS Wavetable Synth (WinRT `MidiSynthesizer`)
+  plays instead and the reason is logged. The app opens it at start-up. The metronome still clicks on the GS synth. With a piano
   connected it is not used: PianoOut (Input) sends the demo to the piano, tracks held notes and releases them with
   All Notes Off when the demo or the connection ends; a note counts as released only once its note-off was written.
   The USB out port is the one in the input's device container (or the only one with its name, unless that port is
