@@ -5,7 +5,7 @@ using System.Xml;
 
 namespace PianoCoach.Score;
 
-public enum ImportFailure { Empty, TooLarge, NotMusicXml }
+public enum ImportFailure { Empty, TooLarge, NotMusicXml, TooLong }
 
 public sealed class ScoreImportException : Exception
 {
@@ -14,8 +14,15 @@ public sealed class ScoreImportException : Exception
         {
             ImportFailure.Empty => "The file is empty.",
             ImportFailure.TooLarge => "The file is larger than 20 MB.",
+            ImportFailure.TooLong => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The score has more than {ScoreImport.MaxMeasures:N0} measures."),
             _ => "The file is not MusicXML (.musicxml, .xml or .mxl).",
         })
+    {
+        Reason = reason;
+    }
+
+    public ScoreImportException(ImportFailure reason, string message)
+        : base(message)
     {
         Reason = reason;
     }
@@ -46,6 +53,9 @@ public static partial class ScoreImport
 {
     public const int MaxBytes = 20 * 1024 * 1024;
     public const int MaxEntries = 1000;
+
+    /// <summary>The most measures a score may have (ST-5): far above any piece to practise, far below what would take minutes to lay out.</summary>
+    public const int MaxMeasures = 5000;
     public const string Extension = "musicxml";
     private const string Container = "META-INF/container.xml";
 
@@ -89,7 +99,56 @@ public static partial class ScoreImport
             throw new ScoreImportException(ImportFailure.NotMusicXml);
         }
 
+        Check(text);
         return text;
+    }
+
+    /// <summary>
+    /// Reads the whole of <paramref name="text"/> once, streaming (no DTD or entity is read): it must be well-formed XML and
+    /// its first part may have at most <see cref="MaxMeasures"/> measures. Throws <see cref="ScoreImportException"/> naming
+    /// the cause otherwise, before Verovio is given a broken or huge score (ST-5).
+    /// </summary>
+    public static void Check(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, IgnoreComments = true, IgnoreWhitespace = true };
+        var measures = 0;
+        var parts = 0;
+        var timewise = false;
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(text), settings);
+            while (reader.Read())
+            {
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    continue;
+                }
+
+                if (reader.Depth == 0)
+                {
+                    timewise = reader.LocalName == "score-timewise";
+                }
+                else if (!timewise && reader.Depth == 1 && reader.LocalName == "part")
+                {
+                    parts++;
+                }
+                else if (reader.LocalName == "measure" && (timewise ? reader.Depth == 1 : reader.Depth == 2 && parts == 1))
+                {
+                    measures++;
+                }
+            }
+        }
+        catch (XmlException e)
+        {
+            throw new ScoreImportException(ImportFailure.NotMusicXml, $"The file is not valid MusicXML: {e.Message}");
+        }
+
+        if (measures > MaxMeasures)
+        {
+            throw new ScoreImportException(ImportFailure.TooLong,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The score has {measures:N0} measures; Piano Coach opens scores of up to {MaxMeasures:N0}."));
+        }
     }
 
     /// <summary>
