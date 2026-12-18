@@ -788,7 +788,7 @@ try {
     Click 'NoticeKeyboard'
     $resumed = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 5 'the practice to resume on the screen keyboard'
     $after = Text 'ProgressText'
-    Check ($resumed -and (Find 'KeyboardToggle').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' -and $after -eq $kept) "用屏幕键盘继续 resumes the same pass on the on-screen keyboard: $after"
+    Check ($resumed -and (Find 'KeyboardToggle').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' -and $after -eq ($kept -replace ' · paused$', '')) "用屏幕键盘继续 resumes the same pass on the on-screen keyboard: $after"
     (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 10 'the practice to pause' | Out-Null
 
