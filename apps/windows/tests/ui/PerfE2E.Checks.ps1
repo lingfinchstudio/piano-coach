@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Checks that PerfE2E.ps1 fails closed: a complete run passes (over budget too, without -Budgets), while a missing
-  number (in any of several runs), an empty or partial corpus, a missing page turn, or a fresh-launch import whose first open\n  missed its kept layout or laid it out again, or an open timed from the wrong stage fails. Runs PerfE2E.ps1 -From on
+  number (in any of several runs), an empty or partial corpus, a missing page turn, or a fresh-launch import whose first open\n  missed its kept layout, laid it out again or (with -Budgets) went over budget, or an open timed from the wrong stage fails. Runs PerfE2E.ps1 -From on
   made-up runs; no app.
 #>
 $ErrorActionPreference = 'Stop'
@@ -67,6 +67,14 @@ $r = Run; $r.freshImport.layoutsWritten = 1
 $cases['fresh-launch first open missed the kept layout'] = @{ Run = $r; Pass = $false }
 $r = Run; $r.freshImport.relayouts = 1
 $cases['fresh-launch first open laid out again'] = @{ Run = $r; Pass = $false }
+$r = Run; $r.freshImport.openMs = 1500
+$cases['fresh-launch first open over budget, report only'] = @{ Run = $r; Pass = $true }
+$r = Run; $r.freshImport.openMs = 1500
+$cases['fresh-launch first open over budget with -Budgets'] = @{ Run = $r; Pass = $false; Budgets = $true }
+$r = Run; $r.freshImport.openUiBlockMs = 250
+$cases['fresh-launch UI block over budget with -Budgets'] = @{ Run = $r; Pass = $false; Budgets = $true }
+$r = Run; $r.freshImport.openUiBlockMs = 250
+$cases['one of three runs fresh-launch over budget with -Budgets'] = @{ Runs = @((Run), $r, (Run)); Pass = $false; Budgets = $true }
 $cases['three complete runs'] = @{ Runs = @((Run), (Run), (Run)); Pass = $true; Budgets = $true }
 $r = Run; $r.scores[3].noteScoreSurfaceMaxMs = $null
 $cases['one of three runs missing a number'] = @{ Runs = @((Run), $r, (Run)); Pass = $false }

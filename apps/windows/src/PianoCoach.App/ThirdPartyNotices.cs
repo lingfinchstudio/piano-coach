@@ -87,9 +87,9 @@ public static class ThirdPartyNotices
             "https://learn.microsoft.com/uwp/api/windows.devices.midi.midisynthesizer"),
         new("Bundled example scores", "", "Public domain",
             "Public-domain melodies in simple arrangements made for Piano Coach.",
-            "https://github.com/lingwindstudio/piano-coach/tree/main/fixtures/scores"),
+            "https://github.com/lingfinchstudio/piano-coach/tree/main/fixtures/scores"),
         .. BundledScores.Select(s => new ThirdPartyComponent(s.Title, "", s.License,
             s.Work + ", from PDMX (public-domain MusicXML from MuseScore.com), unedited.",
-            "https://github.com/lingwindstudio/piano-coach/blob/main/fixtures/complex/SOURCES.md", s.LicenseUrl)),
+            "https://github.com/lingfinchstudio/piano-coach/blob/main/fixtures/complex/SOURCES.md", s.LicenseUrl)),
     ];
 }

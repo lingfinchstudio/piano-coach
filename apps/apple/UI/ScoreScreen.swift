@@ -63,6 +63,7 @@ struct ScoreScreen: View {
     @State private var showReport = false
     /// The settings chip's popover (a sheet on iPhone).
     @State private var showSettings = false
+    @State private var showPracticeMore = false
     /// The transport's ⋯ popover: zoom, the demo speed, End and the attribution.
     @State private var showMore = false
     /// The note whose finger is being chosen (A25).
@@ -362,12 +363,13 @@ struct ScoreScreen: View {
     private var settingsPanel: some View {
         NavigationStack {
             Form {
-                PracticeSettingsCard(settings: settingsBinding, score: score)
+                PracticeSettingsCard(settings: settingsBinding, score: score, showMore: $showPracticeMore)
                 SwiftUI.Section {
                 } footer: {
                     Text("Changes apply to the next pass.")
                 }
             }
+            .practiceMoreSheet(isPresented: $showPracticeMore, settings: settingsBinding, score: score)
             .navigationTitle("Practice settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1712,30 +1714,21 @@ struct ScoreScreen: View {
     /// Engraves the pages after the first, one page per engine call so a zoom or new finger numbers wait for at
     /// most one page, and adds them under the pages shown a few at a time.
     private func loadRemainingPages() async {
-        var batch: [ScorePage] = []
-        while let current = score, current.pages.count + batch.count < current.pageCount, !Task.isCancelled {
-            let start = current.pages.count + batch.count
-            do {
-                let more = try await ScoreEngine.shared.pages(of: current, from: start, count: 1)
-                guard !Task.isCancelled, !more.isEmpty, let now = score, now.generation == current.generation,
-                    now.layoutWidth == current.layoutWidth, now.pages.count + batch.count == start
-                else { return }
-                batch += more
-                if batch.count >= 4 || start + more.count >= current.pageCount {
-                    score?.pages += batch
-                    batch = []
-                }
-            } catch {
-                // Another score was laid out since: lay this one out again, whole.
-                guard !Task.isCancelled,
-                    let whole = try? await ScoreEngine.shared.load(
-                        file, width: current.layoutWidth, fingers: fingering.display(for: file.id)),
-                    !Task.isCancelled, let now = score, now.generation == current.generation,
-                    now.layoutWidth == whole.layoutWidth
-                else { return }
-                score = whole
-                return
-            }
+        let outcome = await ProgressivePages.loadRest(
+            current: { score },
+            more: { shown, start in try await ScoreEngine.shared.pages(of: shown, from: start, count: 1) },
+            // Another score was laid out since: lay this one out again, whole.
+            reload: { first in
+                try await ScoreEngine.shared.load(
+                    file, width: first.layoutWidth, fingers: fingering.display(for: file.id))
+            },
+            append: { score?.pages += $0 })
+        switch outcome {
+        case .done, .stale: break
+        case .replaced(let whole): score = whole
+        case .failed(let error):
+            renderError = String(
+                localized: "The rest of the score could not be drawn: \(error.localizedDescription)")
         }
     }
 }

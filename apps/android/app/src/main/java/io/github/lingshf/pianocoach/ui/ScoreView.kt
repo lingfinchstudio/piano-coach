@@ -1,8 +1,12 @@
 package io.github.lingshf.pianocoach.ui
 
+import android.graphics.Bitmap
+import android.graphics.Paint
 import android.graphics.Picture
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -30,11 +34,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -354,23 +360,67 @@ object PageRenderer {
     /** Told on the main thread each time a page's picture is ready to draw, with its CSS; the benchmark times by it. */
     @Volatile var onPicture: ((page: ScorePage, css: String) -> Unit)? = null
 
-    /** Told while a frame draws a page's rings, with their note ids; the benchmark times by it. */
+    /**
+     * Told while a frame's Canvas records the drawing of a page's rings, with their note ids; the benchmark times by it.
+     * The time is that of the draw being recorded on the main thread, before the frame is rendered and presented.
+     */
     @Volatile var onRings: ((page: ScorePage, ids: List<String>) -> Unit)? = null
+
+    /** How pages are drawn from now on; the benchmark alternates the two to compare them on the same runner. */
+    @Volatile var image: PageImage = PageImage.BITMAP
     private val main = Handler(Looper.getMainLooper())
 
     /**
      * Runs [block] on [dispatcher] and resumes on the main looper, so a composition effect never
-     * continues on a worker thread (the Compose test clock would run a frame there).
+     * continues on a worker thread (the Compose test clock would run a frame there). A result that
+     * comes after the caller was cancelled is given to [discard] on the main looper.
      */
-    suspend fun <T> offMain(block: () -> T): T =
+    suspend fun <T> offMain(
+        discard: (T) -> Unit = {},
+        block: () -> T,
+    ): T =
         suspendCancellableCoroutine { c ->
             val job =
                 CoroutineScope(dispatcher).launch {
                     val result = runCatching(block)
-                    main.post { c.resumeWith(result) }
+                    main.post { if (c.isActive) c.resumeWith(result) else result.onSuccess(discard) }
                 }
             c.invokeOnCancellation { job.cancel() }
         }
+}
+
+/**
+ * How a page reaches the screen. [BITMAP]: the page's Picture is drawn into a GPU bitmap off the
+ * main thread, so a frame only draws the bitmap. [PICTURE]: a frame plays the Picture back into
+ * its display list on the main thread, which for a dense page blocks it for tens of ms.
+ */
+enum class PageImage { BITMAP, PICTURE }
+
+/** A page ready for its Canvas: a GPU [bitmap] drawn off the main thread, or else its [picture], played back on the main thread. */
+private class PageDrawing(
+    val picture: Picture?,
+    val bitmap: Bitmap?,
+) {
+    fun draw(
+        c: android.graphics.Canvas,
+        width: Float,
+        height: Float,
+    ) {
+        if (bitmap != null) {
+            if (!bitmap.isRecycled) c.drawBitmap(bitmap, null, RectF(0f, 0f, width, height), BITMAP_PAINT)
+            return
+        }
+        val pic = picture ?: return
+        c.save()
+        c.scale(width / pic.width, height / pic.height)
+        c.drawPicture(pic)
+        c.restore()
+    }
+
+    /** Frees the bitmap's memory now rather than at a GC; a display list already holding it keeps its own reference. */
+    fun release() {
+        bitmap?.recycle()
+    }
 }
 
 @Composable
@@ -395,16 +445,22 @@ private fun SvgPage(
                 detectTapGestures { o -> page.layout.noteAt(o.x / size.width, o.y / size.height)?.let { noteTap?.invoke(it) } }
             }
         }
-    // Until a page is parsed, its layout gives the shape; the last picture stays until the next is ready.
+    // Until a page is parsed, its layout gives the shape; the last drawing stays until the next is ready.
     var svg by remember(page.svg, engraving) { mutableStateOf<SVG?>(null) }
-    var picture by remember(page.svg, engraving) { mutableStateOf<Picture?>(null) }
+    var drawing by remember(page.svg, engraving) { mutableStateOf<PageDrawing?>(null) }
+    DisposableEffect(drawing) {
+        val shown = drawing
+        onDispose { shown?.release() }
+    }
+    // The page's width in pixels, which a bitmap is drawn at; 0 until the page is laid out.
+    var widthPx by remember { mutableIntStateOf(0) }
     // The shape stays once known, so a page leaving and coming back does not move the ones below it.
     var ratio by remember(page.svg, engraving) { mutableFloatStateOf(layoutAspect(page)) }
     LaunchedEffect(page.svg, engraving, near) {
         if (!near) {
             // Away from the viewport a page keeps nothing but its shape.
             svg = null
-            picture = null
+            drawing = null
             return@LaunchedEffect
         }
         if (svg != null) return@LaunchedEffect
@@ -421,12 +477,15 @@ private fun SvgPage(
             PageRenderer.pending.decrementAndGet()
         }
     }
-    LaunchedEffect(svg, css) {
+    val image = PageRenderer.image
+    LaunchedEffect(svg, css, image, if (image == PageImage.BITMAP) widthPx else 0) {
         val doc = svg ?: return@LaunchedEffect
+        if (image == PageImage.BITMAP && widthPx <= 0) return@LaunchedEffect
+        val width = widthPx
         PageRenderer.pending.incrementAndGet()
         try {
             // A newer highlight cancels this one; a cancelled render is never shown.
-            picture = PageRenderer.offMain { StageTimes.time("picture") { render(doc, css) } }
+            drawing = PageRenderer.offMain(discard = { it.release() }) { drawPage(doc, css, image, width) }
             PageRenderer.onPicture?.invoke(page, css)
         } catch (e: CancellationException) {
             throw e
@@ -438,11 +497,12 @@ private fun SvgPage(
     }
     val box = measure?.let { m -> page.layout.systems.firstNotNullOfOrNull { s -> s.measures[m]?.let { it to s.box.height } } }
     // Says whether the page shows notes yet, for tests and accessibility services.
-    val drawn = picture != null
+    val drawn = drawing != null
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .aspectRatio(ratio)
+            .onSizeChanged { widthPx = it.width }
             .then(taps)
             .semantics {
                 stateDescription =
@@ -464,20 +524,14 @@ private fun SvgPage(
                     .testTag("score-measure"),
             )
         }
-        // The page and its rings are drawn in layers of their own: playing a page's Picture back into a
-        // display list takes long, so it happens once per picture, not with every ring or a page nearby.
+        // The page and its rings are drawn in layers of their own, so a ring or a page nearby does not
+        // redraw the page; drawing a page's bitmap is cheap, playing its Picture back is not.
         Canvas(Modifier.fillMaxSize().graphicsLayer {}) {
-            val pic = picture ?: return@Canvas
-            drawIntoCanvas { canvas ->
-                val c = canvas.nativeCanvas
-                c.save()
-                c.scale(size.width / pic.width, size.height / pic.height)
-                c.drawPicture(pic)
-                c.restore()
-            }
+            val d = drawing ?: return@Canvas
+            StageTimes.time("pageDraw") { drawIntoCanvas { d.draw(it.nativeCanvas, size.width, size.height) } }
         }
         Canvas(Modifier.fillMaxSize().graphicsLayer {}) {
-            if (picture == null || rings.isEmpty()) return@Canvas
+            if (drawing == null || rings.isEmpty()) return@Canvas
             for (r in rings) {
                 val b = r.head
                 val h = (b.bottom - b.top) * size.height
@@ -505,6 +559,37 @@ private fun render(svg: SVG, css: String): Picture {
     val (w, h) = size(svg)
     return svg.renderToPicture(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1), RenderOptions().css(css))
 }
+
+/**
+ * Off the main thread: records the page's Picture and, for [PageImage.BITMAP], draws it into a GPU
+ * bitmap [widthPx] wide, so the main thread only draws the bitmap. A page too large for one bitmap, or
+ * a bitmap that cannot be made, is played back from its Picture instead.
+ */
+private fun drawPage(
+    svg: SVG,
+    css: String,
+    image: PageImage,
+    widthPx: Int,
+): PageDrawing {
+    val picture = StageTimes.time("picture") { render(svg, css) }
+    if (image == PageImage.PICTURE) return PageDrawing(picture, null)
+    val heightPx = (widthPx.toFloat() * picture.height / picture.width).roundToInt().coerceAtLeast(1)
+    if (widthPx > MAX_BITMAP_SIDE || heightPx > MAX_BITMAP_SIDE || widthPx.toLong() * heightPx > MAX_BITMAP_PIXELS) {
+        Log.w(TAG, "page of ${widthPx}x$heightPx px is too large for a bitmap; drawing its picture")
+        return PageDrawing(picture, null)
+    }
+    return try {
+        PageDrawing(null, StageTimes.time("bitmap") { Bitmap.createBitmap(picture, widthPx, heightPx, Bitmap.Config.HARDWARE) })
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "could not draw the page into a bitmap; drawing its picture", e)
+        PageDrawing(picture, null)
+    }
+}
+
+private const val TAG = "ScoreView"
+private const val MAX_BITMAP_SIDE = 8192
+private const val MAX_BITMAP_PIXELS = 16L * 1024 * 1024
+private val BITMAP_PAINT = Paint(Paint.FILTER_BITMAP_FLAG)
 
 private const val MEASURE_PAD = 0.15f
 
