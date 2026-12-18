@@ -17,6 +17,10 @@ public sealed class SampledPianoOutput : IDemoOutput, IDisposable
 
     private readonly PianoSynth _synth;
     private readonly WasapiOut _out;
+    private readonly object _gate = new();
+    private Action<Exception>? _onStopped;
+    private Exception? _stopped;
+    private bool _disposed;
 
     private SampledPianoOutput(PianoBank bank)
     {
@@ -25,6 +29,7 @@ public sealed class SampledPianoOutput : IDemoOutput, IDisposable
         var format = device.AudioClient.MixFormat;
         _synth = new PianoSynth(bank, format.SampleRate);
         _out = new WasapiOut(device, AudioClientShareMode.Shared, true, 20);
+        _out.PlaybackStopped += (_, e) => Stop(e.Exception ?? new IOException("The audio device stopped playing."));
         try
         {
             _out.Init(new Provider(_synth, format.SampleRate, format.Channels));
@@ -42,10 +47,15 @@ public sealed class SampledPianoOutput : IDemoOutput, IDisposable
         async () =>
         {
             var bank = await Bank.Value;
-            return await Task.Run(() => (IDemoOutput)new SampledPianoOutput(bank));
+            var sampled = await Task.Run(() => new SampledPianoOutput(bank));
+            var output = new FailoverOutput(sampled, SynthOutput.OpenAsync, Failed);
+            sampled.OnStopped(output.Fail);
+            return (IDemoOutput)output;
         },
         SynthOutput.OpenAsync,
-        ex => AppLog.Current.Error("Piano sound", ex));
+        Failed);
+
+    private static void Failed(Exception ex) => AppLog.Current.Error("Piano sound", ex);
 
     public void NoteOn(int pitch) => NoteOn(pitch, PianoCoach.Score.PlaybackNote.UnmarkedVelocity);
 
@@ -57,7 +67,44 @@ public sealed class SampledPianoOutput : IDemoOutput, IDisposable
 
     public void AllNotesOff() => _synth.AllNotesOff();
 
-    public void Dispose() => _out.Dispose();
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+        }
+        _out.Dispose();
+    }
+
+    // The playback thread ended on its own (NAudio catches its exceptions and reports them only here).
+    private void Stop(Exception cause)
+    {
+        Action<Exception>? handler;
+        lock (_gate)
+        {
+            if (_disposed || _stopped is not null)
+            {
+                return;
+            }
+            _stopped = cause;
+            handler = _onStopped;
+        }
+        handler?.Invoke(cause);
+    }
+
+    private void OnStopped(Action<Exception> handler)
+    {
+        Exception? already;
+        lock (_gate)
+        {
+            _onStopped = handler;
+            already = _stopped;
+        }
+        if (already is not null)
+        {
+            handler(already);
+        }
+    }
 
     // The synth's mono frames, copied to every channel of the device's float mix format.
     private sealed class Provider(PianoSynth synth, int rate, int channels) : ISampleProvider
