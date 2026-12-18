@@ -109,6 +109,33 @@ struct SVGTests {
         #expect(page.follow(measures: [sectionStart, "elsewhere"])?.highlight == page.measureBounds[sectionStart])
     }
 
+    @Test func marksAreJustTheNotesAndFitTheirBox() throws {
+        let page = try ScorePage(svg: Fixtures.data("verovio/fur-elise.page1.svg"))
+        let (timemap, _, _) = try Fixtures.verovio("fur-elise")
+        let onsets = timemap.compactMap(\.on).filter { !$0.isEmpty }
+        #expect(onsets.count > 10)
+        func fits(_ inner: Rect, in outer: Rect) -> Bool {
+            outer.minX <= inner.minX && inner.maxX <= outer.maxX && outer.minY <= inner.minY && inner.maxY <= outer.maxY
+        }
+        for notes in Array(onsets.prefix(12)) + [onsets.prefix(3).flatMap { $0 }] {
+            let wanted = Set(notes)
+            let marks = try #require(page.marks(of: wanted), "\(notes)")
+            #expect(marks.items == page.items.filter { item in item.noteID.map { wanted.contains($0) } ?? false })
+            for item in marks.items {
+                let extent = try #require(item.extent)
+                #expect(fits(extent, in: marks.box), "\(notes) \(extent)")
+            }
+            for id in notes {
+                let box = try #require(page.noteBounds[id])
+                #expect(fits(box, in: marks.box), "\(id)")
+            }
+            // A few notes, not the page: the feedback redraws only this.
+            #expect(marks.box.width * marks.box.height < page.viewBox.width * page.viewBox.height / 10)
+        }
+        #expect(page.marks(of: []) == nil)
+        #expect(page.marks(of: ["not-a-note"]) == nil)
+    }
+
     @Test func systemsIncludeWhatIsDrawnAboveAndBelowTheStaff() throws {
         // System 1: staff lines at y 100..140, a slur arching to y 60, a dynamic under it at y 180.
         // System 2: staff lines at y 300..340, a slur whose control point overshoots into system 1's staff.

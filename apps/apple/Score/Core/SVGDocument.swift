@@ -22,6 +22,23 @@ public struct DisplayItem: Sendable, Equatable {
     public var bounds: Rect?
     /// The finger number (`g.fing` id) this is part of, if any.
     public var fingeringID: String? = nil
+
+    /// Where it draws: `bounds`, or for text a box estimated from its font size (glyph metrics are not known here).
+    public var extent: Rect? {
+        guard case .text(let text, let position, let fontSize, let anchor, _, _) = content else { return bounds }
+        return Self.textBox(text, at: position, fontSize: fontSize, anchor: anchor)
+    }
+
+    static func textBox(_ text: String, at position: Point, fontSize: Double, anchor: TextAnchor) -> Rect {
+        let width = Double(text.count) * fontSize * 0.6
+        let left =
+            switch anchor {
+            case .start: position.x
+            case .middle: position.x - width / 2
+            case .end: position.x - width
+            }
+        return Rect(x: left, y: position.y - fontSize * 0.8, width: width, height: fontSize)
+    }
 }
 
 /// A finger number engraved on a page (`g.fing`), with the box of its text estimated from the font size.
@@ -94,6 +111,23 @@ public struct ScorePage: Sendable {
             }
         }
         return ScoreFollow(measureIDs: ordered, highlight: highlight, system: current, view: view)
+    }
+
+    /// What this page draws for `notes`, in page order, and the box it all fits in; `nil` when none of them is
+    /// here. A highlight redraws just that box, not the whole page.
+    public func marks(of notes: Set<String>) -> (items: [DisplayItem], box: Rect)? {
+        guard !notes.isEmpty else { return nil }
+        var marks: [DisplayItem] = []
+        var box: Rect?
+        for item in items {
+            guard let id = item.noteID, notes.contains(id) else { continue }
+            marks.append(item)
+            if let extent = item.extent {
+                box = box.map { $0.union(extent) } ?? extent
+            }
+        }
+        guard let box else { return nil }
+        return (marks, box)
     }
 }
 
@@ -415,14 +449,7 @@ final class SVGParser {
         )
         // Text (dynamics, tempo, fingering, lyrics) belongs to its system's extent; its box is estimated
         // from the font size, since glyph metrics are not known here.
-        let width = Double(content.count) * size * 0.6
-        let left =
-            switch anchor {
-            case .start: position.x
-            case .middle: position.x - width / 2
-            case .end: position.x - width
-            }
-        let box = Rect(x: left, y: position.y - size * 0.8, width: width, height: size)
+        let box = DisplayItem.textBox(content, at: position, fontSize: size, anchor: anchor)
         if let fingering {
             fingerings.append(FingerSpot(id: fingering, text: content, box: box))
         }
