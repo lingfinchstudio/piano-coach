@@ -988,6 +988,26 @@ try {
     foreach ($k in 'ASDA'.ToCharArray()) { [PcWin]::TapIme($k, 60); Start-Sleep -Milliseconds 120 }
     $again = Wait-Until { $t = Text 'ProgressText'; if ($t -like '*measure 2, beat 1*') { $t } } 15 'the restarted piece to move on to measure 2'
     Check ([bool]$again) "notes played right after closing the settings are matched (W37): $again"
+    # ST-7: after each practice overlay closes, the next note (played within 50 ms of the close) is graded.
+    $overlays = @(
+        @{ Name = 'the settings, closed with Done'; Open = 'PracticeChip'; Key = 'A'; Close = { (Find-Once 'SettingsDone').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } },
+        @{ Name = 'the settings, closed with Esc'; Open = 'PracticeChip'; Key = 'S'; Close = { [PcWin]::Tap([char]27, 30) } },
+        @{ Name = 'the practice menu, closed with Esc'; Open = 'PracticeMore'; Key = 'D'; Close = { [PcWin]::Tap([char]27, 30) } },
+        @{ Name = 'the view menu, closed with Esc'; Open = 'ViewMore'; Key = 'A'; Close = { [PcWin]::Tap([char]27, 30) } }
+    )
+    foreach ($o in $overlays) {
+        $before = Text 'ProgressText'
+        Open-Flyout $o.Open
+        [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle)
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        & $o.Close
+        $closedMs = $clock.Elapsed.TotalMilliseconds
+        [PcWin]::Tap([char]$o.Key, 60)
+        $playedMs = $clock.Elapsed.TotalMilliseconds - $closedMs
+        $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -ne $before -and $t -notlike '*paused*') { $t } } 10 "the note after $($o.Name)"
+        Check ([bool]$moved -and $playedMs -lt 50 -and (Text 'LastResultText') -notlike 'Wrong*') ("the note played {0:0} ms after closing {1} is graded: {2}" -f $playedMs, $o.Name, $moved)
+    }
+    Check ((Text 'ProgressText') -like '*measure 3, beat 1*') "every note after an overlay counted: $(Text 'ProgressText')"
     Set-Text 'LibrarySearch' ''
     Select-Item 'HandsBox' 'Both'
     Select-Item 'ScoreBox' $scale
