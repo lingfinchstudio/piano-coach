@@ -501,7 +501,7 @@ public sealed partial class MainWindow : Window
 
             // Check that Verovio can read it and that it has notes to practise before keeping a copy.
             var check = await NewScoreLoad(_loader)(text);
-            if (!check.Timeline.ExpectedEvents(Hands.Both).Any())
+            if (!await Task.Run(() => check.Timeline.ExpectedEvents(Hands.Both).Any()))
             {
                 throw new FormatException("The score has no notes to practise.");
             }
@@ -632,7 +632,9 @@ public sealed partial class MainWindow : Window
                     ? ScoreImport.MusicXml(File.ReadAllBytes(entry.Path)) : File.ReadAllText(entry.Path)));
                 var doc = await LoadWithFingeringAsync(loader, entry, xml);
                 if (SlowLoad(entry)) { await Task.Delay(5000); }
-                return doc.Timeline.ExpectedEvents(Hands.Both).Any() ? doc : throw new FormatException("The score has no notes to practise.");
+                // Worked out once per score (then kept); a long score's would block the UI thread for over 100 ms.
+                var notes = await Task.Run(() => doc.Timeline.ExpectedEvents(Hands.Both).Any());
+                return notes ? doc : throw new FormatException("The score has no notes to practise.");
             });
             SetLoading(_selection.Loading);
             if (await select == SelectOutcome.Loaded)
@@ -660,6 +662,7 @@ public sealed partial class MainWindow : Window
         {
             SetLoading(_selection.Loading);
             Score.HoldLayout = _selection.Loading;
+            _perfSettledAt = System.Diagnostics.Stopwatch.GetTimestamp();
         }
     }
 
@@ -713,6 +716,7 @@ public sealed partial class MainWindow : Window
         NewSession();
         RefreshRecordsHotspots();
         SyncDetailPerform();
+        _perfCommitDoneAt = System.Diagnostics.Stopwatch.GetTimestamp();
     }
 
     /// <summary>In test mode PIANOCOACH_SLOW_LOAD holds the load of a score whose file name contains it for 5 s (E2E: settings during a load).</summary>
