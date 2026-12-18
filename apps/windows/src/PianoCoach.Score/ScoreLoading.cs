@@ -103,12 +103,13 @@ public sealed class ScoreLoader : IDisposable
         _cache = cache;
     }
 
-    public Task<ScoreDocument> LoadAsync(string musicXml, int pageWidth = 2100) => Task.Run(() =>
+    /// <param name="firstPage">See <see cref="ScoreDocument.Load"/>: the first page as soon as it is drawn (on the loading thread).</param>
+    public Task<ScoreDocument> LoadAsync(string musicXml, int pageWidth = 2100, Action<SvgForDirect2D.Page>? firstPage = null) => Task.Run(() =>
     {
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return ScoreDocument.Load(_toolkit, musicXml, pageWidth, cache: _cache);
+            return ScoreDocument.Load(_toolkit, musicXml, pageWidth, cache: _cache, firstPage: firstPage);
         }
     });
 

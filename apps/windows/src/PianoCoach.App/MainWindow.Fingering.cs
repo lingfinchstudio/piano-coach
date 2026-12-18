@@ -127,7 +127,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Loads a practice score drawn with its fingering; <see cref="CommitScore"/> keeps the plain score for changes.</summary>
-    private async Task<ScoreDocument> LoadWithFingeringAsync(ScoreLoader loader, ScoreEntry entry, string musicXml)
+    /// <param name="firstPage">Given the first page as soon as Verovio has drawn it, on the loading thread (see <see cref="ScoreDocument.Load"/>).</param>
+    private async Task<ScoreDocument> LoadWithFingeringAsync(ScoreLoader loader, ScoreEntry entry, string musicXml, Action<SvgForDirect2D.Page>? firstPage = null)
     {
         var marks = Marks.Of(entry.Piece.Id); // read here: a warning about the file is shown on the UI thread
         var display = _fingering;
@@ -143,7 +144,7 @@ public sealed partial class MainWindow
 
         _perfLoadWidth = width;
         var loading = System.Diagnostics.Stopwatch.GetTimestamp();
-        var doc = await loader.LoadAsync(shown, width);
+        var doc = await loader.LoadAsync(shown, width, firstPage);
         _perfLoadMs = System.Diagnostics.Stopwatch.GetElapsedTime(loading).TotalMilliseconds;
         _perfLoadDoneAt = System.Diagnostics.Stopwatch.GetTimestamp();
         _plainXmlOf.AddOrUpdate(doc, musicXml);

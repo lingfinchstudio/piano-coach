@@ -13,12 +13,6 @@ using Windows.UI;
 namespace PianoCoach.App;
 
 /// <summary>
-/// A drawing pass of <see cref="ScoreView"/>: when it ended (<see cref="Stopwatch"/> timestamp), its time, the part spent
-/// building page documents, and the part spent opening and closing drawing sessions (waiting for the surface).
-/// </summary>
-public readonly record struct ScoreDrawn(long At, double DrawMs, double DocumentsMs, long Generation, double SurfaceMs = 0);
-
-/// <summary>
 /// Draws Verovio pages (normalized SVG) stacked vertically and colors notes by id. The zoom (50–200%, 100% = one SVG
 /// pixel per DIP) sets the glyph size; Verovio lays the score out again for the view's width at that zoom, so the systems
 /// reflow instead of being stretched. Following keeps the whole current system (everything drawn for it) in view.
@@ -40,10 +34,10 @@ public sealed partial class ScoreView : UserControl
     private List<List<SystemElement>>? _systemElements;
     // The pages' documents being parsed off the UI thread since they were set: a long score's took its first draw over
     // 60 ms on the UI thread. The draw waits only for what is left (null: none started, it parses them itself).
-    private Task<List<CanvasSvgDocument>?>? _parsing;
+    private BackgroundParse<CanvasSvgDocument>? _parsing;
 
     // Null before the canvas has a device (the first draw then parses the pages itself); a failed parse yields null too.
-    private Task<List<CanvasSvgDocument>?>? Parse(IReadOnlyList<SvgForDirect2D.Page> pages)
+    private BackgroundParse<CanvasSvgDocument>? Parse(IReadOnlyList<SvgForDirect2D.Page> pages)
     {
         if (!_canvas.ReadyToDraw || _canvas.Device is not { } device || pages.Count == 0)
         {
@@ -51,7 +45,21 @@ public sealed partial class ScoreView : UserControl
         }
 
         // An ordinary failure is drawn the old way (which reports what is wrong); out of memory reaches the draw.
-        return Task.Run(() => ParallelParse.AllOrNull(pages, p => CanvasSvgDocument.LoadFromXml(device, p.Svg)));
+        return ParallelParse.Start(pages, p => CanvasSvgDocument.LoadFromXml(device, p.Svg));
+    }
+
+    // A parse whose pages were replaced (an early page by the whole score, a layout by another) before a draw took it:
+    // stopped, and a fatal error it met is thrown on the UI thread as the draw would have.
+    private void DropParse()
+    {
+        if (_parsing is not { } old)
+        {
+            return;
+        }
+
+        _parsing = null;
+        var ui = DispatcherQueue;
+        _ = old.Abandon(e => ui?.TryEnqueue(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e)));
     }
 
     private readonly Dictionary<string, (int Page, SvgForDirect2D.MeasureBox Box)> _measureOf = [];
@@ -213,7 +221,11 @@ public sealed partial class ScoreView : UserControl
         _scroller.Content = _canvas;
         Content = _scroller;
         _canvas.RegionsInvalidated += OnRegionsInvalidated;
-        _canvas.CreateResources += (_, _) => (_documents, _parsing) = (null, null); // a new device: documents of the old one are lost
+        _canvas.CreateResources += (_, _) =>
+        {
+            _documents = null; // a new device: documents of the old one are lost
+            DropParse();
+        };
         _canvas.PointerPressed += OnPointerPressed;
         _scroller.SizeChanged += (_, _) => { _scrolls.LayoutStarted(); Relayout(); ShowCurrent(); ScheduleRender(); };
         _scroller.ViewChanged += OnViewChanged;
@@ -246,6 +258,29 @@ public sealed partial class ScoreView : UserControl
     public void SetPages(IReadOnlyList<SvgForDirect2D.Page> pages, Func<int, Task<IReadOnlyList<SvgForDirect2D.Page>>>? render = null)
     {
         _layoutHeld = false;
+        _early = false;
+        ShowPages(pages, render);
+    }
+
+    // True while the view shows only the early first page of a score still loading (ShowEarly).
+    private bool _early;
+
+    /// <summary>The <see cref="Generation"/> of the last <see cref="ShowEarly"/>; its draws are marked <see cref="ScoreDrawn.Early"/>.</summary>
+    public long EarlyGeneration { get; private set; }
+
+    /// <summary>
+    /// Shows the first page of a score that is still loading, before its other pages are drawn; <see cref="SetPages"/>
+    /// then shows the whole score. It is not laid out again for another width or zoom meanwhile.
+    /// </summary>
+    public void ShowEarly(SvgForDirect2D.Page page)
+    {
+        _early = true;
+        ShowPages([page], null);
+        EarlyGeneration = Generation;
+    }
+
+    private void ShowPages(IReadOnlyList<SvgForDirect2D.Page> pages, Func<int, Task<IReadOnlyList<SvgForDirect2D.Page>>>? render)
+    {
         _renderGeneration++;
         _renderTimer?.Stop();
         _renderer = render;
@@ -263,6 +298,7 @@ public sealed partial class ScoreView : UserControl
     {
         _pages = pages;
         _documents = null;
+        DropParse();
         _parsing = Parse(pages);
         _laidOutWidth = pages.Count > 0 ? ScoreDocument.PageWidthFor(pages.Max(p => p.Width)) : 0;
         _measureOf.Clear();
@@ -782,6 +818,7 @@ public sealed partial class ScoreView : UserControl
     {
         var start = Stopwatch.GetTimestamp();
         var generation = Generation;
+        var early = _early;
         _documentsMs = 0;
         double surfaceMs = 0;
         foreach (var region in args.InvalidatedRegions)
@@ -800,7 +837,7 @@ public sealed partial class ScoreView : UserControl
                 surfaceMs += Stopwatch.GetElapsedTime(closing).TotalMilliseconds;
             }
         }
-        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation, surfaceMs));
+        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation, surfaceMs, early));
     }
 
     private void Draw(CanvasVirtualControl sender, CanvasDrawingSession ds, Rect region)
@@ -810,7 +847,7 @@ public sealed partial class ScoreView : UserControl
             var start = Stopwatch.GetTimestamp();
             var parsing = _parsing;
             _parsing = null;
-            _documents = parsing?.GetAwaiter().GetResult() ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
+            _documents = parsing?.Result.GetAwaiter().GetResult() ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
             _systemElements = [.. _documents.Select((d, i) => SystemElements(d, _pages[i]))];
             foreach (var (id, color) in _colors)
             {
