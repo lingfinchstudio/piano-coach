@@ -47,6 +47,11 @@ class KeptFirstPageTest {
             kept.listFiles()?.forEach { it.delete() }
             val info = engine.importScore({ NAME }) { assets.open("complex/$NAME") }
             try {
+                // Verovio's own ids (systems, pages) count from the options the last layout left, so the engine's
+                // very first engraving differs from later ones in them; engraved once, later ones compare.
+                open(engine, info)
+                engine.awaitPageCacheWrites()
+                kept.listFiles()?.forEach { it.delete() }
                 val engraved = open(engine, info).second
                 engine.awaitPageCacheWrites()
                 assertEquals("pages kept", 1, entries().size)
