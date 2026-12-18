@@ -249,4 +249,66 @@ public class PianoSynthTests
         var sampled = new SilentDemoOutput();
         Assert.Same(sampled, await PianoSound.OpenAsync(() => Task.FromResult<IDemoOutput>(sampled), () => throw new InvalidOperationException(), _ => { }));
     }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201", Justification = "Simulates the runtime's OOM.")]
+    public async Task FatalErrorsInsideAggregatesAreNotHiddenByTheFallback()
+    {
+        var fallback = new RecordingOutput();
+        await Assert.ThrowsAsync<AggregateException>(() => PianoSound.OpenAsync(
+            () => Task.FromException<IDemoOutput>(new AggregateException(new IOException(), new OutOfMemoryException())),
+            () => Task.FromResult<IDemoOutput>(fallback),
+            _ => { }));
+        await Assert.ThrowsAsync<AggregateException>(() => PianoSound.OpenAsync(
+            () => Task.FromException<IDemoOutput>(new AggregateException(new OperationCanceledException())),
+            () => Task.FromResult<IDemoOutput>(fallback),
+            _ => { }));
+    }
+
+    [Fact]
+    public async Task AStoppedDeviceIsReportedAndLaterNotesPlayOnTheGsSynth()
+    {
+        var piano = new RecordingOutput();
+        var gs = new RecordingOutput();
+        var reasons = new List<Exception>();
+        using var output = new FailoverOutput(piano, () => Task.FromResult<IDemoOutput>(gs), reasons.Add);
+
+        output.NoteOn(60, 80);
+        var stopped = new IOException("device removed");
+        output.Fail(stopped);
+        output.Fail(new IOException("again"));
+        await output.Switched;
+        output.NoteOn(62, 80);
+        output.NoteOff(62);
+
+        Assert.Equal(["on 60"], piano.Log);
+        Assert.Equal(["on 62", "off 62"], gs.Log);
+        Assert.Same(stopped, output.Failure);
+        Assert.Equal([stopped], reasons);
+    }
+
+    [Fact]
+    public async Task NotesAreDroppedWhenTheGsSynthCannotOpenEither()
+    {
+        var piano = new RecordingOutput();
+        var reasons = new List<Exception>();
+        using var output = new FailoverOutput(piano, () => Task.FromException<IDemoOutput>(new InvalidOperationException("no GS")), reasons.Add);
+
+        output.Fail(new IOException("device removed"));
+        await output.Switched;
+        output.NoteOn(60);
+
+        Assert.Empty(piano.Log);
+        Assert.Equal(2, reasons.Count);
+        Assert.IsType<InvalidOperationException>(reasons[1]);
+    }
+
+    private sealed class RecordingOutput : IDemoOutput
+    {
+        public List<string> Log { get; } = [];
+
+        public void NoteOn(int pitch) => Log.Add($"on {pitch}");
+
+        public void NoteOff(int pitch) => Log.Add($"off {pitch}");
+    }
 }

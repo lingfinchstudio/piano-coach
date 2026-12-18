@@ -271,7 +271,7 @@ public static class PianoSound
         {
             return await sampled();
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex) when (!PianoCoach.Score.ParallelParse.IsFatal(ex))
         {
             failed(ex);
             return await fallback();
