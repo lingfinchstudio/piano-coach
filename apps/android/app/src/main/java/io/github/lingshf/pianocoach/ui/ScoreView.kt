@@ -85,7 +85,12 @@ import kotlin.math.roundToInt
 import pianocoach.score.Box as PageBox
 
 /** CSS that colours engraved notes by id; the ids come from Verovio (`xmlIdSeed: 1`). */
-fun highlightCss(current: Collection<String>, matched: Collection<String>, demo: Collection<String>): String =
+fun highlightCss(
+    current: Collection<String>,
+    matched: Collection<String>,
+    demo: Collection<String>,
+    wrong: Collection<String> = emptyList(),
+): String =
     buildString {
         // Verovio hides placeholders through an id-scoped rule that AndroidSVG does not apply.
         append(".placeholder { display: none; }\n")
@@ -95,6 +100,8 @@ fun highlightCss(current: Collection<String>, matched: Collection<String>, demo:
             append(ids.joinToString(", ") { "#$it, #$it *" })
             append(" { fill: $color; stroke: $color; color: $color; }\n")
         }
+        // Marks first, so the cursor and the demo show over them.
+        rule(wrong, "#C92A2A")
         rule(current, "#1E63D6")
         rule(matched, "#2E9E48")
         rule(demo, "#E07A10")
@@ -108,12 +115,19 @@ data class Highlight(
     val current: Collection<String> = emptyList(),
     val matched: Collection<String> = emptyList(),
     val demo: Collection<String> = emptyList(),
+    /** Wrong and missed notes marked on a sight-reading report. */
+    val wrong: Collection<String> = emptyList(),
 ) {
     fun cssFor(pageNoteIds: Set<String>): String =
         if (pageNoteIds.isEmpty()) {
-            highlightCss(current, matched, demo)
+            highlightCss(current, matched, demo, wrong)
         } else {
-            highlightCss(current.filter { it in pageNoteIds }, matched.filter { it in pageNoteIds }, demo.filter { it in pageNoteIds })
+            highlightCss(
+                current.filter { it in pageNoteIds },
+                matched.filter { it in pageNoteIds },
+                demo.filter { it in pageNoteIds },
+                wrong.filter { it in pageNoteIds },
+            )
         }
 
     /**

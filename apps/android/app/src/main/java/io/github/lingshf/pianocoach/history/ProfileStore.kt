@@ -36,6 +36,9 @@ interface ProfileStore {
     /** The Intervals and chords sets of one profile (AN49), kept apart from its other drills. */
     fun intervals(id: String): IntervalStore
 
+    /** The sight-reading excerpts of one profile (AN50), kept apart from its pieces and drills. */
+    fun sightReading(id: String): SightStore
+
     /** Removes the history, the practice settings, the drill sets and the takes of a deleted profile. */
     suspend fun deleteHistory(id: String)
 }
@@ -79,6 +82,10 @@ class MemoryProfileStore(
 
     override fun intervals(id: String) = intervals.getOrPut(id) { MemoryIntervalStore() }
 
+    val sights = mutableMapOf<String, MemorySightStore>()
+
+    override fun sightReading(id: String) = sights.getOrPut(id) { MemorySightStore() }
+
     override suspend fun deleteHistory(id: String) {
         histories.remove(id)
         settings.remove(id)
@@ -87,6 +94,7 @@ class MemoryProfileStore(
         takes.remove(id)
         ears.remove(id)
         intervals.remove(id)
+        sights.remove(id)
     }
 }
 
@@ -100,7 +108,8 @@ class MemoryProfileStore(
  *   history files on disk (a rebuild whose write failed) is rebuilt the same way.
  * - Each profile's practice settings are in `settings-<id>.json`, its note reading sets in
  *   `drills-<id>.json`, its keyboard geography sets in `keys-<id>.json`, its Play it back sets in
- *   `ear-<id>.json`, its Intervals and chords sets in `intervals-<id>.json` and its takes in the folder `takes-<id>/`, all removed with its history.
+ *   `ear-<id>.json`, its Intervals and chords sets in `intervals-<id>.json`, its sight-reading excerpts in
+ *   `sightreading-<id>.json` and its takes in the folder `takes-<id>/`, all removed with its history.
  * - A history file is never removed because its profile is not listed; a deleted profile's file
  *   goes after the list without it is saved, so a failed save never loses a listed history.
  */
@@ -204,6 +213,12 @@ class FileProfileStore(
     override fun intervals(id: String): IntervalStore =
         drillFile("intervals", id).let { f -> synchronized(intervalStores) { intervalStores.getOrPut(f) { FileIntervalStore(f, io) } } }
 
+    /** By file, like [drillStores]. */
+    private val sightStores = mutableMapOf<File, FileSightStore>()
+
+    override fun sightReading(id: String): SightStore =
+        drillFile("sightreading", id).let { f -> synchronized(sightStores) { sightStores.getOrPut(f) { FileSightStore(f, io) } } }
+
     /** By folder, like [drillStores]. */
     private val takeStores = mutableMapOf<File, FileTakeStore>()
 
@@ -252,6 +267,16 @@ class FileProfileStore(
                 synchronized(intervalStore.lock) {
                     intervalStore.retired = true
                     intervals.delete()
+                }
+            }
+            val sight = drillFile("sightreading", id)
+            val sightStore = synchronized(sightStores) { sightStores.remove(sight) }
+            if (sightStore == null) {
+                sight.delete()
+            } else {
+                synchronized(sightStore.lock) {
+                    sightStore.retired = true
+                    sight.delete()
                 }
             }
             // Likewise a take save on its way.

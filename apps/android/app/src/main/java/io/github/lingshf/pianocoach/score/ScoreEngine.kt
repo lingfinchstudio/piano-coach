@@ -68,6 +68,8 @@ data class ScoreInfo(
      * until new ones are saved (which sets the unreadable file aside, never deletes it).
      */
     val detailsUnreadable: Boolean = false,
+    /** A generated score's own MusicXML (a sight-reading excerpt), read instead of any file. */
+    val musicXml: String? = null,
 ) {
     /** An imported score with its library details: titled in the app's language, with a library record. */
     fun withDetails(details: ImportDetails) = copy(title = details.shownTitle(LibraryAssets.chinese), piece = details.piece("imported:$asset"))
@@ -770,6 +772,7 @@ class ScoreEngine(
     /** The MusicXML of [info]. */
     internal fun read(info: ScoreInfo): String =
         when {
+            info.musicXml != null -> info.musicXml
             info.imported -> importedFile(info).readText()
             info.isPrivate -> readPrivate(info)
             else -> Scales.parseId(info.asset)?.let { (key, octaves) -> Scales.musicXml(key, octaves) } ?: readBundled(info.asset)
