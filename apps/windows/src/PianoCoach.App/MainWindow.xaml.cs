@@ -537,7 +537,7 @@ public sealed partial class MainWindow : Window
             ScoreBox.SelectedItem = entry;
             Show(InfoBarSeverity.Success, "Score imported", $"\"{file.Name}\" is now in the score list.");
         }
-        catch (Exception ex) when (ex is ScoreImportException or FormatException or IOException or UnauthorizedAccessException or ObjectDisposedException)
+        catch (Exception ex) when (IsScoreFailure(ex))
         {
             Show(InfoBarSeverity.Error, $"Could not import \"{file.Name}\"", ex.Message);
         }
@@ -628,8 +628,8 @@ public sealed partial class MainWindow : Window
         {
             var select = _selection.SelectAsync(entry, async () =>
             {
-                var xml = await Task.Run(() => ScaleXml(entry) ?? (entry.Piece.Source == "private"
-                    ? ScoreImport.MusicXml(File.ReadAllBytes(entry.Path)) : File.ReadAllText(entry.Path)));
+                // Every file is checked as an import is (ST-5): an emptied, cut or huge file fails with its cause, never Verovio.
+                var xml = await Task.Run(() => ScaleXml(entry) ?? ScoreImport.MusicXml(File.ReadAllBytes(entry.Path)));
                 var doc = await LoadWithFingeringAsync(loader, entry, xml, page => DispatcherQueue.TryEnqueue(() => ShowEarlyPage(entry, page)));
                 if (SlowLoad(entry)) { await Task.Delay(5000); }
                 // Worked out once per score (then kept); a long score's would block the UI thread for over 100 ms.
@@ -652,9 +652,10 @@ public sealed partial class MainWindow : Window
                 PlayPendingTake(entry);
             }
         }
-        catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException or ObjectDisposedException or ScoreImportException)
+        catch (Exception ex) when (IsScoreFailure(ex))
         {
-            Show(InfoBarSeverity.Error, $"Could not load \"{entry.Title}\"", ex.Message);
+            _log.Info($"Could not load score \"{entry.Title}\": {ex.GetType().Name}: {ex.Message}");
+            ShowOpenFailed(entry, ex.Message);
             ScoreBox.SelectedItem = _selection.CurrentKey; // back to the score that is still loaded
             _pendingTake = null;
         }
@@ -2182,6 +2183,35 @@ public sealed partial class MainWindow : Window
         Notice.ActionButton = null;
         Notice.Content = null;
         Notice.IsOpen = true;
+    }
+
+    /// <summary>What a bad or unreadable score file can throw while it is read, checked and laid out (ST-5): shown, never a crash.</summary>
+    internal static bool IsScoreFailure(Exception ex) => ex is ScoreImportException or FormatException or IOException
+        or UnauthorizedAccessException or ObjectDisposedException or InvalidDataException or System.Xml.XmlException;
+
+    /// <summary>
+    /// A score could not be opened (ST-5): the cause, with Try again (opens it again) and Back (to the library). The score
+    /// loaded before stays loaded and nothing is saved for the one that failed.
+    /// </summary>
+    private void ShowOpenFailed(ScoreEntry entry, string cause)
+    {
+        Show(InfoBarSeverity.Error, "这首曲子打不开 · This piece can't be opened", $"{entry.Title}: {cause}");
+        var again = new Button { Content = "重试 · Try again" };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
+        again.Click += (_, _) =>
+        {
+            Notice.IsOpen = false;
+            ScoreBox.SelectedItem = entry;
+        };
+        var back = new Button { Content = "返回 · Back" };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(back, "NoticeBack");
+        back.Click += (_, _) =>
+        {
+            Notice.IsOpen = false;
+            ShowScreen(Screen.Library);
+        };
+        Notice.ActionButton = again;
+        Notice.Content = back;
     }
 
     /// <summary>
