@@ -22,5 +22,6 @@
     <Compile Include="..\..\src\PianoCoach.App\ThirdPartyNotices.cs" Link="App\ThirdPartyNotices.cs" />
     <Compile Include="..\..\src\PianoCoach.App\AppLog.cs" Link="App\AppLog.cs" />
     <Compile Include="..\..\src\PianoCoach.App\ScoreDrawn.cs" Link="App\ScoreDrawn.cs" />
+    <Compile Include="..\..\src\PianoCoach.App\ScoreSettle.cs" Link="App\ScoreSettle.cs" />
   </ItemGroup>
 </Project>

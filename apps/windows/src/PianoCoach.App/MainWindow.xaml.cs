@@ -660,12 +660,13 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            SetLoading(_selection.Loading);
-            if (!_selection.Loading && _earlyPageOf is { } early && !Equals(early, _selection.CurrentKey))
+            // The score whose first page is shown did not load (or another selection took its place): back to the current
+            // one, before the refresh that draws its practice highlights again.
+            if (ScoreSettle.Settle(_selection.Loading, _earlyPageOf, _selection.CurrentKey,
+                () => Score.SetPages(_score?.Pages ?? [], _score is { } current ? width => loader.RenderAsync(current.MusicXml, width, current.Timeline.MeasureIds) : null),
+                SetLoading))
             {
-                // The score whose first page is shown did not load (or another selection took its place): back to the current one.
                 _earlyPageOf = null;
-                Score.SetPages(_score?.Pages ?? [], _score is { } current ? width => loader.RenderAsync(current.MusicXml, width, current.Timeline.MeasureIds) : null);
             }
 
             Score.HoldLayout = _selection.Loading;
