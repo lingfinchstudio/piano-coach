@@ -208,6 +208,19 @@ function Open-Flyout([string]$Button) {
     catch { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep -Milliseconds 500
 }
+# ST-6: how long after the link reported the loss the practice was paused (the app logs it), or $null.
+function Lost-PauseMs {
+    $all = (Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n"
+    $m = [regex]::Matches($all, 'Practice paused (\d+) ms after the piano was lost')
+    if ($m.Count -gt 0) { [int]$m[$m.Count - 1].Groups[1].Value } else { $null }
+}
+# Checks that a piano lost just now paused the practice within 200 ms, and returns the progress it kept.
+function Check-LostPause([string]$When, [int]$Seen) {
+    $paused = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 2 "the practice to pause on the loss $When (progress: $(Text 'ProgressText'))"
+    $ms = Wait-Until { $c = @([regex]::Matches(((Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n"), 'ms after the piano was lost')).Count; if ($c -gt $Seen) { Lost-PauseMs } } 5 "the loss pause in the log $When"
+    Check ($paused -and $null -ne $ms -and $ms -lt 200) "a piano lost $When pauses the practice within 200 ms of the loss: $ms ms"
+}
+function Lost-Count { @([regex]::Matches(((Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n"), 'ms after the piano was lost')).Count }
 # Closes the settings flyout (Done), which resumes a practice it paused.
 function Close-Settings {
     $done = Find-Once 'SettingsDone'
@@ -795,9 +808,11 @@ try {
     Click 'RestartButton'
     $fresh = Wait-Until { $t = Text 'ProgressText'; if ($t -like '*Pass 1*') { $t } } 15 'a fresh pass to drop in'
     Check ([bool]$fresh) "a fresh pass runs before the drop: $fresh"
+    $seen = Lost-Count
     Select-Device 'Fake piano, drops mid-pass (test)'
     Click 'ConnectButton'
     Wait-Until { (Text 'DeviceStatus') -like 'Lost connection to Fake piano, drops mid-pass*' } 120 'the piano to drop mid-pass' | Out-Null
+    Check-LostPause 'mid-pass in wait mode' $seen
     $paused = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 2 "the practice to pause on the loss (progress: $(Text 'ProgressText'))"
     $kept = Text 'ProgressText'
     Check ($paused -and $kept -notmatch '^$') "a piano lost mid-pass pauses the practice: $kept"
@@ -1423,6 +1438,25 @@ try {
     Check ($info -match '^Count-in (\d+) beats · metronome off · (\d+) clicks' -and $Matches[1] -eq $Matches[2] -and [int]$Matches[1] -ge 2) "with the metronome off the tempo run clicks only its count-in: $info"
     Shot '9-tempo-report'
     Click 'DisconnectButton'
+    # ST-6 in tempo mode: a piano lost during the count-in, or mid-run, pauses the run where it is (song time stands still)
+    # within 200 ms; 用屏幕键盘继续 resumes it, and Restart makes a new run ready.
+    foreach ($drop in @(@{ Device = 'Fake piano, drops in the count-in'; When = 'during the tempo count-in' }, @{ Device = 'Fake piano, drops mid-pass'; When = 'mid-run in tempo mode' })) {
+        Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*ready*' } 15 "a tempo run ready before the drop $($drop.When)" | Out-Null
+        $seen = Lost-Count
+        Select-Device "$($drop.Device) (test)"
+        Click 'ConnectButton'
+        Wait-Until { (Text 'DeviceStatus') -like "Lost connection to $($drop.Device)*" } 60 "the piano to drop $($drop.When)" | Out-Null
+        Check-LostPause $drop.When $seen
+        $kept = Text 'ProgressText'
+        $result = Text 'LastResultText'
+        Start-Sleep 1
+        Check ((Text 'ProgressText') -eq $kept -and (Text 'LastResultText') -eq $result) "nothing moves while the tempo run is paused for the loss $($drop.When): $kept / $result"
+        Click 'NoticeKeyboard'
+        $resumed = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 5 "the tempo run to resume $($drop.When)"
+        Check ([bool]$resumed) "用屏幕键盘继续 resumes the tempo run lost $($drop.When)"
+        Click 'RestartButton'
+    }
+    Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*ready*' } 15 'tempo mode ready after the drops' | Out-Null
     # P9 tempo ladder (R11): its passes start at 60 % of the chosen 80 % (48 %) on step 1; a session with no finished pass is not saved.
     (Wait-Until { Find 'LadderCheck' } 15 'the tempo ladder option').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     $ladder = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass 1 · 48 % · step 1 of 5 · Tempo*(48% of*ready*') { $t } } 15 'the ladder on step 1'
@@ -1440,6 +1474,19 @@ try {
     Click 'RestartButton'
     $again = Wait-Until { $i = Text 'TempoInfo'; if ($i -match '^Count-in (\d+) beats · metronome on · (\d+) clicks' -and $Matches[1] -eq $Matches[2]) { $i } } 30 'the count-in after a restart'
     Check ([bool]$again) "a restart counts in again: $again"
+    # ST-6: a piano lost during the wait-mode count-in pauses it within 200 ms and the count-in holds; 用屏幕键盘继续 goes on with it.
+    Select-Device 'Fake piano, drops in the count-in (test)'
+    $seen = Lost-Count
+    Click 'RestartButton'
+    Click 'ConnectButton'
+    Wait-Until { (Text 'DeviceStatus') -like 'Lost connection to Fake piano, drops in the count-in*' } 30 'the piano to drop in the wait-mode count-in' | Out-Null
+    Check-LostPause 'during the wait-mode count-in' $seen
+    $held = Text 'TempoInfo'
+    Start-Sleep 1
+    Check ($held -like 'Count-in*' -and (Text 'TempoInfo') -eq $held) "the wait-mode count-in holds while paused for the loss: $held"
+    Click 'NoticeKeyboard'
+    $after = Wait-Until { $i = Text 'TempoInfo'; if ($i -match '^Count-in (\d+) beats · metronome on · (\d+) clicks' -and $Matches[1] -eq $Matches[2]) { $i } } 30 'the count-in to go on after 用屏幕键盘继续'
+    Check ([bool]$after) "用屏幕键盘继续 goes on with the wait-mode count-in: $after"
     (Find 'MetronomeCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Select-Item 'ModeBox' 'Tempo'
     Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*ready*' } 15 'tempo mode again' | Out-Null

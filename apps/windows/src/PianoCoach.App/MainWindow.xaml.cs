@@ -115,7 +115,11 @@ public sealed partial class MainWindow : Window
             _log.Debug($"Input {connection}: {n.Kind} {NoteName(n.Pitch)} velocity {n.Velocity}");
             OnUi("Input", () => Advance());
         };
-        _input.ConnectionLost += d => OnUi("Device lost", () => OnDeviceLost(d));
+        _input.ConnectionLost += d =>
+        {
+            var lostAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            OnUi("Device lost", () => OnDeviceLost(d, lostAt));
+        };
         Keyboard.NotePressed += pitch =>
         {
             _echo.NoteOn(pitch);
@@ -136,7 +140,8 @@ public sealed partial class MainWindow : Window
             OnDrillReleased(pitch);
         };
         _input.FakeScript = FakeScript;
-        _input.FakeDropsMidScript = FakeDropsMidScript;
+        _input.FakeDropsMidScript = () => FakeDropsScript(countIn: false);
+        _input.FakeDropsCountInScript = () => FakeDropsScript(countIn: true);
         _input.FakePerformScript = FakePerformScript;
         InitDrill();
         InitTakes();
@@ -1816,11 +1821,28 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// ST-6: plays the first half of the current wait-mode pass correctly (gated like the plain fake), then drops the
-    /// connection mid-pass, so the practice is paused where it is.
+    /// ST-6: a piano that drops mid-pass or during the count-in. Tempo mode: it starts a new run and drops halfway through
+    /// the count-in, or at the middle event, playing nothing. Wait mode: it drops 300 ms after connecting (during a count-in
+    /// started just before), or plays the first half of the current pass correctly (gated like the plain fake) and drops.
     /// </summary>
-    private FakePianoScript FakeDropsMidScript()
+    private FakePianoScript FakeDropsScript(bool countIn)
     {
+        if (_tempo is not null && !_demo.Active && !_selection.Loading)
+        {
+            NewSession();
+            if (_tempo is { } tempo)
+            {
+                StartTempo(tempo);
+                var at = countIn ? tempo.Due(0) / 2 : tempo.Due(tempo.Events.Count / 2);
+                return new FakePianoScript([new FakeStep((int)Math.Round(at), FakeStepKind.Lose)], new FakeOrigin(() => Now, tempo.StartedAt!.Value));
+            }
+        }
+
+        if (countIn)
+        {
+            return new FakePianoScript([new FakeStep(300, FakeStepKind.Lose)]);
+        }
+
         var events = _session is { } session ? session.Events.Skip(session.CurrentIndex).Select(ev => ev.Pitches).ToList() : [];
         SyncFakeGate();
         return new FakePianoScript(FakePiano.PlayThrough([.. events.Take(Math.Max(1, events.Count / 2))], 1, loseAtEnd: true), Gate: FakeGate);
@@ -2136,7 +2158,7 @@ public sealed partial class MainWindow : Window
         UpdateIme();
     }
 
-    private void OnDeviceLost(MidiDeviceEntry device)
+    private void OnDeviceLost(MidiDeviceEntry device, long lostAt)
     {
         _echo.ReleaseAll();
         UpdateKeyMap();
@@ -2150,7 +2172,7 @@ public sealed partial class MainWindow : Window
         var closed = _connectedOut;
         _connectedOut = null;
         Show(InfoBarSeverity.Warning, "Piano disconnected", PianoOut.LossNotice(device.ToString(), demoStopped, closed));
-        OnPianoLost(device);
+        OnPianoLost(device, lostAt);
     }
 
     /// <summary>The piano stopped accepting MIDI out (e.g. a refused Bluetooth write): stop a demo on it and say so.</summary>
