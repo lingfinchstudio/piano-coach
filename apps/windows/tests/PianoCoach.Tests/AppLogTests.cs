@@ -22,6 +22,7 @@ public sealed class AppLogTests : IDisposable
     }
 
     [Fact]
+    [Trait("Regression", "#177")]
     public async Task FailingNoteIsLoggedAndReportedAndLaterNotesStillHandled()
     {
         // A fake piano plays three notes as raw MIDI; the app's input path queues them and drains them on the "UI thread".
@@ -59,6 +60,7 @@ public sealed class AppLogTests : IDisposable
     }
 
     [Fact]
+    [Trait("Regression", "#177")]
     public void FailureWhileReportingIsOnlyLogged()
     {
         var log = new AppLog(_dir);

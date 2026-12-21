@@ -9,6 +9,7 @@ namespace PianoCoach.Tests;
 public class InputConnectionsTests
 {
     [Fact]
+    [Trait("Regression", "#176")]
     public async Task AnOpenThatNeverFinishesTimesOutAndTheNextConnectWorks()
     {
         using var input = new InputConnections<string, Link>();
