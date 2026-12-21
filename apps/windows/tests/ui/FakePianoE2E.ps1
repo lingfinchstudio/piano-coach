@@ -788,6 +788,30 @@ try {
     Check $true 'reconnect after the loss'
     Shot '5-reconnected'
 
+    # 5b. ST-6: the piano drops mid-pass. The practice pauses where it is (pass, streak and position kept) and the notice
+    # offers Reconnect and 用屏幕键盘继续, which resumes the same pass on the on-screen keyboard.
+    if ((Find 'PauseButton').Current.Name -eq 'Resume') { (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
+    Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to run' | Out-Null
+    Click 'RestartButton'
+    $fresh = Wait-Until { $t = Text 'ProgressText'; if ($t -like '*Pass 1*') { $t } } 15 'a fresh pass to drop in'
+    Check ([bool]$fresh) "a fresh pass runs before the drop: $fresh"
+    Select-Device 'Fake piano, drops mid-pass (test)'
+    Click 'ConnectButton'
+    Wait-Until { (Text 'DeviceStatus') -like 'Lost connection to Fake piano, drops mid-pass*' } 120 'the piano to drop mid-pass' | Out-Null
+    $paused = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 2 "the practice to pause on the loss (progress: $(Text 'ProgressText'))"
+    $kept = Text 'ProgressText'
+    Check ($paused -and $kept -notmatch '^$') "a piano lost mid-pass pauses the practice: $kept"
+    Check ([bool](Find-Once 'NoticeReconnect') -and [bool](Find-Once 'NoticeKeyboard')) 'the loss notice offers 重新连接 and 用屏幕键盘继续'
+    Start-Sleep 1
+    Check ((Text 'ProgressText') -eq $kept) 'nothing moves while paused for the loss'
+    Shot '5b-lost-mid-pass'
+    Click 'NoticeKeyboard'
+    $resumed = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 5 'the practice to resume on the screen keyboard'
+    $after = Text 'ProgressText'
+    Check ($resumed -and (Find 'KeyboardToggle').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' -and $after -eq ($kept -replace ' · paused$', '')) "用屏幕键盘继续 resumes the same pass on the on-screen keyboard: $after"
+    (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 10 'the practice to pause' | Out-Null
+
     # 5a. A piano that refuses MIDI from this PC (an unpaired FP-10): the demo is never silent, it plays on the PC and
     # the app says why.
     Select-Device 'Fake piano, refuses MIDI from this PC (test)'
@@ -988,6 +1012,26 @@ try {
     foreach ($k in 'ASDA'.ToCharArray()) { [PcWin]::TapIme($k, 60); Start-Sleep -Milliseconds 120 }
     $again = Wait-Until { $t = Text 'ProgressText'; if ($t -like '*measure 2, beat 1*') { $t } } 15 'the restarted piece to move on to measure 2'
     Check ([bool]$again) "notes played right after closing the settings are matched (W37): $again"
+    # ST-7: after each practice overlay closes, the next note (played within 50 ms of the close) is graded.
+    $overlays = @(
+        @{ Name = 'the settings, closed with Done'; Open = 'PracticeChip'; Key = 'A'; Close = { (Find-Once 'SettingsDone').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } },
+        @{ Name = 'the settings, closed with Esc'; Open = 'PracticeChip'; Key = 'S'; Close = { [PcWin]::Tap([char]27, 30) } },
+        @{ Name = 'the practice menu, closed with Esc'; Open = 'PracticeMore'; Key = 'D'; Close = { [PcWin]::Tap([char]27, 30) } },
+        @{ Name = 'the view menu, closed with Esc'; Open = 'ViewMore'; Key = 'A'; Close = { [PcWin]::Tap([char]27, 30) } }
+    )
+    foreach ($o in $overlays) {
+        $before = Text 'ProgressText'
+        Open-Flyout $o.Open
+        [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle)
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        & $o.Close
+        $closedMs = $clock.Elapsed.TotalMilliseconds
+        $playedMs = $clock.Elapsed.TotalMilliseconds - $closedMs
+        [PcWin]::Tap([char]$o.Key, 60)
+        $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -ne $before -and $t -notlike '*paused*') { $t } } 10 "the note after $($o.Name)"
+        Check ([bool]$moved -and $playedMs -lt 50 -and (Text 'LastResultText') -notlike 'Wrong*') ("the note played {0:0} ms after closing {1} is graded: {2}" -f $playedMs, $o.Name, $moved)
+    }
+    Check ((Text 'ProgressText') -like '*measure 3, beat 1*') "every note after an overlay counted: $(Text 'ProgressText')"
     Set-Text 'LibrarySearch' ''
     Select-Item 'HandsBox' 'Both'
     Select-Item 'ScoreBox' $scale

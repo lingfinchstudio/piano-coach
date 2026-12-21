@@ -148,6 +148,7 @@ public sealed class MidiInputService : IDisposable
     [
         new(MidiDeviceKind.Fake, FakeId, "Fake piano"),
         new(MidiDeviceKind.Fake, FakeDropsId, "Fake piano, drops after playing"),
+        new(MidiDeviceKind.Fake, FakeDropsMidId, "Fake piano, drops mid-pass"),
         new(MidiDeviceKind.Fake, FakeRefusesId, "Fake piano, refuses MIDI from this PC"),
         new(MidiDeviceKind.Fake, FakeHangsId, "Fake piano, never answers"),
         new(MidiDeviceKind.Fake, FakeDrillId, "Fake piano, reads notes"),
@@ -165,6 +166,7 @@ public sealed class MidiInputService : IDisposable
 
     private const string FakeId = "fake";
     private const string FakeDropsId = "fake-drops";
+    private const string FakeDropsMidId = "fake-drops-mid";
     private const string FakeRefusesId = "fake-refuses";
     private const string FakeHangsId = "fake-hangs";
     private const string FakeDrillId = "fake-drill";
@@ -175,6 +177,9 @@ public sealed class MidiInputService : IDisposable
 
     /// <summary>The script a fake piano plays when connected; the argument tells whether it should drop the connection at the end.</summary>
     public Func<bool, FakePianoScript>? FakeScript { get; set; }
+
+    /// <summary>The script of the fake piano that plays part of a pass and then drops the connection (ST-6).</summary>
+    public Func<FakePianoScript>? FakeDropsMidScript { get; set; }
 
     /// <summary>The script of the fake piano that answers the note reading drill.</summary>
     public Func<FakePianoScript>? FakeDrillScript { get; set; }
@@ -219,6 +224,7 @@ public sealed class MidiInputService : IDisposable
         var script = link.Device.Id switch
         {
             FakeDrillId => FakeDrillScript?.Invoke(),
+            FakeDropsMidId => FakeDropsMidScript?.Invoke(),
             FakeKeysId => FakeKeysScript?.Invoke(),
             FakeEarId => FakeEarScript?.Invoke(),
             FakeIntervalsId => FakeIntervalsScript?.Invoke(),
