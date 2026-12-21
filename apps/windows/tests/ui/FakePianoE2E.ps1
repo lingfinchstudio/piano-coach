@@ -1513,7 +1513,7 @@ try {
     $held = Text 'TempoInfo'
     Start-Sleep 1
     # The count-in is still running at the loss (fewer clicks than beats), and no click is added while paused.
-    $active = $held -match '^Count-in (\d+) beats · metronome on · (\d+) clicks' -and [int]$Matches[2] -lt [int]$Matches[1]
+    $active = $held -match '^Count-in (\d+) beats \(counting in\) · metronome on · (\d+) clicks' -and [int]$Matches[2] -lt [int]$Matches[1]
     Check ($active -and (Text 'TempoInfo') -eq $held) "the wait-mode count-in is lost part-way and holds while paused for the loss: $held"
     Click 'NoticeKeyboard'
     $after = Wait-Until { $i = Text 'TempoInfo'; if ($i -match '^Count-in (\d+) beats · metronome on · (\d+) clicks' -and $Matches[1] -eq $Matches[2]) { $i } } 30 'the count-in to go on after 用屏幕键盘继续'
