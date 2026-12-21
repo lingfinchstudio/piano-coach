@@ -303,6 +303,7 @@ public class TempoTests
     // M0 #71: the window is asked to close (saves are waited for) while the piano keeps playing; the practice saved at
     // that moment must be all there is, so input that arrives after closing is dropped and time stops there.
     [Fact]
+    [Trait("Regression", "#75")]
     public void AfterClosingTheInputNoMorePassesArePlayed()
     {
         long clock = 0;
@@ -325,6 +326,7 @@ public class TempoTests
 
     // M0 #75 R1: time stops when the input is closed, not when a late drain happens to run.
     [Fact]
+    [Trait("Regression", "#77")]
     public void ALateDrainAfterClosingKeepsTheClosingTime()
     {
         long clock = 50;
@@ -343,6 +345,7 @@ public class TempoTests
     // M0 #75 R2: input accepted while the last drain before closing runs is handed out by the closing drain, so the report
     // taken after it (as the window does on close: close, drain, then report) has every event played before closing.
     [Fact]
+    [Trait("Regression", "#77")]
     public void TheReportAfterClosingHasTheInputAcceptedDuringTheLastDrain()
     {
         long clock = 0;
