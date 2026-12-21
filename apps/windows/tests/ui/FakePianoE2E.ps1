@@ -1441,7 +1441,8 @@ try {
     # ST-6 in tempo mode: a piano lost during the count-in, or mid-run, pauses the run where it is (song time stands still)
     # within 200 ms; 用屏幕键盘继续 resumes it, and Restart makes a new run ready.
     foreach ($drop in @(@{ Device = 'Fake piano, drops in the count-in'; When = 'during the tempo count-in' }, @{ Device = 'Fake piano, drops mid-pass'; When = 'mid-run in tempo mode' })) {
-        Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*ready*' } 15 "a tempo run ready before the drop $($drop.When)" | Out-Null
+        # The report of the last run (finished) or a new run (ready): the dropping piano starts its own run.
+        Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*' -and (Find-Once 'PauseButton').Current.Name -ne 'Resume' } 15 "tempo mode before the drop $($drop.When)" | Out-Null
         $seen = Lost-Count
         Select-Device "$($drop.Device) (test)"
         Click 'ConnectButton'
