@@ -324,7 +324,8 @@ public sealed partial class MainWindow
     /// The piano was lost (ST-6): pause the practice where it is (resumed when a piano connects again) and offer to reconnect
     /// that piano or to go on with the on-screen keyboard.
     /// </summary>
-    private void OnPianoLost(MidiDeviceEntry device)
+    /// <param name="lostAt">When the link reported the loss (<see cref="System.Diagnostics.Stopwatch"/> ticks): ST-6 pauses within 200 ms of it.</param>
+    private void OnPianoLost(MidiDeviceEntry device, long lostAt)
     {
         if (_perf is { Stage: PerformStage.Running })
         {
@@ -336,6 +337,7 @@ public sealed partial class MainWindow
             PauseButton.IsChecked = true;
             _pausedForLoss = true;
             Refresh();
+            _log.Info($"Practice paused {System.Diagnostics.Stopwatch.GetElapsedTime(lostAt).TotalMilliseconds:0} ms after the piano was lost");
         }
 
         var reconnect = new Button { Content = "重新连接 · Reconnect" };

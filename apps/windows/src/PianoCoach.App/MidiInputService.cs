@@ -149,6 +149,7 @@ public sealed class MidiInputService : IDisposable
         new(MidiDeviceKind.Fake, FakeId, "Fake piano"),
         new(MidiDeviceKind.Fake, FakeDropsId, "Fake piano, drops after playing"),
         new(MidiDeviceKind.Fake, FakeDropsMidId, "Fake piano, drops mid-pass"),
+        new(MidiDeviceKind.Fake, FakeDropsCountInId, "Fake piano, drops in the count-in"),
         new(MidiDeviceKind.Fake, FakeRefusesId, "Fake piano, refuses MIDI from this PC"),
         new(MidiDeviceKind.Fake, FakeHangsId, "Fake piano, never answers"),
         new(MidiDeviceKind.Fake, FakeDrillId, "Fake piano, reads notes"),
@@ -167,6 +168,7 @@ public sealed class MidiInputService : IDisposable
     private const string FakeId = "fake";
     private const string FakeDropsId = "fake-drops";
     private const string FakeDropsMidId = "fake-drops-mid";
+    private const string FakeDropsCountInId = "fake-drops-count-in";
     private const string FakeRefusesId = "fake-refuses";
     private const string FakeHangsId = "fake-hangs";
     private const string FakeDrillId = "fake-drill";
@@ -180,6 +182,9 @@ public sealed class MidiInputService : IDisposable
 
     /// <summary>The script of the fake piano that plays part of a pass and then drops the connection (ST-6).</summary>
     public Func<FakePianoScript>? FakeDropsMidScript { get; set; }
+
+    /// <summary>What the piano that drops during the count-in does (ST-6).</summary>
+    public Func<FakePianoScript>? FakeDropsCountInScript { get; set; }
 
     /// <summary>The script of the fake piano that answers the note reading drill.</summary>
     public Func<FakePianoScript>? FakeDrillScript { get; set; }
@@ -225,6 +230,7 @@ public sealed class MidiInputService : IDisposable
         {
             FakeDrillId => FakeDrillScript?.Invoke(),
             FakeDropsMidId => FakeDropsMidScript?.Invoke(),
+            FakeDropsCountInId => FakeDropsCountInScript?.Invoke(),
             FakeKeysId => FakeKeysScript?.Invoke(),
             FakeEarId => FakeEarScript?.Invoke(),
             FakeIntervalsId => FakeIntervalsScript?.Invoke(),
