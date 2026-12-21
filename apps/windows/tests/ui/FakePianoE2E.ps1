@@ -78,6 +78,15 @@ public static class PcWin {
     System.Threading.Thread.Sleep(holdMs);
     keybd_event((byte)key, 0, 2 /* KEYEVENTF_KEYUP */, UIntPtr.Zero);
   }
+  // Tap, returning the Stopwatch timestamp of the key-down itself (ST-7 times the note from it).
+  public static long TapTimed(char key, int holdMs) {
+    NeedDesktop();
+    var down = System.Diagnostics.Stopwatch.GetTimestamp();
+    keybd_event((byte)key, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(holdMs);
+    keybd_event((byte)key, 0, 2 /* KEYEVENTF_KEYUP */, UIntPtr.Zero);
+    return down;
+  }
   [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code, uint mapType);
   // A letter key as an input method (Chinese Pinyin) hands it on: VK_PROCESSKEY with the physical key's scan code.
   public static void TapIme(char key, int holdMs) {
@@ -1023,11 +1032,10 @@ try {
         $before = Text 'ProgressText'
         Open-Flyout $o.Open
         [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle)
-        $clock = [System.Diagnostics.Stopwatch]::StartNew()
         & $o.Close
-        $closedMs = $clock.Elapsed.TotalMilliseconds
-        $playedMs = $clock.Elapsed.TotalMilliseconds - $closedMs
-        [PcWin]::Tap([char]$o.Key, 60)
+        $closedAt = [System.Diagnostics.Stopwatch]::GetTimestamp()
+        $downAt = [PcWin]::TapTimed([char]$o.Key, 60)
+        $playedMs = ($downAt - $closedAt) * 1000.0 / [System.Diagnostics.Stopwatch]::Frequency
         $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -ne $before -and $t -notlike '*paused*') { $t } } 10 "the note after $($o.Name)"
         Check ([bool]$moved -and $playedMs -lt 50 -and (Text 'LastResultText') -notlike 'Wrong*') ("the note played {0:0} ms after closing {1} is graded: {2}" -f $playedMs, $o.Name, $moved)
     }
