@@ -356,17 +356,17 @@ public sealed partial class MainWindow
     /// </summary>
     private void ShowSightExhausted(PerformState? perf, Profile p)
     {
-        Show(InfoBarSeverity.Informational, "你已读完这一级的所有片段 · You've read every excerpt at this level.", "");
-        var over = new Button { Content = "重新开始 · Start over" };
+        Show(InfoBarSeverity.Informational, Strings.Get("SightExhausted"), "");
+        var over = new Button { Content = Strings.Get("StartOver") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(over, "SightStartOver");
         over.Click += (_, _) => _ = SightStartOverAsync(perf, p);
-        var change = new Button { Content = "换一级 · Change level" };
+        var change = new Button { Content = Strings.Get("ChangeLevel") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(change, "SightChangeLevel");
         var levels = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Visibility = Visibility.Collapsed };
         for (var n = 1; n <= 6; n++)
         {
             var level = n;
-            var pick = new Button { Content = string.Create(CultureInfo.InvariantCulture, $"第 {level} 级 · Level {level}") };
+            var pick = new Button { Content = Strings.Format("LevelNumber", level) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(pick, string.Create(CultureInfo.InvariantCulture, $"SightLevel-{level}"));
             pick.Click += (_, _) => _ = SightChooseLevelAsync(perf, p, level);
             levels.Children.Add(pick);

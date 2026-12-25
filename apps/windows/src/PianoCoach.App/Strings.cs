@@ -287,6 +287,10 @@ internal static class Strings
         ["ProfileName"] = ("用户：{0}", "Profile: {0}"),
         ["TodayName"] = ("今天 {0:0} / {1} 分钟", "Today {0:0} of {1} min"),
         ["GoalReachedName"] = ("，目标完成", ", goal reached"),
+        ["SightExhausted"] = ("你已读完这一级的所有片段。", "You've read every excerpt at this level."),
+        ["StartOver"] = ("重新开始", "Start over"),
+        ["ChangeLevel"] = ("换一级", "Change level"),
+        ["LevelNumber"] = ("第 {0} 级", "Level {0}"),
     };
 
     /// <summary>The language for a test-mode override ("zh" or "en") or else the UI culture.</summary>
