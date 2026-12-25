@@ -13,12 +13,13 @@ namespace PianoCoach.App;
 /// buttons and the piano use, then writes what it did there (tests/ui/SoakE2E.ps1). PIANOCOACH_SOAK_CATALOG=&lt;folder&gt;
 /// soaks the score files in that folder instead (a broken one must fail, named).
 /// <para>Every step has 10 s. A thread outside the UI thread watches the step: one that has not finished in time (a hang,
-/// even of the UI thread itself) writes the run as failed, naming the piece and the step. Memory gate (ST-3: within 1.5×
-/// of after the first piece): memory is the managed heap plus private bytes after a forced full collection. The baseline
-/// is taken with the first piece open after a warm-up (the first piece, the largest, the first again), as pooled
-/// buffers and the native heap keep the largest piece's high-water mark; after the run the first piece is opened 3
-/// times and the median must stay within 1.5× of the baseline. A second check fails if, with the first piece open
-/// again, any other piece's score, timeline or practice is still held.</para>
+/// even of the UI thread itself) writes the run as failed, naming the piece and the step. Memory gate (ST-3, as confirmed
+/// by Product): private bytes after a forced full collection. After a warm-up (the first piece, the largest, the first
+/// again; pooled buffers and the native heap keep the largest piece's high-water mark) the first piece is opened 3 times,
+/// each from the smallest other piece, and the median is the baseline; after the run it is opened 3 more times and that median must stay within 1.5× of the
+/// baseline. Cold first-open memory is outside the gate (the open budgets cover it). The managed heap is reported only.
+/// A second check fails if, with the first piece open again, any other piece's score, timeline or practice is still
+/// held.</para>
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -73,8 +74,27 @@ public sealed partial class MainWindow
         var expected = 0;
         double? firstMb = null, lastMb = null, firstManagedMb = null, lastManagedMb = null, againMb = null, againManagedMb = null;
         double? baselineMb = null, cyclesMedianMb = null;
+        var baselineCyclesMb = new List<double>();
         var cyclesMb = new List<double>();
-        double GateMb() => Math.Round(SoakMemoryMb() + (GC.GetTotalMemory(false) / 1048576.0), 1);
+        ScoreEntry? other = null;
+        async Task<double> ReopenMedianAsync(ScoreEntry entry, List<double> samples)
+        {
+            for (var cycle = 0; cycle < 3; cycle++)
+            {
+                // A real reopen: opening the piece that is already open loads nothing.
+                if (other is not null)
+                {
+                    SoakStep(Path.GetFileNameWithoutExtension(other.Path), "open between reopens", 60_000);
+                    OpenPractice(other);
+                    await PerfWait(() => Equals(_selection.CurrentKey, other) && !_selection.Loading, 60_000);
+                }
+
+                await SoakPieceAsync(entry);
+                samples.Add(SoakMemoryMb());
+            }
+
+            return samples.Order().ElementAt(1);
+        }
         var opened = new List<(string Title, WeakReference Score, WeakReference Timeline, WeakReference Session)>();
         static IEnumerable<(string What, object? Target)> Held(List<(string Title, WeakReference Score, WeakReference Timeline, WeakReference Session)> all) =>
             all.SelectMany(o => new[] { ($"{o.Title}'s score", o.Score.Target), ($"{o.Title}'s timeline", o.Timeline.Target), ($"{o.Title}'s practice", o.Session.Target) })
@@ -104,6 +124,7 @@ public sealed partial class MainWindow
                 ["firstPieceAgainMemoryMb"] = againMb,
                 ["firstPieceAgainManagedMb"] = againManagedMb,
                 ["baselineMb"] = baselineMb,
+                ["baselineCyclesMb"] = baselineCyclesMb.ToArray(),
                 ["cyclesMb"] = cyclesMb.ToArray(),
                 ["cyclesMedianMb"] = cyclesMedianMb,
                 ["error"] = error,
@@ -150,11 +171,12 @@ public sealed partial class MainWindow
             if (entries.Count > 0)
             {
                 var largest = entries.MaxBy(e => File.Exists(e.Path) ? new FileInfo(e.Path).Length : 0)!;
+                other = entries.Skip(1).MinBy(e => File.Exists(e.Path) ? new FileInfo(e.Path).Length : 0);
                 await SoakPieceAsync(entries[0]);
                 await SoakPieceAsync(largest);
                 await SoakPieceAsync(entries[0]);
-                baselineMb = GateMb();
-                _log.Info($"Soak baseline after warm-up (largest {largest.Title}): {baselineMb} MB managed + private");
+                baselineMb = await ReopenMedianAsync(entries[0], baselineCyclesMb);
+                _log.Info($"Soak baseline after warm-up (largest {largest.Title}): {baselineMb} MB private (median of 3)");
             }
 
             foreach (var entry in entries)
@@ -176,13 +198,7 @@ public sealed partial class MainWindow
 
             if (entries.Count > 0)
             {
-                for (var cycle = 0; cycle < 3; cycle++)
-                {
-                    await SoakPieceAsync(entries[0]);
-                    cyclesMb.Add(GateMb());
-                }
-
-                cyclesMedianMb = cyclesMb.Order().ElementAt(1);
+                cyclesMedianMb = await ReopenMedianAsync(entries[0], cyclesMb);
                 againMb = SoakMemoryMb();
                 againManagedMb = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1);
                 var held = Held(opened).Where(h => !ReferenceEquals(h.Target, _score) && !ReferenceEquals(h.Target, _session)
@@ -190,7 +206,7 @@ public sealed partial class MainWindow
                 _log.Info($"Soak {entries[0].Title} again: {againManagedMb} MB managed, {againMb} MB private, {held.Count} closed pieces held");
                 if (cyclesMedianMb > baselineMb * 1.5)
                 {
-                    failure = $"memory with the first piece open again is {cyclesMedianMb} MB (median of 3), over 1.5× the {baselineMb} MB baseline after warm-up";
+                    failure = $"private bytes with the first piece open again are {cyclesMedianMb} MB (median of 3), over 1.5× the {baselineMb} MB baseline after warm-up";
                 }
                 else if (held.Count > 0)
                 {

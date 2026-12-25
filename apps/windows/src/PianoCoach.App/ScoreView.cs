@@ -781,25 +781,41 @@ public sealed partial class ScoreView : UserControl
 
         // A note on a known page is looked for there only (a miss costs Win2D an exception per page).
         IEnumerable<CanvasSvgDocument> docs = _measureOf.TryGetValue(id, out var at) && at.Page < _documents.Count ? [_documents[at.Page]] : _documents;
-        foreach (var doc in docs)
+        try
         {
-            if (Find(doc, id) is not { } element)
+            foreach (var doc in docs)
             {
-                continue;
-            }
+                if (Find(doc, id) is not { } element)
+                {
+                    continue;
+                }
 
-            if (color is { } c)
-            {
-                element.SetColorAttribute("fill", c);
-                element.SetColorAttribute("stroke", c);
-            }
-            else
-            {
-                element.RemoveAttribute("fill");
-                element.RemoveAttribute("stroke");
+                if (color is { } c)
+                {
+                    element.SetColorAttribute("fill", c);
+                    element.SetColorAttribute("stroke", c);
+                }
+                else
+                {
+                    element.RemoveAttribute("fill");
+                    element.RemoveAttribute("stroke");
+                }
             }
         }
+        catch (System.Runtime.InteropServices.COMException ex) when (DeviceGone(ex.HResult))
+        {
+            // The device was lost (a locked desktop, a driver reset) before Win2D re-created it: the colours are kept in
+            // _colors and applied to the documents parsed for the new device. Note feedback must not throw from here.
+            AppLog.Current.Info($"Score colour not applied, the graphics device is gone (0x{ex.HResult:X8}); redrawing");
+            _documents = null;
+            DropParse();
+            ScheduleRender();
+        }
     }
+
+    private static bool DeviceGone(int hr) =>
+        hr is unchecked((int)0x8000FFFF) or unchecked((int)0x887A0005) or unchecked((int)0x887A0006) or unchecked((int)0x887A0007)
+            or unchecked((int)0x8899000C);
 
     // Win2D throws E_INVALIDARG instead of returning null when the id is on another page.
     private static CanvasSvgNamedElement? Find(CanvasSvgDocument doc, string id)
