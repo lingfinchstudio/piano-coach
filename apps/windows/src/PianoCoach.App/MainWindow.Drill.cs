@@ -18,7 +18,7 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static readonly Color DrillWrongColor = Color.FromArgb(255, 0xC4, 0x2B, 0x1C);
+    private static Color DrillWrongColor => ThemeTokens.Fixed("PcScoreErrInkColor");
     private const int DrillRightMs = 300;
     private const int DrillWrongMs = 600;
 

@@ -111,13 +111,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>One measure: each event a mark at its beat, above the line when early, below when late, on it when on time, hollow when missed.</summary>
-    private static Grid RhythmRow(RhythmMeasure row, int index)
+    private Grid RhythmRow(RhythmMeasure row, int index)
     {
         var grid = new Grid { ColumnSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RhythmRowWidth) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var secondary = ThemeTokens.Brush("PcSecondaryTextColor", Root);
         var label = new TextBlock
         {
             Text = $"m{row.Measure}{(row.Occurrence > 1 ? $" ({row.Occurrence})" : "")}",
@@ -135,12 +135,12 @@ public sealed partial class MainWindow
         foreach (var m in row.Marks)
         {
             const double size = 8;
-            var brush = (Brush)Application.Current.Resources[m.Grade switch
+            var brush = ThemeTokens.Brush(m.Grade switch
             {
-                TempoGrade.OnTime => "SystemFillColorSuccessBrush",
-                TempoGrade.Missed => "SystemFillColorCriticalBrush",
-                _ => "SystemFillColorCautionBrush",
-            }];
+                TempoGrade.OnTime => "PcOkColor",
+                TempoGrade.Missed => "PcErrColor",
+                _ => "PcTimingColor",
+            }, Root);
             var dot = new Ellipse
             {
                 Width = size,

@@ -56,7 +56,7 @@ public sealed partial class MainWindow
     private void InitFingering()
     {
         _fingering = LoadFingering(DisplayFile);
-        FingeringBox.ItemsSource = new[] { "关 · Off", "关键音 · Key notes", "全部 · All" };
+        FingeringBox.ItemsSource = new[] { "Off", "Key notes", "All" };
         ShowFingeringChoice();
         FingeringBox.SelectionChanged += (_, _) => SetFingering((FingeringDisplay)Math.Max(0, FingeringBox.SelectedIndex));
         foreach (var (item, i) in FingeringItems.Select((item, i) => (item, i)))

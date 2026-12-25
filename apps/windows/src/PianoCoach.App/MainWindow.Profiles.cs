@@ -189,9 +189,9 @@ public sealed partial class MainWindow
 
         var s = ProfileProgress.Summarize(_entries, DateOnly.FromDateTime(DateTime.Now), TimeZoneInfo.Local);
         var minutes = Math.Floor(s.Today.TotalMinutes);
-        TodayText.Text = $"{minutes:0} / {p.DailyGoalMinutes} 分钟";
+        TodayText.Text = $"{minutes:0} / {p.DailyGoalMinutes} min";
         TodayProgress.Value = p.DailyGoalMinutes > 0 ? Math.Min(1, minutes / p.DailyGoalMinutes) : 0;
-        TodayDetails.Text = (minutes >= p.DailyGoalMinutes ? "今天的目标完成了 · " : "") + $"本周 {s.DaysThisWeek} 天" + (s.Streak > 0 ? $" · 连续 {s.Streak} 天" : "");
+        TodayDetails.Text = (minutes >= p.DailyGoalMinutes ? "Goal reached today · " : "") + $"{Days(s.DaysThisWeek)} this week" + (s.Streak > 0 ? $" · {s.Streak}-day streak" : "");
         AutomationProperties.SetName(TodayText, $"Today {minutes:0} of {p.DailyGoalMinutes} min{(minutes >= p.DailyGoalMinutes ? ", goal reached" : "")}" +
             (s.Streak > 0 ? $" · {s.Streak}-day streak" : ""));
         RefreshRecords(s);
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
         var stars = Stars.For(entry);
         var before = Stars.Best(_entries, entry.ScoreId);
         LastResultText.Text += $" {Stars.Text(stars)}" + (stars > before && before > 0 ? " New best!" : "");
-        ReportStars.Text = Stars.Text(stars) + (stars > before && before > 0 ? "  新纪录 · New best" : "");
+        ReportStars.Text = Stars.Text(stars) + (stars > before && before > 0 ? "  New best" : "");
         ReportStars.Visibility = Visibility.Visible;
     }
 
@@ -447,7 +447,7 @@ public sealed partial class MainWindow
                         list, name,
                         new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, add, delete } },
                         status,
-                        new TextBlock { Text = "练习记录 · Progress", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                        new TextBlock { Text = "Progress", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
                         progress,
                     },
                 },

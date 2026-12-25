@@ -18,11 +18,13 @@ namespace PianoCoach.App;
 [SuppressMessage("Design", "CA1001", Justification = "A WinUI window is not disposed; its Closed handler disposes these fields.")]
 public sealed partial class MainWindow : Window
 {
-    private static readonly Color CurrentColor = Color.FromArgb(255, 0, 120, 215);
-    private static readonly Color DemoColor = Colors.DarkOrange;
-    private static readonly Color MatchedKey = Colors.LightGreen;
-    private static readonly Color ExpectedKey = Color.FromArgb(255, 150, 200, 255);
-    private static readonly Color WrongKey = Color.FromArgb(255, 235, 80, 80);
+    // The score and keyboard colours (Theme.xaml): the score is on a white surface in every theme.
+    private static Color CurrentColor => ThemeTokens.Fixed("PcScoreAccentInkColor");
+    private static Color DemoColor => ThemeTokens.Fixed("PcScoreTimingColor");
+    private static Color DemoKeyColor => ThemeTokens.Fixed("PcKeyDemoColor");
+    private static Color MatchedKey => ThemeTokens.Fixed("PcKeyMatchedColor");
+    private static Color ExpectedKey => ThemeTokens.Fixed("PcKeyExpectedColor");
+    private static Color WrongKey => ThemeTokens.Fixed("PcKeyWrongColor");
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly MidiInputService _input = new();
@@ -1325,7 +1327,7 @@ public sealed partial class MainWindow : Window
 
             foreach (var p in _demoPitches)
             {
-                keys[p] = DemoColor;
+                keys[p] = DemoKeyColor;
             }
 
             follow = _demoFollowId;
@@ -2245,15 +2247,15 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void ShowOpenFailed(ScoreEntry entry, string cause)
     {
-        Show(InfoBarSeverity.Error, "这首曲子打不开 · This piece can't be opened", $"{entry.Title}: {cause}");
-        var again = new Button { Content = "重试 · Try again" };
+        Show(InfoBarSeverity.Error, "This piece can't be opened", $"{entry.Title}: {cause}");
+        var again = new Button { Content = "Try again" };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
         again.Click += (_, _) =>
         {
             Notice.IsOpen = false;
             ScoreBox.SelectedItem = entry;
         };
-        var back = new Button { Content = "返回 · Back" };
+        var back = new Button { Content = "Back" };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(back, "NoticeBack");
         back.Click += (_, _) =>
         {
@@ -2351,7 +2353,7 @@ public sealed partial class MainWindow : Window
                         : "This copy: " + verovioSource,
                     TextWrapping = TextWrapping.Wrap,
                     IsTextSelectionEnabled = true,
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Foreground = ThemeTokens.Brush("PcSecondaryTextColor", Root),
                 });
 
                 var notices = new Expander

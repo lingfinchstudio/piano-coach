@@ -23,7 +23,7 @@ public sealed partial class DrillStaff : UserControl
     private const int PageWidth = 500;
     private const double MaxScale = 2.6;
 
-    private readonly CanvasControl _canvas = new() { ClearColor = Colors.White };
+    private readonly CanvasControl _canvas = new() { ClearColor = ThemeTokens.Fixed("PcScoreSurfaceColor") };
     private SvgForDirect2D.Page? _page;
     private CanvasSvgDocument? _document;
     private Rect _crop;

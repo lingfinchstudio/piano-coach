@@ -20,8 +20,8 @@ public sealed partial class MainWindow
 {
     private const string SightStopped = "The excerpt stopped. Nothing was saved.";
 
-    private static readonly Color SightWrongColor = Color.FromArgb(255, 0xC4, 0x2B, 0x1C);
-    private static readonly Color SightMissedColor = Color.FromArgb(255, 0xE0, 0x6C, 0x00);
+    private static Color SightWrongColor => ThemeTokens.Fixed("PcScoreErrInkColor");
+    private static Color SightMissedColor => ThemeTokens.Fixed("PcScoreTimingColor");
 
     private readonly Dictionary<string, SightStore> _sightStores = [];
     private readonly SightReads _sightReads = new();

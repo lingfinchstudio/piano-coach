@@ -26,7 +26,7 @@ public sealed partial class ScoreView : UserControl
         ZoomMode = ZoomMode.Enabled,
     };
     // Virtual: a long score is taller than the largest bitmap a CanvasControl can hold.
-    private readonly CanvasVirtualControl _canvas = new() { ClearColor = Colors.White };
+    private readonly CanvasVirtualControl _canvas = new() { ClearColor = ThemeTokens.Fixed("PcScoreSurfaceColor") };
     private readonly Dictionary<string, Color> _colors = [];
     private IReadOnlyList<SvgForDirect2D.Page> _pages = [];
     private List<CanvasSvgDocument>? _documents;
@@ -189,10 +189,10 @@ public sealed partial class ScoreView : UserControl
         }
     }
 
-    public Color MeasureColor { get; set; } = Color.FromArgb(0x40, 0x1E, 0x90, 0xFF);
+    public Color MeasureColor { get; set; } = ThemeTokens.Fixed("PcScoreAccentInkColor") with { A = 0x40 };
 
     /// <summary>The light tint of mistake hotspot measures (R10.6), distinct from the current measure.</summary>
-    public Color TintColor { get; set; } = Color.FromArgb(0x30, 0xE8, 0x9A, 0x2C);
+    public Color TintColor { get; set; } = ThemeTokens.Fixed("PcScoreTimingColor") with { A = 0x30 };
 
     private IReadOnlyList<string> _tintNotes = [];
 

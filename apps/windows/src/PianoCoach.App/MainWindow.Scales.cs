@@ -83,7 +83,7 @@ public sealed partial class MainWindow
                 FontSize = 10,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"],
+                Foreground = ThemeTokens.Brush("PcAccentTextColor", Root),
             });
         }
 

@@ -451,7 +451,7 @@ public sealed partial class MainWindow
             PracticeBack.Visibility = Shown(!running);
         }
 
-        ReportAgain.Content = !performing ? "再来一次 · Again" : _perf!.Sight is null ? "Perform again" : "Next excerpt";
+        ReportAgain.Content = !performing ? "Again" : _perf!.Sight is null ? "Perform again" : "Next excerpt";
         var sight = performing && _perf!.Sight is not null;
         ReportListen.Visibility = Shown(sight && stage == PerformStage.Finished);
         SightMetronome.Visibility = Shown(sight && stage == PerformStage.Ready);

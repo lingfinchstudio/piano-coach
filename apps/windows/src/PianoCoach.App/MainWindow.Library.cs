@@ -14,10 +14,11 @@ namespace PianoCoach.App;
 public sealed partial class MainWindow
 {
     private static readonly (PieceLength Length, string Label)[] LengthChips =
-        [(PieceLength.Short, "短 Short (< 1 min)"), (PieceLength.Medium, "中 Medium (1–3 min)"), (PieceLength.Long, "长 Long (> 3 min)")];
+        [(PieceLength.Short, "Short (< 1 min)"), (PieceLength.Medium, "Medium (1–3 min)"), (PieceLength.Long, "Long (> 3 min)")];
 
+    /// <summary>A level in the app language (docs/ux.md Language): "1 Starter", or "Unrated" for none.</summary>
     private string LevelName(int? level) =>
-        _catalog?.Level(level) is { } l ? $"{l.Level} {l.Name.Zh} {l.Name.En}" : "未分级 Unrated";
+        _catalog?.Level(level) is { } l ? $"{l.Level} {l.Name.En}" : "Unrated";
 
     private static string LengthName(PieceLength length) => length switch
     {
@@ -36,7 +37,7 @@ public sealed partial class MainWindow
 
     private Action? _refreshLibrary;
 
-    /// <summary>Shows 曲库: built once, then refreshed for the current scores and this profile's history.</summary>
+    /// <summary>Shows the Library: built once, then refreshed for the current scores and this profile's history.</summary>
     private void ShowLibrary()
     {
         if (_refreshLibrary is null)
@@ -55,16 +56,16 @@ public sealed partial class MainWindow
             return;
         }
 
-        var search = new TextBox { Header = "Search", PlaceholderText = "中文, English or pinyin (mlh = 茉莉花)", MinWidth = 300 };
+        var search = new TextBox { Header = "Search", PlaceholderText = "Title in Chinese or English, or pinyin (mlh)", MinWidth = 300 };
         AutomationProperties.SetAutomationId(search, "LibrarySearch");
         var level = new ComboBox { Header = "Level", MinWidth = 200 };
         level.Items.Add("All levels");
         foreach (var l in catalog.Levels)
         {
-            level.Items.Add($"{l.Level} {l.Name.Zh} {l.Name.En}");
+            level.Items.Add(LevelName(l.Level));
         }
 
-        level.Items.Add("未分级 Unrated");
+        level.Items.Add(LevelName(null));
         level.SelectedIndex = 0;
         AutomationProperties.SetAutomationId(level, "LibraryLevel");
         var sort = new ComboBox { Header = "Sort", MinWidth = 160, ItemsSource = new[] { "Level", "Title", "Recently practised" }, SelectedIndex = 0 };
@@ -119,17 +120,17 @@ public sealed partial class MainWindow
 
         foreach (var facet in catalog.Facets)
         {
-            AddChipRow($"{facet.Label.Zh} {facet.Label.En}", facet.Values.Select(v => ($"Tag-{v.Key}", $"{v.Value.Zh} {v.Value.En}",
+            AddChipRow(facet.Label.En, facet.Values.Select(v => ($"Tag-{v.Key}", v.Value.En,
                 (Action<bool>)(on => { _ = on ? tags.Add(v.Key) : tags.Remove(v.Key); Refresh(); }))));
         }
 
-        AddChipRow("长度 Length", LengthChips.Select(c => ($"Length-{c.Length}", c.Label,
+        AddChipRow("Length", LengthChips.Select(c => ($"Length-{c.Length}", c.Label,
             (Action<bool>)(on => { _ = on ? lengths.Add(c.Length) : lengths.Remove(c.Length); Refresh(); }))));
 
         search.TextChanged += (_, _) => Refresh();
         level.SelectionChanged += (_, _) => Refresh();
         sort.SelectionChanged += (_, _) => Refresh();
-        var open = new Button { Content = "打开 · Open", Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = false };
+        var open = new Button { Content = "Open", Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = false };
         AutomationProperties.SetAutomationId(open, "LibraryOpen");
         AutomationProperties.SetName(open, "Open selected piece");
         // docs/ux.md Library: a "+" menu for import (MusicXML, image/PDF through OMR).
@@ -146,7 +147,7 @@ public sealed partial class MainWindow
         var add = new Button { Content = new FontIcon { Glyph = "\uE710", FontSize = 14 }, Flyout = importMenu, Padding = new Thickness(10, 7, 10, 7) };
         AutomationProperties.SetAutomationId(add, "LibraryAdd");
         AutomationProperties.SetName(add, "Add a score");
-        ToolTipService.SetToolTip(add, "添加曲谱 · Add a score");
+        ToolTipService.SetToolTip(add, "Add a score");
         list.SelectionChanged += (_, _) => open.IsEnabled = list.SelectedItem is not null;
         list.ItemClick += (_, a) =>
         {
@@ -204,7 +205,7 @@ public sealed partial class MainWindow
     /// <summary>A list row: English title large, Chinese under it, the composer, and level, key, metre and length.</summary>
     private StackPanel LibraryRow(Piece piece, ScoreEntry entry)
     {
-        var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var secondary = ThemeTokens.Brush("PcSecondaryTextColor", Root);
         var panel = new StackPanel { Spacing = 1, Padding = new Thickness(0, 4, 0, 6), Tag = entry };
         panel.Children.Add(new TextBlock { Text = piece.Title.En, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         if (piece.Title.Zh != piece.Title.En)

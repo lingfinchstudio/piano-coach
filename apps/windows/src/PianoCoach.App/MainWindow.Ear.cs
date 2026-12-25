@@ -379,7 +379,7 @@ public sealed partial class MainWindow
         DrillLevelText.Text = $"Level {d.Level} · {EarLevels.Name(d.Level)}";
         DrillStats.Text = $"{d.Answered} of {EarPhrases}";
         DrillTime.Value = (double)d.Answered / EarPhrases;
-        EarStatus.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black);
+        EarStatus.Foreground = new SolidColorBrush(ThemeTokens.Fixed("PcScoreInkColor"));
         EarStatus.Text = d.Phrase is null ? "" : _earPlaying ? "Listen…" : d.Answering ? "Your turn" : "Stopped · Replay to hear it";
         EarCount.Text = d.Answering && d.Count > 0 ? $"{d.Count} of {d.Phrase!.Pitches.Count}" : "";
         EarReplay.IsEnabled = d.Phrase is not null && !_earPlaying;

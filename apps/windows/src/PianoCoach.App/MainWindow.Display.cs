@@ -7,7 +7,7 @@ using PianoCoach.Score;
 
 namespace PianoCoach.App;
 
-/// <summary>设置 › Display (docs/ux.md): the app's theme (saved for the app) and this profile's score zoom.</summary>
+/// <summary>Settings › Display (docs/ux.md): the app's theme (saved for the app) and this profile's score zoom.</summary>
 public sealed partial class MainWindow
 {
     private static readonly ElementTheme[] Themes = [ElementTheme.Default, ElementTheme.Light, ElementTheme.Dark];
@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private void InitDisplay()
     {
         _syncingDisplay = true;
-        ThemeBox.ItemsSource = new[] { "跟随系统 · System", "浅色 · Light", "深色 · Dark" };
+        ThemeBox.ItemsSource = new[] { "System", "Light", "Dark" };
         ZoomDefaultBox.ItemsSource = ScoreZoom.Steps.Select(s => $"{s}%").ToList();
         var (saved, problem) = LoadTheme(DisplayFile);
         if (problem is not null)

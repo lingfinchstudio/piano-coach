@@ -355,11 +355,11 @@ public sealed partial class MainWindow
                 return b;
             }
 
-            Add("TakePlay", "播放 · Play", "Play", (_, _) => PlayTakeFromDetail(take, compare: false));
-            Add("TakeCompare", "对比 · Compare", "Compare", (_, _) => PlayTakeFromDetail(take, compare: true));
+            Add("TakePlay", "Play", "Play", (_, _) => PlayTakeFromDetail(take, compare: false));
+            Add("TakeCompare", "Compare", "Compare", (_, _) => PlayTakeFromDetail(take, compare: true));
             Add("TakeKeep", take.Kept ? "★" : "☆", take.Kept ? "Kept" : "Keep", (_, _) => _ = KeepTakeAsync(take, !take.Kept));
-            Add("TakeExport", "导出 · Export", "Export", (_, _) => _ = ExportTakeAsync(take));
-            Add("TakeDelete", "删除 · Delete", "Delete", (_, _) => _ = ChangeTakesAsync(take, s => s.DeleteAsync(take.ScoreId, take.Id), "Could not delete the take"));
+            Add("TakeExport", "Export", "Export", (_, _) => _ = ExportTakeAsync(take));
+            Add("TakeDelete", "Delete", "Delete", (_, _) => _ = ChangeTakesAsync(take, s => s.DeleteAsync(take.ScoreId, take.Id), "Could not delete the take"));
             row.Children.Add(buttons);
             DetailTakes.Children.Add(row);
         }

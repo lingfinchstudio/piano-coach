@@ -1170,9 +1170,9 @@ public sealed partial class MainWindow
     /// </summary>
     private sealed class ImportForm
     {
-        private readonly TextBox _zh = new() { Header = "中文标题 · Chinese title", PlaceholderText = "小星星" };
+        private readonly TextBox _zh = new() { Header = "Chinese title", PlaceholderText = "小星星" };
         private readonly TextBox _en = new() { Header = "English title" };
-        private readonly TextBox _composerZh = new() { Header = "作曲 · Composer (Chinese)" };
+        private readonly TextBox _composerZh = new() { Header = "Composer in Chinese" };
         private readonly TextBox _composerEn = new() { Header = "Composer", PlaceholderText = "Traditional" };
         private readonly ComboBox _level = new() { Header = "Level", MinWidth = 160 };
         private readonly TextBox _tags = new() { Header = "Tags", PlaceholderText = "folk, hands-together", MinWidth = 340 };
@@ -1181,7 +1181,7 @@ public sealed partial class MainWindow
         {
             Fill(_zh, _en, title);
             Fill(_composerZh, _composerEn, composer);
-            _level.Items.Add("未分级 · Unrated");
+            _level.Items.Add("Unrated");
             for (var l = 1; l <= 6; l++)
             {
                 _level.Items.Add(string.Create(CultureInfo.InvariantCulture, $"{l}"));

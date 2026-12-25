@@ -58,7 +58,7 @@ public sealed partial class MainWindow
     {
         if (ScoreBox.SelectedItem is not ScoreEntry entry)
         {
-            DetailTitle.Text = "曲库还没有曲子";
+            DetailTitle.Text = "The library has no pieces yet";
             DetailSubtitle.Text = DetailComposer.Text = DetailMeta.Text = DetailBest.Text = DetailAttribution.Text = "";
             DetailStart.IsEnabled = DetailListen.IsEnabled = false;
             SyncDetailPerform();
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
 
         DetailMeta.Text = string.Join(" · ", meta);
         var best = Stars.Best(_entries, ScoreIdOf(entry));
-        DetailBest.Text = best > 0 ? $"最佳 {Stars.Text(best)}" : "还没有练过 · Not practised yet";
+        DetailBest.Text = best > 0 ? $"Best {Stars.Text(best)}" : "Not practised yet";
         AutomationProperties.SetName(DetailBest, best > 0 ? $"Best: {best} stars" : "Not practised yet");
         DetailAttribution.Text = entry.Attribution ?? "";
         DetailAttribution.Visibility = Shown(entry.Attribution is not null);
@@ -219,7 +219,7 @@ public sealed partial class MainWindow
         var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         if (_connectedDevice is null && DeviceBox.SelectedItem is MidiDeviceEntry last)
         {
-            var reconnect = new Button { Content = $"连接 · Connect {last}", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            var reconnect = new Button { Content = $"Connect {last}", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
             AutomationProperties.SetAutomationId(reconnect, "DevicePillConnect");
             reconnect.Click += (_, a) =>
             {
@@ -230,7 +230,7 @@ public sealed partial class MainWindow
             buttons.Children.Add(reconnect);
         }
 
-        var choose = new Button { Content = "选择设备… · Choose device" };
+        var choose = new Button { Content = "Choose device…" };
         AutomationProperties.SetAutomationId(choose, "DevicePillChoose");
         choose.Click += (_, _) =>
         {

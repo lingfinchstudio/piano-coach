@@ -24,16 +24,16 @@
        only; switching back shows none of its sessions; Profiles shows each profile's practice; a profile is renamed and
        deleted (second click); after a restart (in the dark theme) the app starts on the picker.
    10. Note reading drill (W38): a set left early keeps nothing; "Fake piano, reads notes" answers a short set (one miss,
-       then right) that climbs to Bass; Again starts at Bass; the summary, Home and 记录 show the saved set, which is the profile's only.
+       then right) that climbs to Bass; Again starts at Bass; the summary, Home and History show the saved set, which is the profile's only.
    11. Finding keys (W39): "Fake piano, finds keys" answers a short set of named keys in large type (one miss, then right)
-       that climbs to Black-key groups; Again starts there; the summary, Home and 记录 show it apart from note reading, and
+       that climbs to Black-key groups; Again starts there; the summary, Home and History show it apart from note reading, and
        another profile has none.
    11b. Play it back (W42, docs/ux.md "Play it back"): "Fake piano, plays it back" hears each phrase on its MIDI in, plays
        one wrong key in the first, then every phrase right; each phrase ends with sustain off and All Notes Off; the
-       summary, Home and 记录 show the set, and another profile has none.
+       summary, Home and History show the set, and another profile has none.
    11c. Intervals and chords (W45, docs/ux.md "Intervals and chords"): "Fake piano, hears intervals" answers each prompt
        once it heard it, one wrong key in the first, then every prompt right; the summary names the missed interval; Home
-       and 记录 show the set, another profile has none, and a locked intervals file is never taken for no sets.
+       and History show the set, another profile has none, and a locked intervals file is never taken for no sets.
    12. Takes (W40, docs/ux.md "Record and compare"): the goal-reached practice of step 2 offers its last pass; Play my take
        plays it as "Your take"; Keep stars it; the piece's page lists it under Takes; Export writes a MIDI file
        (PIANOCOACH_EXPORT_DIR, test mode only); Compare plays the take, then the demo.
@@ -251,7 +251,7 @@ function Go-Page([string]$Page) {
         if ($resume) { $resume.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
         else {
             Go-Page 'Home'
-            $continue = Wait-Until { $c = Find-Once 'HomeContinue'; if ($c -and $c.Current.IsEnabled) { $c } } 30 'Continue on 首页'
+            $continue = Wait-Until { $c = Find-Once 'HomeContinue'; if ($c -and $c.Current.IsEnabled) { $c } } 30 'Continue on Home'
             $continue.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         }
     }
@@ -373,7 +373,7 @@ function Saved-History {
 function Set-Text([string]$Id, [string]$Value) {
     (Wait-Until { Find $Id } 15 "text box $Id").GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Value)
 }
-# Shows 记录 with the history list (for the screenshots).
+# Shows History with the history list (for the screenshots).
 function Show-History {
     Find 'HistoryList' | Out-Null
     Start-Sleep -Milliseconds 500
@@ -598,13 +598,13 @@ try {
     Click 'DemoButton'
     Wait-Until { Find-Once 'ReportMeasures' } 30 'the report after Compare is stopped' | Out-Null
     Click 'ReportMeasures'
-    $chip = Wait-Until { $t = Text 'PracticeChip'; if ($t -like '*小节*') { $t } } 15 'the section of the mistakes'
+    $chip = Wait-Until { $t = Text 'PracticeChip'; if ($t -like '*m. *') { $t } } 15 'the section of the mistakes'
     $from = [Math]::Max(1, $worst - 1)
-    Check (-not (Find-Once 'ReportTitle') -and ($chip -like "*第 $from–$worst 小节*" -or $chip -like "*第 $from–$($worst + 1) 小节*")) "Practise these measures closes the report and practises measure $worst with one on each side: $chip"
+    Check (-not (Find-Once 'ReportTitle') -and ($chip -like "*m. $from–$worst*" -or $chip -like "*m. $from–$($worst + 1)*")) "Practise these measures closes the report and practises measure $worst with one on each side: $chip"
     $cleared = Wait-Until { $h = (Find 'ScoreScroller').Current.HelpText; if ($h -match '; 0 measures tinted') { $h } } 10 'the tint to clear'
     Check ([bool]$cleared) 'the hotspot tint clears when practice starts'
     (Find 'SectionCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-    Wait-Until { ((Text 'ProgressText') -like 'Pass 1*') -and ((Text 'PracticeChip') -like '*整首*') } 15 'the whole piece again' | Out-Null
+    Wait-Until { ((Text 'ProgressText') -like 'Pass 1*') -and ((Text 'PracticeChip') -like '*Whole piece*') } 15 'the whole piece again' | Out-Null
     # Opening the settings chip pauses the practice; closing it resumes.
     Open-Flyout 'PracticeChip'
     $paused = Wait-Until { $p = Find-Once 'PauseButton'; if ($p -and $p.Current.Name -eq 'Resume' -and (Find-Once 'HandsBox')) { $true } } 10 'the practice to pause while the settings are open'
@@ -662,8 +662,8 @@ try {
     $off = Saved-Fingering 'off'
     Shot 'fingering-off' 1500
     $boxOff = (Find 'FingeringBox').GetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection()[0].Current.Name
-    Check ($off -and $boxOff -eq '关 · Off') "the ⋯ menu turns fingering off, saves it and Settings › Display shows it ($boxOff)"
-    Select-Item 'FingeringBox' '全部 · All'
+    Check ($off -and $boxOff -eq 'Off') "the ⋯ menu turns fingering off, saves it and Settings › Display shows it ($boxOff)"
+    Select-Item 'FingeringBox' 'All'
     $all = Saved-Fingering 'all'
     Go-Page 'PracticeMenu'
     $menuAll = (Find-Once 'FingeringAllItem').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
@@ -811,7 +811,7 @@ try {
     Shot '5-reconnected'
 
     # 5b. ST-6: the piano drops mid-pass. The practice pauses where it is (pass, streak and position kept) and the notice
-    # offers Reconnect and 用屏幕键盘继续, which resumes the same pass on the on-screen keyboard.
+    # offers Reconnect and Continue on screen keyboard, which resumes the same pass on the on-screen keyboard.
     if ((Find 'PauseButton').Current.Name -eq 'Resume') { (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to run' | Out-Null
     Click 'RestartButton'
@@ -825,14 +825,14 @@ try {
     $paused = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 2 "the practice to pause on the loss (progress: $(Text 'ProgressText'))"
     $kept = Text 'ProgressText'
     Check ($paused -and $kept -notmatch '^$') "a piano lost mid-pass pauses the practice: $kept"
-    Check ([bool](Find-Once 'NoticeReconnect') -and [bool](Find-Once 'NoticeKeyboard')) 'the loss notice offers 重新连接 and 用屏幕键盘继续'
+    Check ([bool](Find-Once 'NoticeReconnect') -and [bool](Find-Once 'NoticeKeyboard')) 'the loss notice offers Reconnect and Continue on screen keyboard'
     Start-Sleep 1
     Check ((Text 'ProgressText') -eq $kept) 'nothing moves while paused for the loss'
     Shot '5b-lost-mid-pass'
     Click 'NoticeKeyboard'
     $resumed = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 5 'the practice to resume on the screen keyboard'
     $after = Text 'ProgressText'
-    Check ($resumed -and (Find 'KeyboardToggle').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' -and $after -eq ($kept -replace ' · paused$', '')) "用屏幕键盘继续 resumes the same pass on the on-screen keyboard: $after"
+    Check ($resumed -and (Find 'KeyboardToggle').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On' -and $after -eq ($kept -replace ' · paused$', '')) "Continue on screen keyboard resumes the same pass on the on-screen keyboard: $after"
     (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 10 'the practice to pause' | Out-Null
 
@@ -971,7 +971,7 @@ try {
     Check ($chunksOff -eq 'Off' -and $inTurn -eq 'In turn') "hands in turn turns chunks off ($chunksOff) and shows the hands as $inTurn"
     Wait-Until { (Text 'ProgressText') -like 'Right hand · 1 of 3 · Pass 1 in progress · clean streak 0/1 · measure 1, beat 1: C4' } 15 'the right-hand stage' | Out-Null
     $chip = (Find 'PracticeChip').Current.Name
-    Check ($chip -like '*左右手轮流*') "the settings chip says hands in turn: $chip"
+    Check ($chip -like '*Hands in turn*') "the settings chip says hands in turn: $chip"
     Type-Keys 'ASDFGHJKKJHGFDSA'
     $left = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Left hand · 2 of 3 · Pass 1 in progress · clean streak 0/1 · measure 1, beat 1: C3') { $t } } 15 'the left-hand stage'
     Check ([bool]$left) "a clean right-hand pass moves on quietly to the left hand, the cursor on its first note: $left / $(Text 'LastResultText')"
@@ -1100,7 +1100,7 @@ try {
     Click 'PrimaryButton'
     Wait-Until { (Score-Items) -notcontains "e2e-nested-$tag (imported)" } 15 'the nested-repeats score to be removed' | Out-Null
 
-    # R8.11 (W15): a long score follows the current measure, pauses following on a manual scroll and resumes on 跟随.
+    # R8.11 (W15): a long score follows the current measure, pauses following on a manual scroll and resumes on Follow.
     $long = Join-Path $work "e2e-follow-$tag.musicxml"
     Copy-Item (Join-Path $fixtures 'scores\fur-elise.musicxml') $long
     Import-File $long
@@ -1124,11 +1124,11 @@ try {
     $scroll.SetScrollPercent(-1, 0)
     $paused = Wait-Until { $b = Find 'FollowButton'; if ($b -and -not $b.Current.IsOffscreen) { $b } } 15 'following to pause after a manual scroll'
     Start-Sleep -Milliseconds 500
-    Check ($paused -and (Scroll-Percent) -le 1) "a manual scroll pauses following and shows 跟随 ($(Scroll-Percent)%)"
+    Check ($paused -and (Scroll-Percent) -le 1) "a manual scroll pauses following and shows Follow ($(Scroll-Percent)%)"
     Shot '7-follow-paused'
     Click 'FollowButton'
     $back = Wait-Until { $v = Scroll-Percent; if ($v -gt 20) { $v } } 15 'the score to return to the current measure'
-    Check ([bool]$back -and (Follow-Hidden)) "跟随 resumes following at the current measure ($back%)"
+    Check ([bool]$back -and (Follow-Hidden)) "Follow resumes following at the current measure ($back%)"
     (Find 'SectionCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Wait-Until { (Text 'ProgressText') -like '*measure 0, beat 1*' } 15 'the whole piece to start at the pickup' | Out-Null
     Click 'DemoButton'
@@ -1183,11 +1183,11 @@ try {
     Check ([bool]$zoomed) 'Settings › Display sets the score zoom'
     Select-Item 'ZoomDefaultBox' '100%'
     Wait-Until { if ((Find 'ScoreScroller').Current.HelpText -match 'zoom 100%') { $true } } 30 'Display zoom back to 100%' | Out-Null
-    Select-Item 'ThemeBox' '深色 · Dark'
+    Select-Item 'ThemeBox' 'Dark'
     $theme = Wait-Until { $j = Get-Content (Join-Path $historyDir 'display.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json; if ($j.theme -eq 'dark') { $j.theme } } 15 'the dark theme to be saved'
     Check ($theme -eq 'dark') 'Settings › Display switches to the dark theme and saves it'
     Shot 'w24-display-dark' 1000
-    Select-Item 'ThemeBox' '跟随系统 · System'
+    Select-Item 'ThemeBox' 'System'
     Wait-Until { (Get-Content (Join-Path $historyDir 'display.json') -Raw | ConvertFrom-Json).theme -eq 'system' } 15 'the system theme to be saved' | Out-Null
     Click 'DeleteScoreItem'
     Click 'PrimaryButton'
@@ -1346,12 +1346,12 @@ try {
         $row = Wait-Until { $r = @(Library-Rows); if ($r.Count -eq 1) { $r[0] } } 10 "'$name' to leave one piece"
         $row.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Click 'LibraryOpen'
-        $notice = Wait-Until { $n = Find-Name '这首曲子打不开 · This piece can''t be opened'; if ($n -and (Find-Once 'NoticeRetry') -and (Find-Once 'NoticeBack')) { $n } } 10 "the can't-open notice for $name"
+        $notice = Wait-Until { $n = Find-Name 'This piece can''t be opened'; if ($n -and (Find-Once 'NoticeRetry') -and (Find-Once 'NoticeBack')) { $n } } 10 "the can't-open notice for $name"
         $why = (Find-Once 'Notice').Current.HelpText
-        Check ([bool]$notice) "$name shows 这首曲子打不开 with 重试 and 返回 within 10 s $why"
+        Check ([bool]$notice) "$name shows This piece can't be opened with Try again and Back within 10 s $why"
         if ($name -eq 'Broken Empty') {
             Click 'NoticeRetry'
-            Wait-Until { Find-Name '这首曲子打不开 · This piece can''t be opened' } 10 'the notice again after Try again' | Out-Null
+            Wait-Until { Find-Name 'This piece can''t be opened' } 10 'the notice again after Try again' | Out-Null
         }
         Click 'NoticeBack'
         Wait-Until { Find-Once 'LibraryList' } 10 "Back to the library after $name" | Out-Null
@@ -1467,7 +1467,7 @@ try {
     Shot '9-tempo-report'
     Click 'DisconnectButton'
     # ST-6 in tempo mode: a piano lost during the count-in, or mid-run, pauses the run where it is (song time stands still)
-    # within 200 ms; 用屏幕键盘继续 resumes it, and Restart makes a new run ready.
+    # within 200 ms; Continue on screen keyboard resumes it, and Restart makes a new run ready.
     foreach ($drop in @(@{ Device = 'Fake piano, drops in the count-in'; When = 'during the tempo count-in' }, @{ Device = 'Fake piano, drops mid-pass'; When = 'mid-run in tempo mode' })) {
         # The report of the last run (finished) or a new run (ready): the dropping piano starts its own run.
         Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*' -and (Find-Once 'PauseButton').Current.Name -ne 'Resume' } 15 "tempo mode before the drop $($drop.When)" | Out-Null
@@ -1482,7 +1482,7 @@ try {
         Check ((Text 'ProgressText') -eq $kept -and (Text 'LastResultText') -eq $result) "nothing moves while the tempo run is paused for the loss $($drop.When): $kept / $result"
         Click 'NoticeKeyboard'
         $resumed = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 5 "the tempo run to resume $($drop.When)"
-        Check ([bool]$resumed) "用屏幕键盘继续 resumes the tempo run lost $($drop.When)"
+        Check ([bool]$resumed) "Continue on screen keyboard resumes the tempo run lost $($drop.When)"
         Click 'RestartButton'
     }
     Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*ready*' } 15 'tempo mode ready after the drops' | Out-Null
@@ -1503,7 +1503,7 @@ try {
     Click 'RestartButton'
     $again = Wait-Until { $i = Text 'TempoInfo'; if ($i -match '^Count-in (\d+) beats · metronome on · (\d+) clicks' -and $Matches[1] -eq $Matches[2]) { $i } } 30 'the count-in after a restart'
     Check ([bool]$again) "a restart counts in again: $again"
-    # ST-6: a piano lost during the wait-mode count-in pauses it within 200 ms and the count-in holds; 用屏幕键盘继续 goes on with it.
+    # ST-6: a piano lost during the wait-mode count-in pauses it within 200 ms and the count-in holds; Continue on screen keyboard goes on with it.
     Select-Device 'Fake piano, drops in the count-in (test)'
     $seen = Lost-Count
     Click 'RestartButton'
@@ -1516,8 +1516,8 @@ try {
     $active = $held -match '^Count-in (\d+) beats \(counting in\) · metronome on · (\d+) clicks' -and [int]$Matches[2] -lt [int]$Matches[1]
     Check ($active -and (Text 'TempoInfo') -eq $held) "the wait-mode count-in is lost part-way and holds while paused for the loss: $held"
     Click 'NoticeKeyboard'
-    $after = Wait-Until { $i = Text 'TempoInfo'; if ($i -match '^Count-in (\d+) beats · metronome on · (\d+) clicks' -and $Matches[1] -eq $Matches[2]) { $i } } 30 'the count-in to go on after 用屏幕键盘继续'
-    Check ([bool]$after) "用屏幕键盘继续 goes on with the wait-mode count-in: $after"
+    $after = Wait-Until { $i = Text 'TempoInfo'; if ($i -match '^Count-in (\d+) beats · metronome on · (\d+) clicks' -and $Matches[1] -eq $Matches[2]) { $i } } 30 'the count-in to go on after Continue on screen keyboard'
+    Check ([bool]$after) "Continue on screen keyboard goes on with the wait-mode count-in: $after"
     (Find 'MetronomeCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Select-Item 'ModeBox' 'Tempo'
     Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*ready*' } 15 'tempo mode again' | Out-Null
@@ -1688,7 +1688,7 @@ try {
             $back = Find-Once 'PracticeBack'
             if ($back) { $back.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 400 }
         }
-        $continue = Wait-Until { $c = Find-Once 'HomeContinue'; if ($c -and $c.Current.IsEnabled) { $c } } 15 'Continue on 首页 after Back'
+        $continue = Wait-Until { $c = Find-Once 'HomeContinue'; if ($c -and $c.Current.IsEnabled) { $c } } 15 'Continue on Home after Back'
         $continue.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         Wait-Until { (Text 'ProgressText') -like '*could not be read. Restart tries again.' } 30 "'$current' practised without its settings" | Out-Null
         $failures = Settings-Failures
@@ -1981,8 +1981,8 @@ try {
     Check ((Text 'DrillLevelText') -eq 'Level 2 · Bass') "Again starts at the level reached ($again)"
     Click 'PracticeBack'
     $drillHome = Wait-Until { $t = Text 'DrillHome'; if ($t -like 'Last set: 86 % · * · Bass') { $t } } 15 'the last set on Home'
-    $records = Wait-Until { $t = Text 'DrillRecords'; if ($t -like '*86 %*Bass*7 answered') { $t } } 15 'the set in 记录'
-    Check $true "Home and 记录 show the set ($drillHome; $records)"
+    $records = Wait-Until { $t = Text 'DrillRecords'; if ($t -like '*86 %*Bass*7 answered') { $t } } 15 'the set in History'
+    Check $true "Home and History show the set ($drillHome; $records)"
     Click 'DisconnectButton'
     Click 'ProfileButton'
     (Wait-Until { Find-Pick 'Mia' } 15 'Mia in the picker').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -2018,8 +2018,8 @@ try {
     Click 'PracticeBack'
     $keysHome = Wait-Until { $t = Text 'KeysHome'; if ($t -like 'Last set: 86 % · * · Black-key groups') { $t } } 15 'the last finding keys set on Home'
     Check ((Text 'DrillHome') -like 'Last set: 86 % · * · Bass') 'the note reading card still shows its own set'
-    $records = Wait-Until { $t = Text 'KeysRecords'; if ($t -like '*86 %*Black-key groups*7 answered') { $t } } 15 'the finding keys set in 记录'
-    Check ((Text 'DrillRecords') -notlike '*Black-key*') "记录 lists it under Finding keys only ($keysHome; $records)"
+    $records = Wait-Until { $t = Text 'KeysRecords'; if ($t -like '*86 %*Black-key groups*7 answered') { $t } } 15 'the finding keys set in History'
+    Check ((Text 'DrillRecords') -notlike '*Black-key*') "History lists it under Finding keys only ($keysHome; $records)"
     Click 'DisconnectButton'
     Click 'ProfileButton'
     (Wait-Until { Find-Pick 'Mia' } 15 'Mia in the picker').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -2059,8 +2059,8 @@ try {
     Check ($sets.Count -eq 1 -and $sets[0].answered -eq 4 -and $sets[0].rightFirstTry -eq 3 -and $sets[0].startLevel -eq 1 -and $sets[0].endLevel -eq 2) 'the finished set is saved to the profile''s ear file'
     Click 'PracticeBack'
     $earHome = Wait-Until { $t = Text 'EarHome'; if ($t -eq 'Last set: 3/4 · Level 2') { $t } } 15 'the last Play it back set on Home'
-    $records = Wait-Until { $t = Text 'EarRecords'; if ($t -like '*3/4 · Level 2*0 replays') { $t } } 15 'the Play it back set in 记录'
-    Check ((Text 'KeysRecords') -notlike '*3/4*') "记录 lists it under Play it back only ($earHome; $records)"
+    $records = Wait-Until { $t = Text 'EarRecords'; if ($t -like '*3/4 · Level 2*0 replays') { $t } } 15 'the Play it back set in History'
+    Check ((Text 'KeysRecords') -notlike '*3/4*') "History lists it under Play it back only ($earHome; $records)"
     Click 'DisconnectButton'
 
     # W45 (docs/ux.md Intervals and chords): the fake piano answers each prompt only once it heard it; it plays one wrong
@@ -2086,8 +2086,8 @@ try {
     Check ($ivSets.Count -eq 1 -and $ivSets[0].answered -eq 4 -and $ivSets[0].rightFirstTry -eq 3 -and $ivSets[0].startLevel -eq 1 -and $ivSets[0].endLevel -eq 2) 'the finished set is saved to the profile''s intervals file'
     Click 'PracticeBack'
     $ivHome = Wait-Until { $t = Text 'IntervalsHome'; if ($t -eq 'Last set: 3/4 · Level 2') { $t } } 15 'the last Intervals and chords set on Home'
-    $ivRecords = Wait-Until { $t = Text 'IntervalsRecords'; if ($t -like '*3/4 · Level 2*0 replays') { $t } } 15 'the Intervals and chords set in 记录'
-    Check (@((Text 'EarRecords') -split "`n").Count -eq 1 -and @($ivRecords -split "`n").Count -eq 1) "记录 lists it under Intervals and chords, apart from Play it back ($ivHome; $ivRecords)"
+    $ivRecords = Wait-Until { $t = Text 'IntervalsRecords'; if ($t -like '*3/4 · Level 2*0 replays') { $t } } 15 'the Intervals and chords set in History'
+    Check (@((Text 'EarRecords') -split "`n").Count -eq 1 -and @($ivRecords -split "`n").Count -eq 1) "History lists it under Intervals and chords, apart from Play it back ($ivHome; $ivRecords)"
     Click 'DisconnectButton'
     Click 'ProfileButton'
     (Wait-Until { Find-Pick 'Mia' } 15 'Mia in the picker').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()

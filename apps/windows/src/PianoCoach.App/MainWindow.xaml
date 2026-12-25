@@ -8,7 +8,7 @@
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
-    <Grid x:Name="Root">
+    <Grid x:Name="Root" Background="{ThemeResource PcBgBrush}">
     <Grid.RowDefinitions>
         <RowDefinition Height="32" />
         <RowDefinition Height="*" />
@@ -25,9 +25,9 @@
     <NavigationView x:Name="Nav" Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
                     OpenPaneLength="200" IsSettingsVisible="True" IsTitleBarAutoPaddingEnabled="False" SelectionChanged="OnNavSelectionChanged">
         <NavigationView.MenuItems>
-            <NavigationViewItem x:Name="NavHome" AutomationProperties.AutomationId="NavHome" Content="首页" Tag="home" Icon="Home" />
-            <NavigationViewItem x:Name="NavLibrary" AutomationProperties.AutomationId="NavLibrary" Content="曲库" Tag="library" Icon="Library" />
-            <NavigationViewItem x:Name="NavRecords" AutomationProperties.AutomationId="NavRecords" Content="记录" Tag="records">
+            <NavigationViewItem x:Name="NavHome" AutomationProperties.AutomationId="NavHome" Content="Home" Tag="home" Icon="Home" />
+            <NavigationViewItem x:Name="NavLibrary" AutomationProperties.AutomationId="NavLibrary" Content="Library" Tag="library" Icon="Library" />
+            <NavigationViewItem x:Name="NavRecords" AutomationProperties.AutomationId="NavRecords" Content="History" Tag="records">
                 <NavigationViewItem.Icon>
                     <FontIcon Glyph="&#xE9D2;" />
                 </NavigationViewItem.Icon>
@@ -48,17 +48,17 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <Button x:Name="PracticeBack" AutomationProperties.AutomationId="PracticeBack" AutomationProperties.Name="Back" Visibility="Collapsed"
-                Click="OnPracticeBack" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="返回 · Back (Esc)">
+                Click="OnPracticeBack" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="Back (Esc)">
             <FontIcon Glyph="&#xE72B;" FontSize="16" />
         </Button>
         <TextBlock x:Name="PageTitle" AutomationProperties.AutomationId="PageTitle" Grid.Column="1" Style="{ThemeResource SubtitleTextBlockStyle}"
-                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="首页" />
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Home" />
         <!-- The note reading drill: its level. -->
         <TextBlock x:Name="DrillLevelText" AutomationProperties.AutomationId="DrillLevelText" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center"
                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
         <!-- The practice settings (docs/ux.md): the chip names them; opening it pauses the practice. -->
         <Button x:Name="PracticeChip" AutomationProperties.AutomationId="PracticeChip" Grid.Column="2" Visibility="Collapsed" CornerRadius="16" Padding="12,5"
-                ToolTipService.ToolTip="练习设置（打开时暂停）· Practice settings (pauses the practice)">
+                ToolTipService.ToolTip="Practice settings (pauses the practice)">
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE9E9;" FontSize="14" />
                 <TextBlock x:Name="PracticeChipText" />
@@ -110,9 +110,9 @@
                             <x:String>100%</x:String>
                         </ComboBox>
                         <TextBlock x:Name="PendingNote" AutomationProperties.AutomationId="PendingNote" Visibility="Collapsed" TextWrapping="Wrap"
-                                   Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="下一遍开始生效 · Changes apply from the next pass" />
-                        <Button x:Name="SettingsDone" AutomationProperties.AutomationId="SettingsDone" Content="继续练习 · Continue" HorizontalAlignment="Right"
+                                   Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource PcSecondaryTextBrush}"
+                                   Text="Changes apply from the next pass" />
+                        <Button x:Name="SettingsDone" AutomationProperties.AutomationId="SettingsDone" Content="Continue" HorizontalAlignment="Right"
                                 Style="{ThemeResource AccentButtonStyle}" Click="OnSettingsDone" />
                     </StackPanel>
                 </Flyout>
@@ -120,21 +120,21 @@
         </Button>
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
             <Button x:Name="ResumePracticeButton" AutomationProperties.AutomationId="ResumePractice" Visibility="Collapsed" Click="OnResumePractice"
-                    Style="{ThemeResource AccentButtonStyle}" ToolTipService.ToolTip="回到练习 · Back to the practice">
+                    Style="{ThemeResource AccentButtonStyle}" ToolTipService.ToolTip="Back to the practice">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE768;" FontSize="14" />
-                    <TextBlock Text="回到练习" />
+                    <TextBlock Text="Back to practice" />
                 </StackPanel>
             </Button>
             <Button x:Name="DevicePill" AutomationProperties.AutomationId="DevicePill" Click="OnDevicePill" CornerRadius="16" Padding="12,5"
-                    ToolTipService.ToolTip="钢琴连接 · Piano connection">
+                    ToolTipService.ToolTip="Piano connection">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Ellipse x:Name="DeviceDot" Width="8" Height="8" VerticalAlignment="Center" Fill="{ThemeResource SystemFillColorCautionBrush}" />
-                    <TextBlock x:Name="DevicePillText" Text="未连接钢琴" />
+                    <Ellipse x:Name="DeviceDot" Width="8" Height="8" VerticalAlignment="Center" Fill="{ThemeResource PcTimingBrush}" />
+                    <TextBlock x:Name="DevicePillText" Text="No piano connected" />
                 </StackPanel>
             </Button>
             <Button x:Name="ProfileButton" AutomationProperties.AutomationId="ProfileButton" Click="OnProfileButton" Padding="6,3,12,3" CornerRadius="16"
-                    Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="换人 · Switch profile">
+                    Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="Switch profile">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <PersonPicture x:Name="ProfilePicture" Width="28" Height="28" />
                     <TextBlock x:Name="ProfileNameText" VerticalAlignment="Center" />
@@ -142,12 +142,12 @@
             </Button>
             <!-- Practice: the piano status as a dot, and the score tools. -->
             <Ellipse x:Name="PracticeDot" AutomationProperties.AutomationId="PracticeDot" Width="10" Height="10" Margin="6,0" VerticalAlignment="Center" Visibility="Collapsed"
-                     Fill="{ThemeResource SystemFillColorCautionBrush}" />
+                     Fill="{ThemeResource PcTimingBrush}" />
             <!-- A performance under way (docs/ux.md Performance): End is its only control; it asks first. -->
             <Button x:Name="PerformEnd" AutomationProperties.AutomationId="PerformEnd" AutomationProperties.Name="End" Content="End" Visibility="Collapsed"
                     Click="OnPerformEnd" ToolTipService.ToolTip="End the performance (Esc)" />
             <Button x:Name="PracticeMore" AutomationProperties.AutomationId="PracticeMore" AutomationProperties.Name="Score tools" Visibility="Collapsed"
-                    Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="曲谱 · Score tools">
+                    Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="Score tools">
                 <FontIcon Glyph="&#xE712;" FontSize="16" />
                 <Button.Flyout>
                     <MenuFlyout x:Name="PracticeMoreMenu" Placement="BottomEdgeAlignedRight">
@@ -201,25 +201,25 @@
                 </Grid.ColumnDefinitions>
                 <Border Style="{StaticResource PcCard}">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="继续练习" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="Continue" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                         <TextBlock x:Name="HomePieceTitle" AutomationProperties.AutomationId="HomePieceTitle" Style="{ThemeResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock x:Name="HomePieceDetails" AutomationProperties.AutomationId="HomePieceDetails" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="HomePieceDetails" AutomationProperties.AutomationId="HomePieceDetails" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                         <TextBlock x:Name="HomePieceSetup" AutomationProperties.AutomationId="HomePieceSetup" TextWrapping="Wrap" />
                         <Button x:Name="HomeContinue" AutomationProperties.AutomationId="HomeContinue" Style="{ThemeResource AccentButtonStyle}" Margin="0,12,0,0"
                                 Padding="20,8" Click="OnHomeContinue" IsEnabled="False">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE768;" FontSize="14" />
-                                <TextBlock Text="开始练习" />
+                                <TextBlock Text="Start" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="1" Style="{StaticResource PcCard}">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="今天" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="Today" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                         <TextBlock x:Name="TodayText" AutomationProperties.AutomationId="TodayText" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
                         <ProgressBar x:Name="TodayProgress" Maximum="1" />
-                        <TextBlock x:Name="TodayDetails" AutomationProperties.AutomationId="TodayDetails" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="TodayDetails" AutomationProperties.AutomationId="TodayDetails" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -232,7 +232,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="Note reading" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="DrillHome" AutomationProperties.AutomationId="DrillHome" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="DrillHome" AutomationProperties.AutomationId="DrillHome" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <Button x:Name="DrillRetry" AutomationProperties.AutomationId="DrillRetry" AutomationProperties.Name="Read the note reading sets again"
@@ -250,7 +250,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="Finding keys" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="KeysHome" AutomationProperties.AutomationId="KeysHome" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="KeysHome" AutomationProperties.AutomationId="KeysHome" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <Button x:Name="KeysRetry" AutomationProperties.AutomationId="KeysRetry" AutomationProperties.Name="Read the finding keys sets again"
@@ -269,7 +269,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="Play it back" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="EarHome" AutomationProperties.AutomationId="EarHome" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="EarHome" AutomationProperties.AutomationId="EarHome" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <Button x:Name="EarRetry" AutomationProperties.AutomationId="EarRetry" AutomationProperties.Name="Read the Play it back sets again"
@@ -288,7 +288,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="Intervals and chords" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="IntervalsHome" AutomationProperties.AutomationId="IntervalsHome" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="IntervalsHome" AutomationProperties.AutomationId="IntervalsHome" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <Button x:Name="IntervalsRetry" AutomationProperties.AutomationId="IntervalsRetry" AutomationProperties.Name="Read the Intervals and chords sets again"
@@ -307,7 +307,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="Sight-reading" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="SightHome" AutomationProperties.AutomationId="SightHome" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="SightHome" AutomationProperties.AutomationId="SightHome" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <Button x:Name="SightRetry" AutomationProperties.AutomationId="SightRetry" AutomationProperties.Name="Read your sight-reading again"
@@ -326,15 +326,15 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Text="Scales" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock x:Name="ScalesHome" AutomationProperties.AutomationId="ScalesHome" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="ScalesHome" AutomationProperties.AutomationId="ScalesHome" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     </StackPanel>
                     <Button x:Name="ScalesChoose" AutomationProperties.AutomationId="ScalesChoose" Grid.Column="1" VerticalAlignment="Center" Content="Choose a scale"
                             Click="OnScalesChoose" />
                 </Grid>
             </Border>
-            <TextBlock x:Name="HomeRecentHeading" Text="最近练习" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+            <TextBlock x:Name="HomeRecentHeading" Text="Recent pieces" Style="{ThemeResource BodyStrongTextBlockStyle}" />
             <StackPanel x:Name="HomeRecent" AutomationProperties.AutomationId="HomeRecent" Spacing="4" />
-            <TextBlock x:Name="HomeSuggestHeading" Text="推荐下一首" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+            <TextBlock x:Name="HomeSuggestHeading" Text="Try next" Style="{ThemeResource BodyStrongTextBlockStyle}" />
             <StackPanel x:Name="HomeSuggest" AutomationProperties.AutomationId="HomeSuggest" Spacing="4" />
         </StackPanel>
         </Grid>
@@ -349,7 +349,7 @@
                 <x:String>2</x:String>
             </RadioButtons>
             <TextBlock Text="Majors on top, harmonic minors below. A ring: practised; a dot: tempo ladder completed on the whole scale, hands together, at 100 % or more."
-                       TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                       TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
             <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
                 <Grid x:Name="ScalesGrid" AutomationProperties.AutomationId="ScalesGrid" HorizontalAlignment="Left" />
             </ScrollViewer>
@@ -372,12 +372,12 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="4">
                         <TextBlock x:Name="DetailTitle" AutomationProperties.AutomationId="DetailTitle" Style="{ThemeResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock x:Name="DetailSubtitle" AutomationProperties.AutomationId="DetailSubtitle" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="DetailSubtitle" AutomationProperties.AutomationId="DetailSubtitle" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                         <TextBlock x:Name="DetailComposer" AutomationProperties.AutomationId="DetailComposer" TextWrapping="Wrap" Margin="0,8,0,0" />
-                        <TextBlock x:Name="DetailMeta" AutomationProperties.AutomationId="DetailMeta" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock x:Name="DetailBest" AutomationProperties.AutomationId="DetailBest" TextWrapping="Wrap" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock x:Name="DetailMeta" AutomationProperties.AutomationId="DetailMeta" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
+                        <TextBlock x:Name="DetailBest" AutomationProperties.AutomationId="DetailBest" TextWrapping="Wrap" Foreground="{ThemeResource PcAccentTextBrush}" />
                         <TextBlock x:Name="DetailAttribution" AutomationProperties.AutomationId="DetailAttribution" TextWrapping="Wrap" Margin="0,8,0,0"
-                                   Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                   Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                         <!-- docs/ux.md Performance (#369): a failed read turns Start, Listen and Perform off; the notice reads again only on Try again. -->
                         <StackPanel x:Name="DetailReadNotice" Visibility="Collapsed" Spacing="8" Margin="0,8,0,0">
                             <TextBlock x:Name="DetailReadText" AutomationProperties.AutomationId="DetailReadText" TextWrapping="Wrap"
@@ -390,29 +390,29 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                         <Button x:Name="DetailListen" AutomationProperties.AutomationId="DetailListen" AutomationProperties.Name="Listen" Click="OnDetailListen"
-                                ToolTipService.ToolTip="试听 · Listen to the selected hands">
+                                ToolTipService.ToolTip="Listen to the selected hands">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE767;" FontSize="14" />
-                                <TextBlock Text="试听" />
+                                <TextBlock Text="Listen" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="DetailStart" AutomationProperties.AutomationId="DetailStart" AutomationProperties.Name="Start" Click="OnDetailStart"
                                 Style="{ThemeResource AccentButtonStyle}" Padding="20,5">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE768;" FontSize="14" />
-                                <TextBlock Text="开始练习" />
+                                <TextBlock Text="Start" />
                             </StackPanel>
                         </Button>
                         <!-- P20 (docs/ux.md Performance): the whole piece once, as on stage; not for scales. -->
                         <Button x:Name="DetailPerform" AutomationProperties.AutomationId="DetailPerform" AutomationProperties.Name="Perform" Click="OnDetailPerform"
-                                ToolTipService.ToolTip="演奏 · Perform the whole piece once, without help">
+                                ToolTipService.ToolTip="Perform the whole piece once, without help">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE8D6;" FontSize="14" />
-                                <TextBlock Text="演奏 · Perform" />
+                                <TextBlock Text="Perform" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="DetailMore" AutomationProperties.AutomationId="DetailMore" AutomationProperties.Name="Score tools" Click="OnDetailMore"
-                                Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="曲谱 · Score tools">
+                                Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="Score tools">
                             <FontIcon Glyph="&#xE712;" FontSize="16" />
                         </Button>
                     </StackPanel>
@@ -427,16 +427,16 @@
             </Border>
             <Border Style="{StaticResource PcCard}">
                 <StackPanel Spacing="12">
-                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="练习设置 · Practice settings" />
+                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Practice settings" />
                     <Border x:Name="DetailSettingsHost" AutomationProperties.AutomationId="DetailSettings" HorizontalAlignment="Left" />
                 </StackPanel>
             </Border>
             <!-- P17: this profile's takes of the piece, newest first (MainWindow.Takes.cs). -->
             <Border Style="{StaticResource PcCard}">
                 <StackPanel Spacing="8">
-                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="录音 · Takes" />
+                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Takes" />
                     <TextBlock x:Name="DetailTakesEmpty" AutomationProperties.AutomationId="DetailTakesEmpty" Text="Your passes will appear here."
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                               Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     <StackPanel x:Name="DetailTakes" AutomationProperties.AutomationId="DetailTakes" Spacing="4" />
                 </StackPanel>
             </Border>
@@ -462,7 +462,7 @@
                 <StackPanel x:Name="RecordsHotspots" AutomationProperties.AutomationId="RecordsHotspots" Spacing="4" Visibility="Collapsed">
                     <TextBlock x:Name="RecordsHotspotTitle" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                     <TextBlock x:Name="RecordsHotspotList" AutomationProperties.AutomationId="RecordsHotspotList" TextWrapping="Wrap" />
-                    <Button x:Name="RecordsMeasures" AutomationProperties.AutomationId="RecordsMeasures" Content="练习出错的小节 · Practise these measures" Click="OnRecordsMeasures" />
+                    <Button x:Name="RecordsMeasures" AutomationProperties.AutomationId="RecordsMeasures" Content="Practise these measures" Click="OnRecordsMeasures" />
                 </StackPanel>
                 <TextBlock Text="Note reading" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                 <TextBlock x:Name="DrillRecords" AutomationProperties.AutomationId="DrillRecords" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
@@ -484,7 +484,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="HistoryStatus" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Loading…" />
+            <TextBlock x:Name="HistoryStatus" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{ThemeResource PcSecondaryTextBrush}" Text="Loading…" />
             <!-- A performance's entry plays its take while the take exists (docs/ux.md Performance). -->
             <Button x:Name="HistoryPlayTake" AutomationProperties.AutomationId="HistoryPlayTake" Grid.Column="1" Content="Play" IsEnabled="False" Click="OnHistoryPlayTake"
                     ToolTipService.ToolTip="Play the take of the selected performance" />
@@ -499,7 +499,7 @@
         <StackPanel Padding="24,4,24,24" Spacing="16" MaxWidth="900" HorizontalAlignment="Left">
             <Border Style="{StaticResource PcCard}">
                 <StackPanel x:Name="DevicePanel" Spacing="8">
-                <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="钢琴 · Piano" />
+                <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Piano" />
                 <ComboBox x:Name="DeviceBox" PlaceholderText="Pick a MIDI device" MinWidth="320" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button x:Name="RefreshButton" Content="Find devices" Click="OnRefreshDevices" />
@@ -507,14 +507,14 @@
                     <Button x:Name="DisconnectButton" Content="Disconnect" IsEnabled="False" Click="OnDisconnect" />
                 </StackPanel>
                 <TextBlock x:Name="DeviceStatus" TextWrapping="Wrap" Text="Not connected. The on-screen keyboard works without a device." />
-                <TextBlock x:Name="MidiActivity" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="MidiActivity" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                 </StackPanel>
 
             </Border>
             <Border Style="{StaticResource PcCard}">
                 <StackPanel Spacing="8">
-                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="档案 · Profiles" />
-                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Profiles" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}"
                                Text="Each profile has its own history, stars and daily goal. Everything stays on this PC." />
                     <Button x:Name="ManageProfilesButton" AutomationProperties.AutomationId="ManageProfilesButton" Content="Manage profiles…" Click="OnManageProfiles"
                             ToolTipService.ToolTip="Add, rename or delete profiles and see each one's practice" />
@@ -522,8 +522,8 @@
             </Border>
             <Border Style="{StaticResource PcCard}">
                 <StackPanel Spacing="8">
-                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="曲谱 · Scores" />
-                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Scores" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}"
                                Text="Add your own scores to the library. Fix or delete an imported score from its ⋯ menu on the piece page." />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Name="SettingsImport" AutomationProperties.AutomationId="SettingsImport" Content="Import MusicXML…" Click="OnImport" />
@@ -533,19 +533,19 @@
             </Border>
             <Border Style="{StaticResource PcCard}">
                 <StackPanel Spacing="8">
-                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="显示 · Display" />
-                    <ComboBox x:Name="ThemeBox" AutomationProperties.AutomationId="ThemeBox" Header="主题 · Theme" MinWidth="240" />
-                    <ComboBox x:Name="ZoomDefaultBox" AutomationProperties.AutomationId="ZoomDefaultBox" Header="乐谱缩放 · Score zoom" MinWidth="240" />
-                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Display" />
+                    <ComboBox x:Name="ThemeBox" AutomationProperties.AutomationId="ThemeBox" Header="Theme" MinWidth="240" />
+                    <ComboBox x:Name="ZoomDefaultBox" AutomationProperties.AutomationId="ZoomDefaultBox" Header="Score zoom" MinWidth="240" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}"
                                Text="The zoom is kept for this profile; Ctrl + / − and Ctrl + wheel on the score change it too." />
-                    <ComboBox x:Name="FingeringBox" AutomationProperties.AutomationId="FingeringBox" Header="指法 · Fingering" MinWidth="240" />
-                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    <ComboBox x:Name="FingeringBox" AutomationProperties.AutomationId="FingeringBox" Header="Fingering" MinWidth="240" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}"
                                Text="Finger numbers above the right hand and below the left. The score's and your own always show; suggestions are grey, and with Key notes only where the hand starts, comes back after a rest or moves. Click a note on the practice score to set your own. Fingering is guidance only and is not graded." />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource PcCard}">
                 <StackPanel Spacing="8">
-                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="关于 · About" />
+                    <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="About" />
                     <HyperlinkButton x:Name="AboutButton" AutomationProperties.AutomationId="AboutButton" Content="About and open-source licenses" Click="OnAbout" />
                 </StackPanel>
             </Border>
@@ -560,7 +560,7 @@
             <RowDefinition Height="56" />
         </Grid.RowDefinitions>
 
-        <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <Border BorderBrush="{ThemeResource PcLineBrush}" BorderThickness="1" CornerRadius="{StaticResource PcCardRadius}" Background="{ThemeResource PcSurfaceBrush}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -569,15 +569,15 @@
                 </Grid.RowDefinitions>
                 <!-- Quick fix: correct OMR mistakes in the MusicXML from the keyboard (MainWindow.QuickFix.cs). -->
                 <Grid x:Name="QuickFixPanel" AutomationProperties.AutomationId="QuickFixPanel" Visibility="Collapsed" Padding="8,6" ColumnSpacing="8"
-                      Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                      Background="{ThemeResource PcSurfaceBrush}" BorderBrush="{ThemeResource PcLineBrush}" BorderThickness="0,0,0,1">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="2">
                         <TextBlock x:Name="QuickFixNote" AutomationProperties.AutomationId="QuickFixNote" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock x:Name="QuickFixIssues" AutomationProperties.AutomationId="QuickFixIssues" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        <TextBlock x:Name="QuickFixIssues" AutomationProperties.AutomationId="QuickFixIssues" TextWrapping="Wrap" Foreground="{ThemeResource PcErrTextBrush}" />
+                        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}"
                                    Text="Click a note or ←/→ · ↑/↓ semitone (Shift: octave) · + sharp, − flat, N natural (again: clear) · 1–6 whole…32nd · . dot · R rest/note · Insert · Delete · Ctrl+Z/Y undo/redo · Ctrl+S save · Esc done" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -589,7 +589,7 @@
                 </Grid>
                 <local:ScoreView x:Name="Score" Grid.Row="1" />
                 <TextBlock x:Name="RhythmHint" AutomationProperties.AutomationId="RhythmHint" Visibility="Collapsed" Margin="12,6,12,0"
-                           FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Tap the rhythm on any key" />
+                           FontSize="12" Foreground="{ThemeResource PcSecondaryTextBrush}" Text="Tap the rhythm on any key" />
                 <!-- Attribution of a bundled full piece (work · from PDMX / MuseScore.com · licence). -->
                 <Grid Grid.Row="2" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
@@ -597,15 +597,15 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="ScoreAttribution" AutomationProperties.AutomationId="ScoreAttribution" Visibility="Collapsed" VerticalAlignment="Center"
-                               Margin="8,4" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                               Margin="8,4" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                 </Grid>
-                <Button x:Name="FollowButton" Grid.Row="1" AutomationProperties.AutomationId="FollowButton" Content="跟随 · Follow"
+                <Button x:Name="FollowButton" Grid.Row="1" AutomationProperties.AutomationId="FollowButton" Content="Follow"
                         Visibility="Collapsed" Click="OnFollow" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
                         Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Following paused because you scrolled. Jump back to the current measure." />
                 <!-- The report of a finished practice (docs/ux.md): result and stars, details, and what to do next. -->
                 <Border x:Name="ReportOverlay" AutomationProperties.AutomationId="ReportOverlay" Grid.Row="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Margin="24" MaxWidth="560" Padding="24" CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                        Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}">
+                        Margin="24" MaxWidth="560" Padding="24" CornerRadius="{StaticResource PcCardRadius}" BorderThickness="1" BorderBrush="{ThemeResource PcLineBrush}"
+                        Background="{ThemeResource PcSurfaceBrush}">
                     <Grid RowSpacing="12">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -617,10 +617,10 @@
                         </Grid.RowDefinitions>
                         <TextBlock x:Name="ReportTitle" AutomationProperties.AutomationId="ReportTitle" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
                         <TextBlock x:Name="ReportStars" AutomationProperties.AutomationId="ReportStars" Grid.Row="1" FontSize="28" Visibility="Collapsed"
-                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                   Foreground="{ThemeResource PcAccentTextBrush}" />
                         <!-- P8: the measures with the most mistakes; Practise these measures practises them (R10). -->
                         <StackPanel x:Name="ReportHotspots" AutomationProperties.AutomationId="ReportHotspots" Grid.Row="2" Spacing="2" Visibility="Collapsed">
-                            <TextBlock Text="出错最多 · Most mistakes" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="Most mistakes" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                             <TextBlock x:Name="ReportHotspotList" AutomationProperties.AutomationId="ReportHotspotList" TextWrapping="Wrap" />
                         </StackPanel>
                         <ScrollViewer Grid.Row="3" MaxHeight="260">
@@ -635,17 +635,17 @@
                         <!-- P17: the last pass's take, once it is kept (MainWindow.Takes.cs). -->
                         <StackPanel x:Name="ReportTake" AutomationProperties.AutomationId="ReportTake" Grid.Row="4" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                             <Button x:Name="ReportPlayTake" AutomationProperties.AutomationId="ReportPlayTake" AutomationProperties.Name="Play my take"
-                                    Content="播放录音 · Play my take" Style="{ThemeResource SubtleButtonStyle}" Click="OnReportPlayTake" />
+                                    Content="Play my take" Style="{ThemeResource SubtleButtonStyle}" Click="OnReportPlayTake" />
                             <Button x:Name="ReportCompare" AutomationProperties.AutomationId="ReportCompare" AutomationProperties.Name="Compare"
-                                    Content="对比 · Compare" Style="{ThemeResource SubtleButtonStyle}" Click="OnReportCompare" />
+                                    Content="Compare" Style="{ThemeResource SubtleButtonStyle}" Click="OnReportCompare" />
                             <Button x:Name="ReportKeep" AutomationProperties.AutomationId="ReportKeep" AutomationProperties.Name="Keep"
                                     Content="☆ Keep" Style="{ThemeResource SubtleButtonStyle}" Click="OnReportKeep" />
                         </StackPanel>
                         <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                            <Button x:Name="ReportMeasures" AutomationProperties.AutomationId="ReportMeasures" Content="练习出错的小节 · Practise these measures" Click="OnReportMeasures" />
+                            <Button x:Name="ReportMeasures" AutomationProperties.AutomationId="ReportMeasures" Content="Practise these measures" Click="OnReportMeasures" />
                             <Button x:Name="ReportListen" AutomationProperties.AutomationId="ReportListen" Content="Listen" Visibility="Collapsed" Click="OnSightListen" />
-                            <Button x:Name="ReportBack" AutomationProperties.AutomationId="ReportBack" Content="返回 · Back" Click="OnPracticeBack" />
-                            <Button x:Name="ReportAgain" AutomationProperties.AutomationId="ReportAgain" Content="再来一次 · Again" Style="{ThemeResource AccentButtonStyle}" Click="OnRestart" />
+                            <Button x:Name="ReportBack" AutomationProperties.AutomationId="ReportBack" Content="Back" Click="OnPracticeBack" />
+                            <Button x:Name="ReportAgain" AutomationProperties.AutomationId="ReportAgain" Content="Again" Style="{ThemeResource AccentButtonStyle}" Click="OnRestart" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -655,7 +655,7 @@
         <!-- On-screen keyboard: shown without a piano, folded away when one is connected (the transport toggles it). -->
         <StackPanel x:Name="KeyboardPanel" Grid.Row="1" Spacing="4" Margin="0,8,0,0">
             <TextBlock x:Name="KeyMapText" AutomationProperties.AutomationId="KeyMapText" TextWrapping="Wrap" FontSize="12" Visibility="Collapsed"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                       Foreground="{ThemeResource PcSecondaryTextBrush}" />
             <local:KeyboardView x:Name="Keyboard" Height="120" />
         </StackPanel>
 
@@ -685,7 +685,7 @@
                 <TextBlock x:Name="ProgressText" AutomationProperties.AutomationId="ProgressText" TextTrimming="CharacterEllipsis" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <TextBlock x:Name="LastResultText" AutomationProperties.AutomationId="LastResultText" TextTrimming="CharacterEllipsis" FontSize="12" />
-                    <TextBlock x:Name="TempoInfo" AutomationProperties.AutomationId="TempoInfo" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="TempoInfo" AutomationProperties.AutomationId="TempoInfo" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                 </StackPanel>
             </StackPanel>
             <Button x:Name="DemoButton" AutomationProperties.AutomationId="DemoButton" AutomationProperties.Name="Listen" Grid.Column="3" VerticalAlignment="Center" Click="OnDemo" Height="36"
@@ -706,7 +706,7 @@
                     <!-- Score zoom; also Ctrl + mouse wheel, pinch, Ctrl −/+ and Ctrl 0 (100%). -->
                     <Flyout x:Name="ViewFlyout" Placement="TopEdgeAlignedRight">
                         <StackPanel Spacing="8">
-                            <TextBlock Text="缩放 · Zoom" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="Zoom" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <Button x:Name="ZoomOutButton" AutomationProperties.AutomationId="ZoomOutButton" AutomationProperties.Name="Zoom out"
                                         Click="OnZoomOut" ToolTipService.ToolTip="Zoom out (Ctrl −)"><FontIcon Glyph="&#xE71F;" FontSize="14" /></Button>
@@ -731,7 +731,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="PerformLine" AutomationProperties.AutomationId="PerformLine" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                       Foreground="{ThemeResource PcSecondaryTextBrush}" />
             <ToggleSwitch x:Name="SightMetronome" AutomationProperties.AutomationId="SightMetronome" AutomationProperties.Name="Metronome" Grid.Column="1" OnContent="Metronome" OffContent="Metronome"
                           IsOn="True" Visibility="Collapsed" Toggled="OnSightMetronome" />
             <Button x:Name="PerformRetry" AutomationProperties.AutomationId="PerformRetry" Grid.Column="2" Content="Try again" Visibility="Collapsed" Click="OnPerformRetry" />
@@ -748,32 +748,32 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="56" />
         </Grid.RowDefinitions>
-        <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Background="White">
+        <Border BorderBrush="{ThemeResource PcLineBrush}" BorderThickness="1" CornerRadius="{StaticResource PcCardRadius}" Background="{StaticResource PcScoreSurfaceBrush}">
             <Grid>
                 <StackPanel x:Name="DrillPlaying" VerticalAlignment="Center" Spacing="8">
                     <local:DrillStaff x:Name="DrillStaff" AutomationProperties.AutomationId="DrillStaff" Height="260" Margin="16,0" />
                     <StackPanel x:Name="KeysPrompt" Visibility="Collapsed" Height="260" VerticalAlignment="Center" Spacing="8">
                         <TextBlock x:Name="KeysPromptText" AutomationProperties.AutomationId="KeysPromptText" HorizontalAlignment="Center" TextAlignment="Center"
-                                   FontSize="64" FontWeight="SemiBold" Foreground="Black" TextWrapping="Wrap" Margin="16,60,16,0" />
-                        <TextBlock x:Name="KeysCount" AutomationProperties.AutomationId="KeysCount" HorizontalAlignment="Center" FontSize="16" Foreground="DimGray" />
+                                   FontSize="64" FontWeight="SemiBold" Foreground="{StaticResource PcScoreInkBrush}" TextWrapping="Wrap" Margin="16,60,16,0" />
+                        <TextBlock x:Name="KeysCount" AutomationProperties.AutomationId="KeysCount" HorizontalAlignment="Center" FontSize="16" Foreground="{StaticResource PcScoreSecondaryInkBrush}" />
                     </StackPanel>
                     <StackPanel x:Name="EarPrompt" Visibility="Collapsed" Spacing="8" HorizontalAlignment="Center">
-                        <TextBlock x:Name="EarStatus" AutomationProperties.AutomationId="EarStatus" HorizontalAlignment="Center" FontSize="48" FontWeight="SemiBold" Foreground="Black" />
-                        <TextBlock x:Name="EarStarts" AutomationProperties.AutomationId="EarStarts" HorizontalAlignment="Center" FontSize="20" Foreground="Black" />
-                        <TextBlock x:Name="EarCount" AutomationProperties.AutomationId="EarCount" HorizontalAlignment="Center" FontSize="16" Foreground="DimGray" />
+                        <TextBlock x:Name="EarStatus" AutomationProperties.AutomationId="EarStatus" HorizontalAlignment="Center" FontSize="48" FontWeight="SemiBold" Foreground="{StaticResource PcScoreInkBrush}" />
+                        <TextBlock x:Name="EarStarts" AutomationProperties.AutomationId="EarStarts" HorizontalAlignment="Center" FontSize="20" Foreground="{StaticResource PcScoreInkBrush}" />
+                        <TextBlock x:Name="EarCount" AutomationProperties.AutomationId="EarCount" HorizontalAlignment="Center" FontSize="16" Foreground="{StaticResource PcScoreSecondaryInkBrush}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                             <Button x:Name="EarReplay" AutomationProperties.AutomationId="EarReplay" Content="Replay" Click="OnEarReplay" />
                             <Button x:Name="EarShowNotes" AutomationProperties.AutomationId="EarShowNotes" Content="Show notes" Click="OnEarShowNotes" />
                         </StackPanel>
                     </StackPanel>
-                    <TextBlock x:Name="DrillPlayed" AutomationProperties.AutomationId="DrillPlayed" HorizontalAlignment="Center" FontSize="18" Foreground="#C42B1C" />
+                    <TextBlock x:Name="DrillPlayed" AutomationProperties.AutomationId="DrillPlayed" HorizontalAlignment="Center" FontSize="18" Foreground="{StaticResource PcScoreErrInkBrush}" />
                 </StackPanel>
                 <StackPanel x:Name="DrillSummaryPanel" AutomationProperties.AutomationId="DrillSummaryPanel" Visibility="Collapsed" Spacing="16"
                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="Set finished" Style="{ThemeResource SubtitleTextBlockStyle}" Foreground="Black" />
-                    <TextBlock x:Name="DrillSummary" AutomationProperties.AutomationId="DrillSummary" TextWrapping="Wrap" Foreground="Black" />
+                    <TextBlock Text="Set finished" Style="{ThemeResource SubtitleTextBlockStyle}" Foreground="{StaticResource PcScoreInkBrush}" />
+                    <TextBlock x:Name="DrillSummary" AutomationProperties.AutomationId="DrillSummary" TextWrapping="Wrap" Foreground="{StaticResource PcScoreInkBrush}" />
                     <StackPanel x:Name="DrillReadNotice" AutomationProperties.AutomationId="DrillReadNotice" Visibility="Collapsed" Spacing="8">
-                        <TextBlock Text="Your sets could not be read." Foreground="Black" />
+                        <TextBlock Text="Your sets could not be read." Foreground="{StaticResource PcScoreInkBrush}" />
                         <Button x:Name="DrillReadRetry" AutomationProperties.AutomationId="DrillReadRetry" Content="Try again" Click="OnDrillReadRetry" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -804,13 +804,13 @@
 
 
     <!-- W16 profile picker: shown at start when there is more than one profile, and from the profile button. -->
-    <Grid x:Name="PickerPanel" Grid.RowSpan="2" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Padding="32">
+    <Grid x:Name="PickerPanel" Grid.RowSpan="2" Visibility="Collapsed" Background="{ThemeResource PcBgBrush}" Padding="32">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="32">
-            <TextBlock x:Name="PickerTitle" AutomationProperties.AutomationId="PickerTitle" Text="谁在练琴？ · Who's practising?" Style="{ThemeResource TitleTextBlockStyle}" HorizontalAlignment="Center" />
+            <TextBlock x:Name="PickerTitle" AutomationProperties.AutomationId="PickerTitle" Text="Who's practising?" Style="{ThemeResource TitleTextBlockStyle}" HorizontalAlignment="Center" />
             <VariableSizedWrapGrid x:Name="PickerList" AutomationProperties.AutomationId="PickerList" Orientation="Horizontal" ItemWidth="160" ItemHeight="150" MaximumRowsOrColumns="6" HorizontalAlignment="Center" />
             <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                 <Button x:Name="PickerManageButton" AutomationProperties.AutomationId="PickerManageButton" Content="Manage profiles…" Click="OnManageProfiles" />
-                <Button x:Name="PickerCancelButton" AutomationProperties.AutomationId="PickerCancelButton" Content="返回 · Back" Click="OnPickerCancel" />
+                <Button x:Name="PickerCancelButton" AutomationProperties.AutomationId="PickerCancelButton" Content="Back" Click="OnPickerCancel" />
             </StackPanel>
         </StackPanel>
     </Grid>
