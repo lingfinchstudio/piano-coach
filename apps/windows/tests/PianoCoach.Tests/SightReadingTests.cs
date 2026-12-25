@@ -167,14 +167,34 @@ public sealed class SightReadingTests : IDisposable
         var newest = saved.OrderByDescending(r => r.FinishedAt).Take(SightLevels.Unseen).Select(r => r.Identity).ToHashSet();
         for (var seed = 0; seed < 100; seed++)
         {
-            var next = SightLevels.NewExcerpt(1, saved, shown, new Random(seed)).Identity;
+            var next = SightLevels.NewExcerpt(1, saved, shown, new Random(seed))!.Identity;
             Assert.NotEqual(shown, next);
             Assert.DoesNotContain(next, newest);
         }
 
-        // When every draw has been seen, the last draw is taken rather than none.
+    }
+
+    [Fact]
+    public void WhenEveryDrawWasSeenNoExcerptIsGivenAsUnseen()
+    {
+        // The only draw the tries allow is the one just shown: exhausted, never that seen excerpt.
         var one = SightReading.Excerpt(1, new Random(1));
-        Assert.Equal(one.Identity, SightLevels.NewExcerpt(1, [], one.Identity, new Random(1), tries: 1).Identity);
+        Assert.Null(SightLevels.NewExcerpt(1, [], one.Identity, new Random(1), tries: 1));
+
+        // The draws bounded tries allow are all among the saved ones: exhausted as well.
+        var draws = new Random(5);
+        var saved = Enumerable.Range(0, 3).Select(i => Record(i, 1, 2, SightReading.Excerpt(1, draws).Identity)).ToList();
+        Assert.Null(SightLevels.NewExcerpt(1, saved, null, new Random(5), tries: 3));
+
+        // Whatever is given is unseen, also with few tries.
+        var seen = saved.Select(r => r.Identity).ToHashSet();
+        for (var seed = 0; seed < 200; seed++)
+        {
+            if (SightLevels.NewExcerpt(1, saved, null, new Random(seed), tries: 2) is { } e)
+            {
+                Assert.DoesNotContain(e.Identity, seen);
+            }
+        }
     }
 
     [Fact]

@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     // The next excerpt, made once the saved ones are read (and after each report), so Start shows it at once and the
     // fake piano that sight-reads knows it before Start.
     private SightExcerpt? _sightNext;
+    private int _sightDraws; // excerpt draws started, for PIANOCOACH_SIGHT_FAIL_DRAW
     private Random? _sightRandom;
 
     // The piece's score while an excerpt is shown in its place; it comes back when the sight-reading screen is left.
@@ -172,10 +173,21 @@ public sealed partial class MainWindow
         if (_sightNext is not { } excerpt || excerpt.Identity == shown || excerpt.Level != SightLevels.Of(SightSaved).Level)
         {
             MakeNextExcerpt(shown);
-            excerpt = _sightNext!;
+            if (_sightNext is not { } fresh)
+            {
+                // Exhausted: every draw was among the last saved ones or the one shown. Nothing changes; Start or Next
+                // excerpt draws again.
+                _log.Info("Sight-reading has no unseen excerpt at this level right now");
+                Show(InfoBarSeverity.Informational, "No new excerpt right now", "Every excerpt drawn was one you have already played. Try again.");
+                RefreshSight();
+                return;
+            }
+
+            excerpt = fresh;
         }
 
         var draw = ++_sightDraw;
+        var before = perf?.Stage;
         SightStart.IsEnabled = false;
         if (perf is not null)
         {
@@ -186,13 +198,18 @@ public sealed partial class MainWindow
         ScoreDocument doc;
         try
         {
+            if (FailSightDraw(++_sightDraws))
+            {
+                throw new InvalidOperationException("Test mode: this excerpt draw fails (PIANOCOACH_SIGHT_FAIL_DRAW).");
+            }
+
             doc = await loader.LoadAsync(SightReading.MusicXml(excerpt), Score.WantedPageWidth);
         }
         catch (Exception ex) when (ex is FormatException or ObjectDisposedException or InvalidOperationException)
         {
             _log.Info($"Sight-reading excerpt could not be drawn: {ex.Message}");
             Show(InfoBarSeverity.Warning, "The excerpt cannot be drawn", ex.Message);
-            RefreshSight();
+            RestoreAfterDraw(perf, before, draw);
             return;
         }
 
@@ -201,7 +218,7 @@ public sealed partial class MainWindow
         if (!current)
         {
             _log.Info("Sight-reading excerpt dropped: no longer current");
-            RefreshSight();
+            RestoreAfterDraw(perf, before, draw);
             return;
         }
 
@@ -232,6 +249,26 @@ public sealed partial class MainWindow
         SetUpSight(perf);
         RefreshSight();
     }
+
+    /// <summary>
+    /// A draw that showed nothing: a Next excerpt from <paramref name="perf"/> returns to the stage it left (the report or
+    /// the ready excerpt, with their buttons) unless a later draw, End or Back has taken over since.
+    /// </summary>
+    private void RestoreAfterDraw(PerformState? perf, PerformStage? before, int draw)
+    {
+        if (perf is not null && before is { } stage && draw == _sightDraw && ReferenceEquals(_perf, perf) && perf.Stage == PerformStage.Reading)
+        {
+            perf.Stage = stage;
+            RefreshPerformance();
+        }
+
+        RefreshSight();
+    }
+    /// <summary>In test mode PIANOCOACH_SIGHT_FAIL_DRAW=n fails the n-th excerpt draw (E2E: Next excerpt that cannot be drawn).</summary>
+    private static bool FailSightDraw(int draw) =>
+        MidiInputService.FakePianoEnabled
+        && int.TryParse(Environment.GetEnvironmentVariable("PIANOCOACH_SIGHT_FAIL_DRAW"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+        && n == draw;
 
     /// <summary>The ready state: the excerpt's tempo run (both written hands, 100 %, its count-in) waiting for Begin.</summary>
     private void SetUpSight(PerformState perf)

@@ -78,9 +78,10 @@ public static class SightLevels
 
     /// <summary>
     /// A new excerpt at <paramref name="level"/> whose identity is not among the newest <see cref="Unseen"/> saved ones nor
-    /// <paramref name="shown"/> (the one just shown); after <paramref name="tries"/> draws the last one is taken.
+    /// <paramref name="shown"/> (the one just shown), or null when <paramref name="tries"/> draws found none (exhausted):
+    /// a seen excerpt is never given as unseen.
     /// </summary>
-    public static SightExcerpt NewExcerpt(int level, IReadOnlyList<SightRecord> records, string? shown, Random random, int tries = 1000)
+    public static SightExcerpt? NewExcerpt(int level, IReadOnlyList<SightRecord> records, string? shown, Random random, int tries = 1000)
     {
         ArgumentNullException.ThrowIfNull(records);
         var seen = records.OrderByDescending(r => r.FinishedAt).Take(Unseen).Select(r => r.Identity).ToHashSet(StringComparer.Ordinal);
@@ -89,13 +90,16 @@ public static class SightLevels
             seen.Add(shown);
         }
 
-        var excerpt = SightReading.Excerpt(level, random);
-        for (var n = 1; seen.Contains(excerpt.Identity) && n < tries; n++)
+        for (var n = 0; n < tries; n++)
         {
-            excerpt = SightReading.Excerpt(level, random);
+            var excerpt = SightReading.Excerpt(level, random);
+            if (!seen.Contains(excerpt.Identity))
+            {
+                return excerpt;
+            }
         }
 
-        return excerpt;
+        return null;
     }
 
     /// <summary>A saved excerpt in one line, as in History: "12 May 2025 · Level 2 · ★★ · 90%".</summary>
