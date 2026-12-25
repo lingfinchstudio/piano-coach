@@ -75,6 +75,7 @@ $slowest = $pieces | Sort-Object ms -Descending | Select-Object -First 1
 $summary = @(
     '### Windows soak (ST-3W)', '',
     "Pieces: **$($pieces.Count) of $($run.expected)**; notes played: $(($pieces | Measure-Object notesPlayed -Sum).Sum); managed heap after the first piece / the last / the first again: $($run.firstPieceManagedMb)/$($run.lastPieceManagedMb)/$($run.firstPieceAgainManagedMb) MB; private bytes $($run.firstPieceMemoryMb)/$($run.lastPieceMemoryMb)/$($run.firstPieceAgainMemoryMb) MB.",
+    "Memory gate (managed + private, first piece open): baseline after warm-up $($run.baselineMb) MB; after the run $($run.cyclesMb -join ' / ') MB, median $($run.cyclesMedianMb) MB (limit 1.5×).",
     "Slowest piece: $($slowest.piece) ($($slowest.ms) ms, $($slowest.pages) pages).",
     "Result: $(if ($run.error) { "**failed**: $($run.error)" } else { 'passed' })"
 ) -join "`n"

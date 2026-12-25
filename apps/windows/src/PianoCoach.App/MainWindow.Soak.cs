@@ -13,11 +13,12 @@ namespace PianoCoach.App;
 /// buttons and the piano use, then writes what it did there (tests/ui/SoakE2E.ps1). PIANOCOACH_SOAK_CATALOG=&lt;folder&gt;
 /// soaks the score files in that folder instead (a broken one must fail, named).
 /// <para>Every step has 10 s. A thread outside the UI thread watches the step: one that has not finished in time (a hang,
-/// even of the UI thread itself) writes the run as failed, naming the piece and the step. The leak check opens the first
-/// piece again at the end and, after a full collection, fails if any other piece's score, timeline or practice is still
-/// held. Memory (managed heap and private bytes after the first piece, the last and the first again) is reported, not
-/// checked: pooled buffers, grown collections and the native heap keep the largest piece's high-water mark (a heap walk
-/// of a run ending on beethoven-moonlight-3 found 3 MB reachable of the 29 MB the GC counted).</para>
+/// even of the UI thread itself) writes the run as failed, naming the piece and the step. Memory gate (ST-3: within 1.5×
+/// of after the first piece): memory is the managed heap plus private bytes after a forced full collection. The baseline
+/// is taken with the first piece open after a warm-up (the first piece, the largest, the first again), as pooled
+/// buffers and the native heap keep the largest piece's high-water mark; after the run the first piece is opened 3
+/// times and the median must stay within 1.5× of the baseline. A second check fails if, with the first piece open
+/// again, any other piece's score, timeline or practice is still held.</para>
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -71,6 +72,9 @@ public sealed partial class MainWindow
         var pieces = new List<Dictionary<string, object?>>();
         var expected = 0;
         double? firstMb = null, lastMb = null, firstManagedMb = null, lastManagedMb = null, againMb = null, againManagedMb = null;
+        double? baselineMb = null, cyclesMedianMb = null;
+        var cyclesMb = new List<double>();
+        double GateMb() => Math.Round(SoakMemoryMb() + (GC.GetTotalMemory(false) / 1048576.0), 1);
         var opened = new List<(string Title, WeakReference Score, WeakReference Timeline, WeakReference Session)>();
         static IEnumerable<(string What, object? Target)> Held(List<(string Title, WeakReference Score, WeakReference Timeline, WeakReference Session)> all) =>
             all.SelectMany(o => new[] { ($"{o.Title}'s score", o.Score.Target), ($"{o.Title}'s timeline", o.Timeline.Target), ($"{o.Title}'s practice", o.Session.Target) })
@@ -99,6 +103,9 @@ public sealed partial class MainWindow
                 ["lastPieceManagedMb"] = lastManagedMb,
                 ["firstPieceAgainMemoryMb"] = againMb,
                 ["firstPieceAgainManagedMb"] = againManagedMb,
+                ["baselineMb"] = baselineMb,
+                ["cyclesMb"] = cyclesMb.ToArray(),
+                ["cyclesMedianMb"] = cyclesMedianMb,
                 ["error"] = error,
             }, PerfJson);
             File.WriteAllText(path + ".tmp", json);
@@ -140,6 +147,16 @@ public sealed partial class MainWindow
             }
 
             expected = entries.Count;
+            if (entries.Count > 0)
+            {
+                var largest = entries.MaxBy(e => File.Exists(e.Path) ? new FileInfo(e.Path).Length : 0)!;
+                await SoakPieceAsync(entries[0]);
+                await SoakPieceAsync(largest);
+                await SoakPieceAsync(entries[0]);
+                baselineMb = GateMb();
+                _log.Info($"Soak baseline after warm-up (largest {largest.Title}): {baselineMb} MB managed + private");
+            }
+
             foreach (var entry in entries)
             {
                 var piece = await SoakPieceAsync(entry);
@@ -159,15 +176,23 @@ public sealed partial class MainWindow
 
             if (entries.Count > 0)
             {
-                // The leak check: with the first piece open again, no other piece's score, timeline or practice is held.
-                // Byte counts are only reported: pooled buffers and grown collections keep the largest piece's size.
-                await SoakPieceAsync(entries[0]);
+                for (var cycle = 0; cycle < 3; cycle++)
+                {
+                    await SoakPieceAsync(entries[0]);
+                    cyclesMb.Add(GateMb());
+                }
+
+                cyclesMedianMb = cyclesMb.Order().ElementAt(1);
                 againMb = SoakMemoryMb();
                 againManagedMb = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1);
                 var held = Held(opened).Where(h => !ReferenceEquals(h.Target, _score) && !ReferenceEquals(h.Target, _session)
                     && !ReferenceEquals(h.Target, _score?.Timeline)).Select(h => h.What).Distinct().ToList();
                 _log.Info($"Soak {entries[0].Title} again: {againManagedMb} MB managed, {againMb} MB private, {held.Count} closed pieces held");
-                if (held.Count > 0)
+                if (cyclesMedianMb > baselineMb * 1.5)
+                {
+                    failure = $"memory with the first piece open again is {cyclesMedianMb} MB (median of 3), over 1.5× the {baselineMb} MB baseline after warm-up";
+                }
+                else if (held.Count > 0)
                 {
                     failure = $"closed pieces are still held in memory: {string.Join(", ", held.Take(5))}";
                 }
