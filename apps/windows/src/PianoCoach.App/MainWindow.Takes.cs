@@ -355,11 +355,11 @@ public sealed partial class MainWindow
                 return b;
             }
 
-            Add("TakePlay", "Play", "Play", (_, _) => PlayTakeFromDetail(take, compare: false));
-            Add("TakeCompare", "Compare", "Compare", (_, _) => PlayTakeFromDetail(take, compare: true));
-            Add("TakeKeep", take.Kept ? "★" : "☆", take.Kept ? "Kept" : "Keep", (_, _) => _ = KeepTakeAsync(take, !take.Kept));
-            Add("TakeExport", "Export", "Export", (_, _) => _ = ExportTakeAsync(take));
-            Add("TakeDelete", "Delete", "Delete", (_, _) => _ = ChangeTakesAsync(take, s => s.DeleteAsync(take.ScoreId, take.Id), "Could not delete the take"));
+            Add("TakePlay", Strings.Get("Play"), Strings.Get("Play"), (_, _) => PlayTakeFromDetail(take, compare: false));
+            Add("TakeCompare", Strings.Get("Compare"), Strings.Get("Compare"), (_, _) => PlayTakeFromDetail(take, compare: true));
+            Add("TakeKeep", take.Kept ? "★" : "☆", take.Kept ? Strings.Get("Kept") : Strings.Get("Keep"), (_, _) => _ = KeepTakeAsync(take, !take.Kept));
+            Add("TakeExport", Strings.Get("Export"), Strings.Get("Export"), (_, _) => _ = ExportTakeAsync(take));
+            Add("TakeDelete", Strings.Get("Delete"), Strings.Get("Delete"), (_, _) => _ = ChangeTakesAsync(take, s => s.DeleteAsync(take.ScoreId, take.Id), "Could not delete the take"));
             row.Children.Add(buttons);
             DetailTakes.Children.Add(row);
         }
@@ -543,8 +543,8 @@ public sealed partial class MainWindow
         ReportTake.Visibility = Shown(finished && _reportTake is not null);
         if (_reportTake is { } take)
         {
-            ReportKeep.Content = take.Kept ? "★ Kept" : "☆ Keep";
-            AutomationProperties.SetName(ReportKeep, take.Kept ? "Kept" : "Keep");
+            ReportKeep.Content = take.Kept ? Strings.Get("KeptStar") : Strings.Get("KeepStar");
+            AutomationProperties.SetName(ReportKeep, take.Kept ? Strings.Get("Kept") : Strings.Get("Keep"));
         }
     }
 }

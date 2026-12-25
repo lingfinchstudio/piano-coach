@@ -22,10 +22,10 @@ public sealed partial class MainWindow
     private const int DrillRightMs = 300;
     private const int DrillWrongMs = 600;
 
-    private readonly DrillTrack _noteDrill = new("Note reading", "note reading", DrillLevels.Bank, (s, p) => s.DrillPath(p),
+    private readonly DrillTrack _noteDrill = new(Strings.Get("NoteReading"), "note reading", DrillLevels.Bank, (s, p) => s.DrillPath(p),
         "One minute of notes to read and play.");
 
-    private readonly DrillTrack _keyDrill = new("Finding keys", "finding keys", KeyLevels.Bank, (s, p) => s.KeysPath(p),
+    private readonly DrillTrack _keyDrill = new(Strings.Get("FindingKeys"), "finding keys", KeyLevels.Bank, (s, p) => s.KeysPath(p),
         "One minute of keys to find on the piano.");
 
     // The kind of drill on the drill screen: finding keys, else note reading.

@@ -182,7 +182,7 @@ public sealed partial class MainWindow
         NextPhrase();
     }
 
-    private string DrillTitle => _hearIntervals ? "Intervals and chords" : _playItBack ? "Play it back" : Track.Title;
+    private string DrillTitle => _hearIntervals ? Strings.Get("IntervalsAndChords") : _playItBack ? Strings.Get("PlayItBack") : Track.Title;
 
     private void NextPhrase()
     {

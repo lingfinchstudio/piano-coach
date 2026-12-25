@@ -58,7 +58,7 @@ public sealed partial class MainWindow
     {
         if (ScoreBox.SelectedItem is not ScoreEntry entry)
         {
-            DetailTitle.Text = "The library has no pieces yet";
+            DetailTitle.Text = Strings.Get("LibraryEmpty");
             DetailSubtitle.Text = DetailComposer.Text = DetailMeta.Text = DetailBest.Text = DetailAttribution.Text = "";
             DetailStart.IsEnabled = DetailListen.IsEnabled = false;
             SyncDetailPerform();
@@ -87,13 +87,13 @@ public sealed partial class MainWindow
 
         if (entry.Imported || piece.Source == "private")
         {
-            meta.Add(entry.Imported ? "imported" : "private");
+            meta.Add(entry.Imported ? Strings.Get("Imported") : Strings.Get("Private"));
         }
 
         DetailMeta.Text = string.Join(" · ", meta);
         var best = Stars.Best(_entries, ScoreIdOf(entry));
-        DetailBest.Text = best > 0 ? $"Best {Stars.Text(best)}" : "Not practised yet";
-        AutomationProperties.SetName(DetailBest, best > 0 ? $"Best: {best} stars" : "Not practised yet");
+        DetailBest.Text = best > 0 ? Strings.Format("BestStars", Stars.Text(best)) : Strings.Get("NotPractisedYet");
+        AutomationProperties.SetName(DetailBest, best > 0 ? Strings.Format("BestStarsName", best) : Strings.Get("NotPractisedYet"));
         DetailAttribution.Text = entry.Attribution ?? "";
         DetailAttribution.Visibility = Shown(entry.Attribution is not null);
         if (_screen == Screen.Detail)
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
     private void OnPreviewChanged(object? sender, EventArgs e) => ShowPreviewLoading();
 
     private void OnPreviewFailed(object? sender, string reason) =>
-        Show(InfoBarSeverity.Warning, "Score preview unavailable", $"The piece can still be practised: {reason}");
+        Show(InfoBarSeverity.Warning, Strings.Get("ScorePreviewUnavailable"), $"The piece can still be practised: {reason}");
 
     private void ShowPreviewLoading()
     {
@@ -200,7 +200,7 @@ public sealed partial class MainWindow
         if (!QuickFixItem.IsEnabled)
         {
             menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(new MenuFlyoutItem { Text = "Built-in pieces cannot be edited", IsEnabled = false });
+            menu.Items.Add(new MenuFlyoutItem { Text = Strings.Get("BuiltInNotEditable"), IsEnabled = false });
         }
 
         menu.ShowAt((FrameworkElement)sender);
@@ -219,7 +219,7 @@ public sealed partial class MainWindow
         var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         if (_connectedDevice is null && DeviceBox.SelectedItem is MidiDeviceEntry last)
         {
-            var reconnect = new Button { Content = $"Connect {last}", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            var reconnect = new Button { Content = Strings.Format("ConnectDevice", last), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
             AutomationProperties.SetAutomationId(reconnect, "DevicePillConnect");
             reconnect.Click += (_, a) =>
             {
@@ -230,7 +230,7 @@ public sealed partial class MainWindow
             buttons.Children.Add(reconnect);
         }
 
-        var choose = new Button { Content = "Choose device…" };
+        var choose = new Button { Content = Strings.Get("ChooseDevice") };
         AutomationProperties.SetAutomationId(choose, "DevicePillChoose");
         choose.Click += (_, _) =>
         {

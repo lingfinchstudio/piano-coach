@@ -14,17 +14,17 @@ namespace PianoCoach.App;
 public sealed partial class MainWindow
 {
     private static readonly (PieceLength Length, string Label)[] LengthChips =
-        [(PieceLength.Short, "Short (< 1 min)"), (PieceLength.Medium, "Medium (1–3 min)"), (PieceLength.Long, "Long (> 3 min)")];
+        [(PieceLength.Short, Strings.Get("LengthShort")), (PieceLength.Medium, Strings.Get("LengthMedium")), (PieceLength.Long, Strings.Get("LengthLong"))];
 
     /// <summary>A level in the app language (docs/ux.md Language): "1 Starter", or "Unrated" for none.</summary>
     private string LevelName(int? level) =>
-        _catalog?.Level(level) is { } l ? $"{l.Level} {l.Name.En}" : "Unrated";
+        _catalog?.Level(level) is { } l ? $"{l.Level} {Strings.Pick(l.Name.Zh, l.Name.En)}" : Strings.Get("Unrated");
 
     private static string LengthName(PieceLength length) => length switch
     {
-        PieceLength.Short => "short",
-        PieceLength.Medium => "medium",
-        _ => "long",
+        PieceLength.Short => Strings.Get("LengthWordShort"),
+        PieceLength.Medium => Strings.Get("LengthWordMedium"),
+        _ => Strings.Get("LengthWordLong"),
     };
 
     /// <summary>When each score was last practised by this profile.</summary>
@@ -56,10 +56,10 @@ public sealed partial class MainWindow
             return;
         }
 
-        var search = new TextBox { Header = "Search", PlaceholderText = "Title in Chinese or English, or pinyin (mlh)", MinWidth = 300 };
+        var search = new TextBox { Header = Strings.Get("Search"), PlaceholderText = Strings.Get("SearchPlaceholder"), MinWidth = 300 };
         AutomationProperties.SetAutomationId(search, "LibrarySearch");
-        var level = new ComboBox { Header = "Level", MinWidth = 200 };
-        level.Items.Add("All levels");
+        var level = new ComboBox { Header = Strings.Get("Level"), MinWidth = 200 };
+        level.Items.Add(Strings.Get("AllLevels"));
         foreach (var l in catalog.Levels)
         {
             level.Items.Add(LevelName(l.Level));
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         level.Items.Add(LevelName(null));
         level.SelectedIndex = 0;
         AutomationProperties.SetAutomationId(level, "LibraryLevel");
-        var sort = new ComboBox { Header = "Sort", MinWidth = 160, ItemsSource = new[] { "Level", "Title", "Recently practised" }, SelectedIndex = 0 };
+        var sort = new ComboBox { Header = Strings.Get("Sort"), MinWidth = 160, ItemsSource = new[] { Strings.Get("SortLevel"), Strings.Get("SortTitle"), Strings.Get("SortRecent") }, SelectedIndex = 0 };
         AutomationProperties.SetAutomationId(sort, "LibrarySort");
 
         var tags = new HashSet<string>();
@@ -115,24 +115,24 @@ public sealed partial class MainWindow
                 list.Items.Add(LibraryRow(piece, byPiece[piece]));
             }
 
-            count.Text = shown.Count == 0 ? "No pieces match. Clear a filter or the search." : $"{shown.Count} of {byPiece.Count} pieces";
+            count.Text = shown.Count == 0 ? Strings.Get("NoPiecesMatch") : Strings.Format("PiecesCount", shown.Count, byPiece.Count);
         }
 
         foreach (var facet in catalog.Facets)
         {
-            AddChipRow(facet.Label.En, facet.Values.Select(v => ($"Tag-{v.Key}", v.Value.En,
+            AddChipRow(Strings.Pick(facet.Label.Zh, facet.Label.En), facet.Values.Select(v => ($"Tag-{v.Key}", Strings.Pick(v.Value.Zh, v.Value.En),
                 (Action<bool>)(on => { _ = on ? tags.Add(v.Key) : tags.Remove(v.Key); Refresh(); }))));
         }
 
-        AddChipRow("Length", LengthChips.Select(c => ($"Length-{c.Length}", c.Label,
+        AddChipRow(Strings.Get("Length"), LengthChips.Select(c => ($"Length-{c.Length}", c.Label,
             (Action<bool>)(on => { _ = on ? lengths.Add(c.Length) : lengths.Remove(c.Length); Refresh(); }))));
 
         search.TextChanged += (_, _) => Refresh();
         level.SelectionChanged += (_, _) => Refresh();
         sort.SelectionChanged += (_, _) => Refresh();
-        var open = new Button { Content = "Open", Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = false };
+        var open = new Button { Content = Strings.Get("Open"), Style = (Style)Application.Current.Resources["AccentButtonStyle"], IsEnabled = false };
         AutomationProperties.SetAutomationId(open, "LibraryOpen");
-        AutomationProperties.SetName(open, "Open selected piece");
+        AutomationProperties.SetName(open, Strings.Get("OpenSelectedPiece"));
         // docs/ux.md Library: a "+" menu for import (MusicXML, image/PDF through OMR).
         var importMenu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var importXml = new MenuFlyoutItem { Text = ImportItem.Text, Icon = new FontIcon { Glyph = "\uE8E5" } };
@@ -146,8 +146,8 @@ public sealed partial class MainWindow
         importMenu.Opening += (_, _) => importXml.IsEnabled = importOmr.IsEnabled = ImportItem.IsEnabled;
         var add = new Button { Content = new FontIcon { Glyph = "\uE710", FontSize = 14 }, Flyout = importMenu, Padding = new Thickness(10, 7, 10, 7) };
         AutomationProperties.SetAutomationId(add, "LibraryAdd");
-        AutomationProperties.SetName(add, "Add a score");
-        ToolTipService.SetToolTip(add, "Add a score");
+        AutomationProperties.SetName(add, Strings.Get("AddScore"));
+        ToolTipService.SetToolTip(add, Strings.Get("AddScore"));
         list.SelectionChanged += (_, _) => open.IsEnabled = list.SelectedItem is not null;
         list.ItemClick += (_, a) =>
         {
@@ -224,7 +224,7 @@ public sealed partial class MainWindow
 
         if (entry.Imported || piece.Source == "private")
         {
-            parts.Add(entry.Imported ? "imported" : "private");
+            parts.Add(entry.Imported ? Strings.Get("Imported") : Strings.Get("Private"));
         }
 
         var details = string.Join(" · ", parts);

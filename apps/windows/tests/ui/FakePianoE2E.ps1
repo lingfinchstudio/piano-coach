@@ -440,6 +440,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 # Imported scores go to a scratch folder of this run (test mode only), not the user's %LOCALAPPDATA%\PianoCoach\Scores.
 $scores = Join-Path $work 'scores'
 $env:PIANOCOACH_FAKE_PIANO = '1'
+$env:PIANOCOACH_LANG = 'en'  # the label checks below are English, whatever the machine's language
 # The note reading drill: a fixed seed (its fake piano rehearses the same prompts) and a 20-second set.
 $env:PIANOCOACH_DRILL_SEED = '1'
 $env:PIANOCOACH_DRILL_SECONDS = '20'

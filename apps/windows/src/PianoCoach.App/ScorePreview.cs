@@ -19,7 +19,7 @@ public sealed partial class ScorePreview : UserControl
     private readonly CanvasControl _canvas = new() { ClearColor = ThemeTokens.Fixed("PcScoreSurfaceColor") };
     private readonly TextBlock _unavailable = new()
     {
-        Text = "Score preview unavailable",
+        Text = Strings.Get("ScorePreviewUnavailable"),
         Margin = new Microsoft.UI.Xaml.Thickness(0, 8, 0, 8),
         TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap,
         Visibility = Microsoft.UI.Xaml.Visibility.Collapsed,
@@ -117,7 +117,7 @@ public sealed partial class ScorePreview : UserControl
     {
         _failed = true;
         _failure = reason;
-        _unavailable.Text = $"Score preview unavailable: {reason}";
+        _unavailable.Text = Strings.Format("ScorePreviewUnavailableWhy", reason);
         SetPage(null);
         RenderFailed?.Invoke(this, reason);
     }

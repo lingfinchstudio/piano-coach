@@ -174,7 +174,7 @@ public sealed partial class MainWindow
     {
         ProfilePicture.DisplayName = p.Name;
         ProfileNameText.Text = p.Name;
-        AutomationProperties.SetName(ProfileButton, $"Profile: {p.Name}");
+        AutomationProperties.SetName(ProfileButton, Strings.Format("ProfileName", p.Name));
     }
 
     /// <summary>The profile's minutes today against its daily goal, and its week and streak, on 首页; also refreshes 记录.</summary>
@@ -189,11 +189,11 @@ public sealed partial class MainWindow
 
         var s = ProfileProgress.Summarize(_entries, DateOnly.FromDateTime(DateTime.Now), TimeZoneInfo.Local);
         var minutes = Math.Floor(s.Today.TotalMinutes);
-        TodayText.Text = $"{minutes:0} / {p.DailyGoalMinutes} min";
+        TodayText.Text = Strings.Format("TodayMinutes", minutes, p.DailyGoalMinutes);
         TodayProgress.Value = p.DailyGoalMinutes > 0 ? Math.Min(1, minutes / p.DailyGoalMinutes) : 0;
-        TodayDetails.Text = (minutes >= p.DailyGoalMinutes ? "Goal reached today · " : "") + $"{Days(s.DaysThisWeek)} this week" + (s.Streak > 0 ? $" · {s.Streak}-day streak" : "");
-        AutomationProperties.SetName(TodayText, $"Today {minutes:0} of {p.DailyGoalMinutes} min{(minutes >= p.DailyGoalMinutes ? ", goal reached" : "")}" +
-            (s.Streak > 0 ? $" · {s.Streak}-day streak" : ""));
+        TodayDetails.Text = (minutes >= p.DailyGoalMinutes ? Strings.Get("GoalReachedToday") : "") + Strings.Format("ThisWeek", Days(s.DaysThisWeek)) + (s.Streak > 0 ? Strings.Format("Streak", s.Streak) : "");
+        AutomationProperties.SetName(TodayText, Strings.Format("TodayName", minutes, p.DailyGoalMinutes)
+            + (minutes >= p.DailyGoalMinutes ? Strings.Get("GoalReachedName") : "") + (s.Streak > 0 ? Strings.Format("Streak", s.Streak) : ""));
         RefreshRecords(s);
         RefreshHome();
         RefreshDetail(); // best stars are this profile's
@@ -206,8 +206,8 @@ public sealed partial class MainWindow
     {
         var stars = Stars.For(entry);
         var before = Stars.Best(_entries, entry.ScoreId);
-        LastResultText.Text += $" {Stars.Text(stars)}" + (stars > before && before > 0 ? " New best!" : "");
-        ReportStars.Text = Stars.Text(stars) + (stars > before && before > 0 ? "  New best" : "");
+        LastResultText.Text += $" {Stars.Text(stars)}" + (stars > before && before > 0 ? " " + Strings.Get("NewBestExclaim") : "");
+        ReportStars.Text = Stars.Text(stars) + (stars > before && before > 0 ? "  " + Strings.Get("NewBest") : "");
         ReportStars.Visibility = Visibility.Visible;
     }
 
@@ -287,11 +287,11 @@ public sealed partial class MainWindow
 
     private async Task ShowProfilesAsync()
     {
-        var list = new ComboBox { Header = "Profile", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var name = new TextBox { Header = "Name", MaxLength = Profiles.MaxNameLength };
-        var add = new Button { Content = "Add as new" };
+        var list = new ComboBox { Header = Strings.Get("Profile"), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var name = new TextBox { Header = Strings.Get("Name"), MaxLength = Profiles.MaxNameLength };
+        var add = new Button { Content = Strings.Get("AddAsNew") };
         var save = new Button { Content = "Save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
-        var delete = new Button { Content = "Delete…" };
+        var delete = new Button { Content = Strings.Get("DeleteEllipsis") };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var progress = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         foreach (var (element, id) in new (FrameworkElement, string)[]
@@ -303,7 +303,7 @@ public sealed partial class MainWindow
             AutomationProperties.SetAutomationId(element, id);
         }
 
-        AutomationProperties.SetName(name, "Name");
+        AutomationProperties.SetName(name, Strings.Get("Name"));
         var confirmDelete = false;
         var progressFor = 0;
         var setAside = new Dictionary<string, string>(); // profile id → where its unreadable history was kept
@@ -349,7 +349,7 @@ public sealed partial class MainWindow
         list.SelectionChanged += (_, _) =>
         {
             confirmDelete = false;
-            delete.Content = "Delete…";
+            delete.Content = Strings.Get("DeleteEllipsis");
             if (list.SelectedItem is ProfileItem { Profile: var p })
             {
                 name.Text = p.Name;
@@ -434,7 +434,7 @@ public sealed partial class MainWindow
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = "Profiles",
+            Title = Strings.Get("Profiles"),
             Content = new ScrollViewer
             {
                 Content = new StackPanel
@@ -443,16 +443,16 @@ public sealed partial class MainWindow
                     MinWidth = 400,
                     Children =
                     {
-                        new TextBlock { Text = $"Up to {Profiles.MaxProfiles} players. Only a nickname; everything stays on this PC.", TextWrapping = TextWrapping.Wrap },
+                        new TextBlock { Text = Strings.Format("ProfilesLimit", Profiles.MaxProfiles), TextWrapping = TextWrapping.Wrap },
                         list, name,
                         new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, add, delete } },
                         status,
-                        new TextBlock { Text = "Progress", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                        new TextBlock { Text = Strings.Get("Progress"), Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
                         progress,
                     },
                 },
             },
-            CloseButtonText = "Done",
+            CloseButtonText = Strings.Get("Done"),
         };
         await dialog.ShowAsync();
 

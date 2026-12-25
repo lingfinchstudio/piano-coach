@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private void InitDisplay()
     {
         _syncingDisplay = true;
-        ThemeBox.ItemsSource = new[] { "System", "Light", "Dark" };
+        ThemeBox.ItemsSource = new[] { Strings.Get("ThemeSystem"), Strings.Get("ThemeLight"), Strings.Get("ThemeDark") };
         ZoomDefaultBox.ItemsSource = ScoreZoom.Steps.Select(s => $"{s}%").ToList();
         var (saved, problem) = LoadTheme(DisplayFile);
         if (problem is not null)

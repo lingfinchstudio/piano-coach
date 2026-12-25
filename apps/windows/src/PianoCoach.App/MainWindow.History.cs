@@ -63,7 +63,7 @@ public sealed partial class MainWindow
     {
         _historySaved = false;
         _setup = _selection.CurrentKey is ScoreEntry entry
-            ? new SessionSetup(CurrentStore, ScoreIdOf(entry), entry.Title, HandsInTurnOn ? "Both" : HandsBox.SelectedItem as string ?? "Both", section, goal,
+            ? new SessionSetup(CurrentStore, ScoreIdOf(entry), entry.Title, HandsInTurnOn ? "Both" : HandsBox.SelectedIndex switch { 1 => "Right", 2 => "Left", _ => "Both" }, section, goal,
                 double.IsNaN(TempoBox.Value) ? 100 : (int)Math.Round(TempoBox.Value))
             : null;
     }

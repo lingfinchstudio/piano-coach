@@ -1170,18 +1170,18 @@ public sealed partial class MainWindow
     /// </summary>
     private sealed class ImportForm
     {
-        private readonly TextBox _zh = new() { Header = "Chinese title", PlaceholderText = "小星星" };
-        private readonly TextBox _en = new() { Header = "English title" };
-        private readonly TextBox _composerZh = new() { Header = "Composer in Chinese" };
-        private readonly TextBox _composerEn = new() { Header = "Composer", PlaceholderText = "Traditional" };
-        private readonly ComboBox _level = new() { Header = "Level", MinWidth = 160 };
-        private readonly TextBox _tags = new() { Header = "Tags", PlaceholderText = "folk, hands-together", MinWidth = 340 };
+        private readonly TextBox _zh = new() { Header = Strings.Get("ChineseTitle"), PlaceholderText = "小星星" };
+        private readonly TextBox _en = new() { Header = Strings.Get("EnglishTitle") };
+        private readonly TextBox _composerZh = new() { Header = Strings.Get("ComposerChinese") };
+        private readonly TextBox _composerEn = new() { Header = Strings.Get("Composer"), PlaceholderText = "Traditional" };
+        private readonly ComboBox _level = new() { Header = Strings.Get("Level"), MinWidth = 160 };
+        private readonly TextBox _tags = new() { Header = Strings.Get("Tags"), PlaceholderText = "folk, hands-together", MinWidth = 340 };
 
         public ImportForm(string title, string composer)
         {
             Fill(_zh, _en, title);
             Fill(_composerZh, _composerEn, composer);
-            _level.Items.Add("Unrated");
+            _level.Items.Add(Strings.Get("Unrated"));
             for (var l = 1; l <= 6; l++)
             {
                 _level.Items.Add(string.Create(CultureInfo.InvariantCulture, $"{l}"));

@@ -32,6 +32,7 @@ function Invoke-PerfRun([string]$out, [string]$work) {
     $start.UseShellExecute = $false
     $start.WorkingDirectory = Split-Path $start.FileName
     $start.Environment['PIANOCOACH_FAKE_PIANO'] = '1'
+$start.Environment['PIANOCOACH_LANG'] = 'en'
     $start.Environment['PIANOCOACH_PERF_RUN'] = $out
     foreach ($dir in 'DATA', 'HISTORY', 'SCORES') {
         $path = Join-Path $work $dir.ToLowerInvariant()

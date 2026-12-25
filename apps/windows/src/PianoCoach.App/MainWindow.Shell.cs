@@ -27,7 +27,8 @@ public sealed partial class MainWindow
         {
             if (Nav.SettingsItem is NavigationViewItem settings)
             {
-                settings.Content = "Settings";
+                settings.Content = Strings.Get("Settings");
+                AutomationProperties.SetName(settings, Strings.Get("Settings"));
                 AutomationProperties.SetAutomationId(settings, "NavSettings");
             }
         };
@@ -136,13 +137,13 @@ public sealed partial class MainWindow
         ResumePracticeButton.Visibility = Shown(screen is not (Screen.Practice or Screen.Drill) && _practiceOpened);
         PageTitle.Text = screen switch
         {
-            Screen.Library => "Library",
-            Screen.Records => "History",
-            Screen.Settings => "Settings",
+            Screen.Library => Strings.Get("Library"),
+            Screen.Records => Strings.Get("History"),
+            Screen.Settings => Strings.Get("Settings"),
             Screen.Practice or Screen.Detail => PracticeTitle(),
             Screen.Drill => DrillTitle,
-            Screen.Scales => "Scales",
-            _ => "Home",
+            Screen.Scales => Strings.Get("Scales"),
+            _ => Strings.Get("Home"),
         };
         if (screen != Screen.Practice)
         {
@@ -182,7 +183,7 @@ public sealed partial class MainWindow
 
     private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
-    private string PracticeTitle() => _perf?.Sight is not null ? "Sight-reading" : ScoreBox.SelectedItem is ScoreEntry e ? e.Both : "Practice";
+    private string PracticeTitle() => _perf?.Sight is not null ? Strings.Get("SightReading") : ScoreBox.SelectedItem is ScoreEntry e ? e.Both : Strings.Get("Practice");
 
     /// <summary>Opens the practice screen on <paramref name="entry"/> (the current piece if null).</summary>
     private void OpenPractice(ScoreEntry? entry = null)
@@ -219,17 +220,17 @@ public sealed partial class MainWindow
     private void UpdateDevicePill()
     {
         var connected = _connectedDevice is not null;
-        DevicePillText.Text = _connectedDevice is { } d ? d.ToString() : "No piano connected";
+        DevicePillText.Text = _connectedDevice is { } d ? d.ToString() : Strings.Get("NoPianoConnected");
         DeviceDot.Fill = ThemeTokens.Brush(connected ? "PcOkColor" : "PcTimingColor", Root);
-        AutomationProperties.SetName(DevicePill, connected ? $"Piano: {_connectedDevice}" : "Piano: not connected");
+        AutomationProperties.SetName(DevicePill, connected ? Strings.Format("PianoName", _connectedDevice) : Strings.Get("PianoNotConnected"));
         SyncKeyboardToPiano();
     }
 
     // ---- Home ----
 
-    private static string HandsName(string? hands) => hands switch { "Right" => "Right hand", "Left" => "Left hand", _ => "Both hands" };
+    private static string HandsName(int index) => index switch { 1 => Strings.Get("RightHand"), 2 => Strings.Get("LeftHand"), _ => Strings.Get("BothHands") };
 
-    private static string Days(int days) => days == 1 ? "1 day" : $"{days} days";
+    private static string Days(int days) => days == 1 ? Strings.Get("DayOne") : Strings.Format("DaysMany", days);
 
     /// <summary>The pieces of <see cref="Scores"/> this profile practised, most recent first.</summary>
     private List<ScoreEntry> RecentPieces()
@@ -244,7 +245,7 @@ public sealed partial class MainWindow
         RefreshScalesHome();
         var entry = ContinuePiece();
         HomeContinue.IsEnabled = entry is not null;
-        HomePieceTitle.Text = entry?.Both ?? "The library has no pieces yet";
+        HomePieceTitle.Text = entry?.Both ?? Strings.Get("LibraryEmpty");
         HomePieceDetails.Text = entry is null ? "" : string.Join(" · ", new[]
         {
             entry.Piece.Composer.Zh.Length > 0 ? entry.Piece.Composer.Zh : entry.Piece.Composer.En,
@@ -254,7 +255,7 @@ public sealed partial class MainWindow
         if (entry is not null)
         {
             var best = Stars.Best(_entries, ScoreIdOf(entry));
-            HomePieceSetup.Text = SetupText() + (best > 0 ? $" · Best {Stars.Text(best)}" : "");
+            HomePieceSetup.Text = SetupText() + (best > 0 ? " · " + Strings.Format("BestStars", Stars.Text(best)) : "");
         }
         else
         {
@@ -322,14 +323,14 @@ public sealed partial class MainWindow
 
     // ---- History ----
 
-    private static string Sessions(int sessions) => sessions == 1 ? "1 session" : $"{sessions} sessions";
+    private static string Sessions(int sessions) => sessions == 1 ? Strings.Get("SessionOne") : Strings.Format("SessionsMany", sessions);
 
     private void RefreshRecords(ProgressSummary s)
     {
         var total = s.Total;
-        RecordsSummary.Text = s.Sessions == 0 ? "No finished practice yet. Open a piece in the Library to start."
-            : $"{Sessions(s.Sessions)} · {(int)total.TotalHours}:{total.Minutes:00} h · {Days(s.DaysThisWeek)} this week · {s.Streak}-day streak · ★ {s.Stars}";
-        RecordsSongs.Text = string.Join("\n", s.Scores.Select(x => $"{x.Title}    {Stars.Text(x.BestStars)}    {Sessions(x.Sessions)} · last {x.LastPlayed.ToLocalTime():yyyy-MM-dd}"));
+        RecordsSummary.Text = s.Sessions == 0 ? Strings.Get("RecordsEmpty")
+            : Strings.Format("RecordsSummary", Sessions(s.Sessions), (int)total.TotalHours, total.Minutes, Days(s.DaysThisWeek), s.Streak, s.Stars);
+        RecordsSongs.Text = string.Join("\n", s.Scores.Select(x => Strings.Format("RecordsSong", x.Title, Stars.Text(x.BestStars), Sessions(x.Sessions), x.LastPlayed.ToLocalTime())));
         RecordsSongs.Visibility = Shown(s.Scores.Count > 0);
         RefreshDrillSets();
         RefreshEarSets();

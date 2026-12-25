@@ -142,6 +142,7 @@ $profiles = [ordered]@{
 }
 [IO.File]::WriteAllText((Join-Path $historyDir 'profiles.json'), ($profiles | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
 $env:PIANOCOACH_FAKE_PIANO = '1'
+$env:PIANOCOACH_LANG = 'en'  # the label checks below are English, whatever the machine's language
 $env:PIANOCOACH_DRILL_SEED = '1'
 $env:PIANOCOACH_HISTORY_DIR = $historyDir
 $env:PIANOCOACH_SCORES_DIR = Join-Path $work 'scores'

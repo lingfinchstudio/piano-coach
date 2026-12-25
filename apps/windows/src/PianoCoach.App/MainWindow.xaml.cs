@@ -347,7 +347,7 @@ public sealed partial class MainWindow : Window
                 var dialog = new ContentDialog
                 {
                     XamlRoot = Root.XamlRoot,
-                    Title = "Practice not saved",
+                    Title = Strings.Get("PracticeNotSaved"),
                     Content = new TextBlock
                     {
                         Text = (unsaved.Count > 1 ? $"{unsaved.Count} practices and drill sets"
@@ -360,8 +360,8 @@ public sealed partial class MainWindow : Window
                             + string.Join(" ", unsaved.Select(u => u.Error).Distinct()),
                         TextWrapping = TextWrapping.Wrap,
                     },
-                    PrimaryButtonText = "Retry",
-                    CloseButtonText = "Close anyway",
+                    PrimaryButtonText = Strings.Get("Retry"),
+                    CloseButtonText = Strings.Get("CloseAnyway"),
                     DefaultButton = ContentDialogButton.Primary,
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dialog, "PracticeNotSaved");
@@ -529,10 +529,10 @@ public sealed partial class MainWindow : Window
             {
                 XamlRoot = Content.XamlRoot,
                 RequestedTheme = Root.RequestedTheme,
-                Title = "Add score",
+                Title = Strings.Get("AddScoreTitle"),
                 Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
-                PrimaryButtonText = "Add to my scores",
-                CloseButtonText = "Cancel",
+                PrimaryButtonText = Strings.Get("AddToMyScores"),
+                CloseButtonText = Strings.Get("Cancel"),
                 DefaultButton = ContentDialogButton.Primary,
             };
             if (await add.ShowAsync() != ContentDialogResult.Primary)
@@ -576,8 +576,8 @@ public sealed partial class MainWindow : Window
             RequestedTheme = Root.RequestedTheme,
             Title = $"Delete \"{entry.Title}\"?",
             Content = "This removes your imported copy and its practice history from Piano Coach. The original file is not touched.",
-            PrimaryButtonText = "Delete",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = Strings.Get("Delete"),
+            CloseButtonText = Strings.Get("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await confirm.ShowAsync() != ContentDialogResult.Primary)
@@ -1287,7 +1287,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>R13.6: "Right hand", "Left hand" or "Both hands".</summary>
     private static string StageName(HandStage stage) =>
-        stage.Hands switch { HandsInTurn.Right => "Right hand", HandsInTurn.Left => "Left hand", _ => "Both hands" };
+        stage.Hands switch { HandsInTurn.Right => Strings.Get("RightHand"), HandsInTurn.Left => Strings.Get("LeftHand"), _ => Strings.Get("BothHands") };
 
     /// <summary>The expected events of one hand, drawn like the practised ones (R13.1).</summary>
     private List<PracticeEvent> HandEvents(Hands hands)
@@ -1304,8 +1304,8 @@ public sealed partial class MainWindow : Window
         return events;
     }
 
-    /// <summary>R12.7: "m. 1–4", the written measures of the step's first and last event.</summary>
-    private static string ChunkMeasures(ChunkStep step) => step.From == step.To ? $"m. {step.From}" : $"m. {step.From}–{step.To}";
+    /// <summary>R12.7: "m. 1–4" (or "第 1–4 小节"), the written measures of the step's first and last event.</summary>
+    private static string ChunkMeasures(ChunkStep step) => step.From == step.To ? Strings.Format("MeasureOne", step.From) : Strings.Format("MeasureRange", step.From, step.To);
 
     private void UpdateHighlights()
     {
@@ -1561,10 +1561,10 @@ public sealed partial class MainWindow : Window
 
     private static string GradeName(TempoGrade grade) => grade switch
     {
-        TempoGrade.OnTime => "On time",
-        TempoGrade.Early => "Early",
-        TempoGrade.Late => "Late",
-        _ => "Missed",
+        TempoGrade.OnTime => Strings.Get("OnTime"),
+        TempoGrade.Early => Strings.Get("Early"),
+        TempoGrade.Late => Strings.Get("Late"),
+        _ => Strings.Get("Missed"),
     };
 
     private static string FormatTempoReport(TempoReport r)
@@ -1954,9 +1954,9 @@ public sealed partial class MainWindow : Window
         var picked = DeviceBox.SelectedItem as MidiDeviceEntry;
         var isConnected = picked is not null && picked == _connectedDevice;
         var isConnecting = picked is not null && picked == _connectingDevice;
-        ConnectButton.Content = isConnected ? "Connected ✓" : isConnecting ? "Connecting…" : "Connect";
+        ConnectButton.Content = isConnected ? Strings.Get("Connected") : isConnecting ? Strings.Get("Connecting") : Strings.Get("Connect");
         ConnectButton.IsEnabled = picked is not null && !isConnected && !isConnecting;
-        var name = _connectedDevice is { } d ? $"Connected to {d}" : "Not connected";
+        var name = _connectedDevice is { } d ? Strings.Format("ConnectedTo", d) : Strings.Get("NotConnected");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(ConnectButton, name);
         ToolTipService.SetToolTip(ConnectButton, isConnected ? name : _connectedDevice is null ? "Connect to the picked device" : $"{name}; Connect switches to the picked device");
         DisconnectButton.IsEnabled = _connectedDevice is not null || _connectingDevice is not null;
@@ -2247,15 +2247,15 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void ShowOpenFailed(ScoreEntry entry, string cause)
     {
-        Show(InfoBarSeverity.Error, "This piece can't be opened", $"{entry.Title}: {cause}");
-        var again = new Button { Content = "Try again" };
+        Show(InfoBarSeverity.Error, Strings.Get("CantOpenPiece"), $"{entry.Title}: {cause}");
+        var again = new Button { Content = Strings.Get("TryAgain") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
         again.Click += (_, _) =>
         {
             Notice.IsOpen = false;
             ScoreBox.SelectedItem = entry;
         };
-        var back = new Button { Content = "Back" };
+        var back = new Button { Content = Strings.Get("Back") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(back, "NoticeBack");
         back.Click += (_, _) =>
         {
@@ -2273,14 +2273,14 @@ public sealed partial class MainWindow : Window
     private void ShowReadFailed(string title, string why, Action retry, string kept = "Your sets are kept; try again in a moment.")
     {
         Show(InfoBarSeverity.Warning, title, $"{why} {kept}");
-        var again = new Button { Content = "Try again" };
+        var again = new Button { Content = Strings.Get("TryAgain") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
         again.Click += (_, _) =>
         {
             Notice.IsOpen = false;
             retry();
         };
-        var back = new Button { Content = "Back" };
+        var back = new Button { Content = Strings.Get("Back") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(back, "NoticeBack");
         back.Click += (_, _) => Notice.IsOpen = false;
         Notice.ActionButton = again;
@@ -2318,7 +2318,7 @@ public sealed partial class MainWindow : Window
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
         });
         panel.Children.Add(new TextBlock { Text = Copyright });
-        panel.Children.Add(new TextBlock { Text = "It uses these components:", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = Strings.Get("UsesComponents"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
         foreach (var c in ThirdPartyNotices.Components)
         {
             panel.Children.Add(new TextBlock
@@ -2330,15 +2330,15 @@ public sealed partial class MainWindow : Window
             });
             panel.Children.Add(new TextBlock { Text = c.Use, TextWrapping = TextWrapping.Wrap });
             var links = new StackPanel { Orientation = Orientation.Horizontal };
-            links.Children.Add(new HyperlinkButton { Content = "Source", NavigateUri = new Uri(c.SourceUrl) });
+            links.Children.Add(new HyperlinkButton { Content = Strings.Get("Source"), NavigateUri = new Uri(c.SourceUrl) });
             if (c.LicenseUrl is not null)
             {
-                links.Children.Add(new HyperlinkButton { Content = "License", NavigateUri = new Uri(c.LicenseUrl) });
+                links.Children.Add(new HyperlinkButton { Content = Strings.Get("License"), NavigateUri = new Uri(c.LicenseUrl) });
             }
 
             if (c.Name == "Verovio")
             {
-                var open = new HyperlinkButton { Content = "License files in this app" };
+                var open = new HyperlinkButton { Content = Strings.Get("LicenseFiles") };
                 open.Click += (_, _) => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{verovioDir}\"") { UseShellExecute = true });
                 links.Children.Add(open);
             }
@@ -2403,9 +2403,9 @@ public sealed partial class MainWindow : Window
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = "About and open-source licenses",
+            Title = Strings.Get("AboutLicenses"),
             Content = new ScrollViewer { Content = panel, MaxHeight = 480 },
-            CloseButtonText = "Close",
+            CloseButtonText = Strings.Get("Close"),
             DefaultButton = ContentDialogButton.Close,
         }.ShowAsync();
     }

@@ -20,6 +20,7 @@ $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path $App).Path)
 $start.UseShellExecute = $false
 $start.WorkingDirectory = Split-Path $start.FileName
 $start.Environment['PIANOCOACH_FAKE_PIANO'] = '1'
+$start.Environment['PIANOCOACH_LANG'] = 'en'
 $start.Environment['PIANOCOACH_FAULT_TEST'] = '1'
 foreach ($dir in 'DATA', 'HISTORY', 'SCORES') {
     $path = Join-Path $work $dir.ToLowerInvariant()
