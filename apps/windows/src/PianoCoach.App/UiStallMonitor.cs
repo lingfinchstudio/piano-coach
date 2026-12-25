@@ -3,10 +3,11 @@ using System.Diagnostics;
 namespace PianoCoach.App;
 
 /// <summary>
-/// ST-4: watches the UI thread from a thread of its own and writes one log line for every stall over
-/// <see cref="ThresholdMs"/> (a callback that held the thread). One probe is in flight at a time, so a long stall is one
-/// line, not one per probe queued behind it. The log is local only: nothing is ever uploaded (D4); CI attaches it to
-/// the run's artifacts.
+/// ST-4: watches the UI thread from a thread of its own. When a probe has waited <see cref="ThresholdMs"/> it writes
+/// "UI thread stalled" at once, from this thread, so a hang that never ends (one the watchdog later kills) still leaves
+/// its record; when the thread frees up it writes "UI thread stall ended after N ms". One probe is in flight at a time,
+/// so a stall is those two lines, not one per probe queued behind it. The log is local only: nothing is ever uploaded
+/// (D4); CI attaches it to the run's artifacts.
 /// </summary>
 internal sealed class UiStallMonitor : IDisposable
 {
@@ -41,24 +42,20 @@ internal sealed class UiStallMonitor : IDisposable
         {
             ran.Reset();
             var posted = Stopwatch.GetTimestamp();
-            if (!_post(() =>
-            {
-                var ms = Stopwatch.GetElapsedTime(posted).TotalMilliseconds;
-                if (ms > ThresholdMs)
-                {
-                    Interlocked.Increment(ref _stalls);
-                    _log.Info($"UI thread stalled {Math.Round(ms)} ms");
-                }
-
-                ran.Set();
-            }))
+            if (!_post(ran.Set))
             {
                 return; // the UI thread is gone (the app is closing)
             }
 
             try
             {
-                ran.Wait(_stop.Token);
+                if (!ran.Wait(ThresholdMs, _stop.Token))
+                {
+                    Interlocked.Increment(ref _stalls);
+                    _log.Info($"UI thread stalled (over {ThresholdMs} ms, still blocked)");
+                    ran.Wait(_stop.Token);
+                    _log.Info($"UI thread stall ended after {Math.Round(Stopwatch.GetElapsedTime(posted).TotalMilliseconds)} ms");
+                }
             }
             catch (OperationCanceledException)
             {
