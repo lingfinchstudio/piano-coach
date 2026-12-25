@@ -7,7 +7,8 @@
     1. Home's Sight-reading card offers Start once Me's excerpts are read; Start shows a new excerpt, ready with Begin.
     2. "Fake piano, sight-reads" plays the excerpt in tempo after the count-in with one wrong note: the report shows the
        stars and marks the wrong note; the excerpt is saved to Me's sight-reading file.
-    3. Next excerpt shows a different excerpt (another identity), ready with Begin.
+    3. A Next excerpt that cannot be drawn (PIANOCOACH_SIGHT_FAIL_DRAW) brings the report back with its buttons; Next
+       excerpt again shows a different excerpt (another identity), ready with Begin.
     4. 记录 lists the excerpt for Me; Mia has none.
     5. An excerpt ended with End (and confirmed) is not saved.
   Saves a screenshot after the main steps to -Shots. Exits non-zero on the first failed check.
@@ -143,6 +144,7 @@ $profiles = [ordered]@{
 [IO.File]::WriteAllText((Join-Path $historyDir 'profiles.json'), ($profiles | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
 $env:PIANOCOACH_FAKE_PIANO = '1'
 $env:PIANOCOACH_DRILL_SEED = '1'
+$env:PIANOCOACH_SIGHT_FAIL_DRAW = '2' # the first Next excerpt cannot be drawn
 $env:PIANOCOACH_HISTORY_DIR = $historyDir
 $env:PIANOCOACH_SCORES_DIR = Join-Path $work 'scores'
 
@@ -181,8 +183,15 @@ try {
     $saved = Wait-Until { $s = Saved-Excerpts 'default'; if ($s.Count) { , $s } } 15 "the excerpt saved to Me's file"
     Check ($saved.Count -eq 1 -and $saved[0].identity -eq $first -and $saved[0].level -eq 1 -and $saved[0].wrongNotes -ge 1) "one excerpt is saved with its identity and the wrong note ($($saved[0].identity))"
 
-    # 3. Next excerpt: a different one, ready again.
+    # 3. Next excerpt that cannot be drawn (test mode fails the second draw): the report and its buttons come back.
     $readies = (Ready-Identities).Count
+    Click 'ReportAgain'
+    Wait-Until { (App-Log) -match 'Sight-reading excerpt could not be drawn' } 15 'the failed draw of the next excerpt' | Out-Null
+    $back = Wait-Until { $b = Find-Once 'ReportAgain'; if ($b -and $b.Current.IsEnabled -and (Text 'ReportTitle') -eq 'Sight-reading · Level 1' -and (Text 'PerformLine') -ne 'Making a new excerpt…') { $b } } 15 'the report with Next excerpt enabled after the failed draw'
+    Check ([bool]$back -and (Ready-Identities).Count -eq $readies) 'a Next excerpt that cannot be drawn restores the report and its controls'
+    Shot 'pf3-sight-next-failed' 800
+
+    # Next excerpt again: a different one, ready.
     Click 'ReportAgain'
     Wait-Until { (Ready-Identities).Count -gt $readies -and (Text 'PerformLine') -like '*look it over, then Begin' } 30 'the next excerpt ready' | Out-Null
     $second = (Ready-Identities)[-1]
