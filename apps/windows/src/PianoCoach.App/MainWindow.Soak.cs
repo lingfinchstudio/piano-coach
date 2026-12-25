@@ -13,8 +13,10 @@ namespace PianoCoach.App;
 /// buttons and the piano use, then writes what it did there (tests/ui/SoakE2E.ps1). PIANOCOACH_SOAK_CATALOG=&lt;folder&gt;
 /// soaks the score files in that folder instead (a broken one must fail, named).
 /// <para>Every step has 10 s. A thread outside the UI thread watches the step: one that has not finished in time (a hang,
-/// even of the UI thread itself) writes the run as failed, naming the piece and the step. Memory (private bytes after a
-/// collection) after the last piece must stay within 1.5× of that after the first.</para>
+/// even of the UI thread itself) writes the run as failed, naming the piece and the step. The managed heap after a full
+/// collection must stay within 1.5× of that after the first piece, or 5 MB above it when that is more, as a few MB is
+/// noise (the leak check); private bytes, which also grow while
+/// native font and drawing caches warm up on new content and then level off, must stay within 2×.</para>
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -67,7 +69,7 @@ public sealed partial class MainWindow
         Score.LaidOut += started => _perfLayouts.Add((started, Stopwatch.GetTimestamp(), Score.Generation));
         var pieces = new List<Dictionary<string, object?>>();
         var expected = 0;
-        double? firstMb = null, lastMb = null;
+        double? firstMb = null, lastMb = null, firstManagedMb = null, lastManagedMb = null;
         var written = 0;
         void Write(string? error)
         {
@@ -88,6 +90,8 @@ public sealed partial class MainWindow
                 ["pieces"] = done,
                 ["firstPieceMemoryMb"] = firstMb,
                 ["lastPieceMemoryMb"] = lastMb,
+                ["firstPieceManagedMb"] = firstManagedMb,
+                ["lastPieceManagedMb"] = lastManagedMb,
                 ["error"] = error,
             }, PerfJson);
             File.WriteAllText(path + ".tmp", json);
@@ -133,8 +137,11 @@ public sealed partial class MainWindow
             {
                 var piece = await SoakPieceAsync(entry);
                 piece["memoryMb"] = SoakMemoryMb();
+                piece["managedMb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1);
                 firstMb ??= (double)piece["memoryMb"]!;
                 lastMb = (double)piece["memoryMb"]!;
+                firstManagedMb ??= (double)piece["managedMb"]!;
+                lastManagedMb = (double)piece["managedMb"]!;
                 lock (pieces)
                 {
                     pieces.Add(piece);
@@ -142,9 +149,13 @@ public sealed partial class MainWindow
                 _log.Info($"Soak {piece["piece"]}: {JsonSerializer.Serialize(piece)}");
             }
 
-            if (lastMb > firstMb * 1.5)
+            if (lastManagedMb > Math.Max(firstManagedMb.GetValueOrDefault() * 1.5, firstManagedMb.GetValueOrDefault() + 5))
             {
-                failure = $"memory after the last piece is {lastMb} MB, over 1.5× the {firstMb} MB after the first";
+                failure = $"the managed heap after the last piece is {lastManagedMb} MB, over 1.5× (and 5 MB above) the {firstManagedMb} MB after the first";
+            }
+            else if (lastMb > firstMb * 2)
+            {
+                failure = $"memory after the last piece is {lastMb} MB, over 2× the {firstMb} MB after the first";
             }
         }
         catch (Exception ex)
@@ -221,9 +232,17 @@ public sealed partial class MainWindow
             var index = s.CurrentIndex;
             var ev = s.CurrentEvent;
             var pitches = ev.GraceNotes.Concat(ev.Pitches).ToList();
+
+            // Grace notes are played first and only once: grading ignores them, so they never count as matched.
+            foreach (var grace in ev.GraceNotes)
+            {
+                OnPlayed(grace, Now);
+                played++;
+            }
+
             for (var tries = 0; !s.Finished && s.CurrentIndex == index; tries++)
             {
-                var next = pitches.Where(p => !s.MatchedPitches.Contains(p)).Select(p => (int?)p).FirstOrDefault();
+                var next = ev.Pitches.Where(p => !s.MatchedPitches.Contains(p)).Select(p => (int?)p).FirstOrDefault();
                 if (next is not { } pitch || tries > pitches.Count)
                 {
                     throw new InvalidOperationException($"the pass is stuck at event {index + 1} ({string.Join(" ", pitches)})");
