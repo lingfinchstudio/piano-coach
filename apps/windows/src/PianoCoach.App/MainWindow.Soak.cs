@@ -13,10 +13,11 @@ namespace PianoCoach.App;
 /// buttons and the piano use, then writes what it did there (tests/ui/SoakE2E.ps1). PIANOCOACH_SOAK_CATALOG=&lt;folder&gt;
 /// soaks the score files in that folder instead (a broken one must fail, named).
 /// <para>Every step has 10 s. A thread outside the UI thread watches the step: one that has not finished in time (a hang,
-/// even of the UI thread itself) writes the run as failed, naming the piece and the step. The managed heap after a full
-/// collection must stay within 1.5× of that after the first piece, or 5 MB above it when that is more, as a few MB is
-/// noise (the leak check); private bytes, which also grow while
-/// native font and drawing caches warm up on new content and then level off, must stay within 2×.</para>
+/// even of the UI thread itself) writes the run as failed, naming the piece and the step. The leak check opens the first
+/// piece again at the end and, after a full collection, fails if any other piece's score, timeline or practice is still
+/// held. Memory (managed heap and private bytes after the first piece, the last and the first again) is reported, not
+/// checked: pooled buffers, grown collections and the native heap keep the largest piece's high-water mark (a heap walk
+/// of a run ending on beethoven-moonlight-3 found 3 MB reachable of the 29 MB the GC counted).</para>
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -69,7 +70,11 @@ public sealed partial class MainWindow
         Score.LaidOut += started => _perfLayouts.Add((started, Stopwatch.GetTimestamp(), Score.Generation));
         var pieces = new List<Dictionary<string, object?>>();
         var expected = 0;
-        double? firstMb = null, lastMb = null, firstManagedMb = null, lastManagedMb = null;
+        double? firstMb = null, lastMb = null, firstManagedMb = null, lastManagedMb = null, againMb = null, againManagedMb = null;
+        var opened = new List<(string Title, WeakReference Score, WeakReference Timeline, WeakReference Session)>();
+        static IEnumerable<(string What, object? Target)> Held(List<(string Title, WeakReference Score, WeakReference Timeline, WeakReference Session)> all) =>
+            all.SelectMany(o => new[] { ($"{o.Title}'s score", o.Score.Target), ($"{o.Title}'s timeline", o.Timeline.Target), ($"{o.Title}'s practice", o.Session.Target) })
+                .Where(h => h.Item2 is not null);
         var written = 0;
         void Write(string? error)
         {
@@ -92,6 +97,8 @@ public sealed partial class MainWindow
                 ["lastPieceMemoryMb"] = lastMb,
                 ["firstPieceManagedMb"] = firstManagedMb,
                 ["lastPieceManagedMb"] = lastManagedMb,
+                ["firstPieceAgainMemoryMb"] = againMb,
+                ["firstPieceAgainManagedMb"] = againManagedMb,
                 ["error"] = error,
             }, PerfJson);
             File.WriteAllText(path + ".tmp", json);
@@ -136,6 +143,7 @@ public sealed partial class MainWindow
             foreach (var entry in entries)
             {
                 var piece = await SoakPieceAsync(entry);
+                opened.Add((entry.Title, new WeakReference(_score), new WeakReference(_score?.Timeline), new WeakReference(_session)));
                 piece["memoryMb"] = SoakMemoryMb();
                 piece["managedMb"] = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1);
                 firstMb ??= (double)piece["memoryMb"]!;
@@ -149,13 +157,20 @@ public sealed partial class MainWindow
                 _log.Info($"Soak {piece["piece"]}: {JsonSerializer.Serialize(piece)}");
             }
 
-            if (lastManagedMb > Math.Max(firstManagedMb.GetValueOrDefault() * 1.5, firstManagedMb.GetValueOrDefault() + 5))
+            if (entries.Count > 0)
             {
-                failure = $"the managed heap after the last piece is {lastManagedMb} MB, over 1.5× (and 5 MB above) the {firstManagedMb} MB after the first";
-            }
-            else if (lastMb > firstMb * 2)
-            {
-                failure = $"memory after the last piece is {lastMb} MB, over 2× the {firstMb} MB after the first";
+                // The leak check: with the first piece open again, no other piece's score, timeline or practice is held.
+                // Byte counts are only reported: pooled buffers and grown collections keep the largest piece's size.
+                await SoakPieceAsync(entries[0]);
+                againMb = SoakMemoryMb();
+                againManagedMb = Math.Round(GC.GetTotalMemory(false) / 1048576.0, 1);
+                var held = Held(opened).Where(h => !ReferenceEquals(h.Target, _score) && !ReferenceEquals(h.Target, _session)
+                    && !ReferenceEquals(h.Target, _score?.Timeline)).Select(h => h.What).Distinct().ToList();
+                _log.Info($"Soak {entries[0].Title} again: {againManagedMb} MB managed, {againMb} MB private, {held.Count} closed pieces held");
+                if (held.Count > 0)
+                {
+                    failure = $"closed pieces are still held in memory: {string.Join(", ", held.Take(5))}";
+                }
             }
         }
         catch (Exception ex)

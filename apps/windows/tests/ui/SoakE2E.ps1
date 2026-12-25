@@ -74,7 +74,7 @@ if ($ExpectFail) {
 $slowest = $pieces | Sort-Object ms -Descending | Select-Object -First 1
 $summary = @(
     '### Windows soak (ST-3W)', '',
-    "Pieces: **$($pieces.Count) of $($run.expected)**; notes played: $(($pieces | Measure-Object notesPlayed -Sum).Sum); first/last piece: managed heap $($run.firstPieceManagedMb)/$($run.lastPieceManagedMb) MB, private bytes $($run.firstPieceMemoryMb)/$($run.lastPieceMemoryMb) MB.",
+    "Pieces: **$($pieces.Count) of $($run.expected)**; notes played: $(($pieces | Measure-Object notesPlayed -Sum).Sum); managed heap after the first piece / the last / the first again: $($run.firstPieceManagedMb)/$($run.lastPieceManagedMb)/$($run.firstPieceAgainManagedMb) MB; private bytes $($run.firstPieceMemoryMb)/$($run.lastPieceMemoryMb)/$($run.firstPieceAgainMemoryMb) MB.",
     "Slowest piece: $($slowest.piece) ($($slowest.ms) ms, $($slowest.pages) pages).",
     "Result: $(if ($run.error) { "**failed**: $($run.error)" } else { 'passed' })"
 ) -join "`n"
