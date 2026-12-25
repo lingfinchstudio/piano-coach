@@ -870,6 +870,7 @@ public sealed partial class ScoreView : UserControl
         var early = _early;
         _documentsMs = 0;
         double surfaceMs = 0;
+        var aborted = false;
         foreach (var region in args.InvalidatedRegions)
         {
             var opened = Stopwatch.GetTimestamp();
@@ -879,6 +880,7 @@ public sealed partial class ScoreView : UserControl
                 surfaceMs += Stopwatch.GetElapsedTime(opened).TotalMilliseconds;
                 if (!Draw(sender, ds, region))
                 {
+                    aborted = true;
                     break;
                 }
             }
@@ -892,7 +894,11 @@ public sealed partial class ScoreView : UserControl
                 surfaceMs += Stopwatch.GetElapsedTime(closing).TotalMilliseconds;
             }
         }
-        Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation, surfaceMs, early));
+        // An aborted pass drew no score: it is not reported, so nothing waiting for a drawing takes it for one.
+        if (!aborted)
+        {
+            Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation, surfaceMs, early));
+        }
     }
 
     // Win2D drops an exception thrown from a drawing pass without a trace: log it (the filter does not catch it).

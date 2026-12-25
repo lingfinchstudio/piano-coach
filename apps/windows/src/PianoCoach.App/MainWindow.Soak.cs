@@ -332,6 +332,10 @@ public sealed partial class MainWindow
             Score.SimulateDeviceLossOnRestore();
             await PerfWait(() => Score.Generation > lost, SoakStepMs);
             await PerfDrawOf(Score.Generation, "the redraw after a lost device", SoakStepMs);
+            if (_perfDraws.Any(d => d.Generation == lost))
+            {
+                throw new InvalidOperationException("the drawing pass aborted by the lost device was reported as drawn");
+            }
             _log.Info($"Soak {id}: device lost while restoring {Score.ColourCount} colours, drawn again");
         }
 
