@@ -228,6 +228,8 @@ public sealed partial class MainWindow
         _log.Info($"Soak run written to {path}{(failure is null ? "" : $": {failure}")}");
     }
 
+    private bool _soakDeviceLossTested;
+
     private async Task<Dictionary<string, object?>> SoakPieceAsync(ScoreEntry entry)
     {
         var id = Path.GetFileNameWithoutExtension(entry.Path);
@@ -318,6 +320,19 @@ public sealed partial class MainWindow
                 SoakStep(id, $"pass, event {s.CurrentIndex + 1}");
                 await Task.Delay(1);
             }
+        }
+
+        // Once a run: the graphics device lost while the coloured notes are restored onto newly parsed pages must abort
+        // that drawing pass and draw again, not crash (ST-3W review: a locked desktop lost the device mid-soak).
+        if (!_soakDeviceLossTested && Score.ColourCount > 0)
+        {
+            _soakDeviceLossTested = true;
+            SoakStep(id, "device lost while restoring colours");
+            var lost = Score.Generation + 1;
+            Score.SimulateDeviceLossOnRestore();
+            await PerfWait(() => Score.Generation > lost, SoakStepMs);
+            await PerfDrawOf(Score.Generation, "the redraw after a lost device", SoakStepMs);
+            _log.Info($"Soak {id}: device lost while restoring {Score.ColourCount} colours, drawn again");
         }
 
         SoakStep(id, "close");

@@ -84,3 +84,11 @@ if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $summary }
 
 if ($run.error) { throw "Soak failed: $($run.error)" }
 if ($pieces.Count -ne $run.expected -or $run.expected -lt 1) { throw "Soaked $($pieces.Count) of $($run.expected) pieces" }
+# The injected device loss while colours were restored (MainWindow.Soak.cs): aborted once, then drawn again.
+$appLog = @(Get-ChildItem (Join-Path $work 'history') -Recurse -Filter 'app-*.log' | ForEach-Object { Get-Content $_.FullName })
+$injected = @($appLog | Where-Object { $_ -match 'graphics device is gone .*Test: device lost while restoring colours' })
+if ($injected.Count -ne 1) { throw "Expected one aborted draw for the injected device loss, found $($injected.Count)" }
+$failed = @($appLog | Where-Object { $_ -match 'Score drawing pass failed' })
+if ($failed) { throw "A drawing pass failed: $($failed[0])" }
+if (-not ($appLog -match 'device lost while restoring \d+ colours, drawn again')) { throw 'The score was not drawn again after the injected device loss' }
+Write-Host "Device loss while restoring colours: the drawing pass was aborted and the score drawn again."

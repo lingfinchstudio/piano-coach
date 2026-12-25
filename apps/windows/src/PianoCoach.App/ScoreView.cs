@@ -772,17 +772,44 @@ public sealed partial class ScoreView : UserControl
         InvalidateContent();
     }
 
-    private void Apply(string id, Color? color)
+    /// <summary>Number of notes coloured now (kept across a reparse and reapplied to the new documents).</summary>
+    public int ColourCount => _colors.Count;
+
+    // Soak test only: the next colour restore after a reparse fails as on a lost graphics device (ST-3W).
+    private bool _failNextRestore;
+
+    /// <summary>
+    /// Soak test only: drops the parsed documents as a lost device does, and makes restoring the colours onto the new
+    /// ones fail once with the device-gone error; the view must abort that drawing pass and draw again.
+    /// </summary>
+    public void SimulateDeviceLossOnRestore()
+    {
+        _failNextRestore = true;
+        _documents = null;
+        DropParse();
+        InvalidateContent();
+    }
+
+    // False when the graphics device is gone: the documents are dropped and a new drawing pass is queued.
+    private bool Apply(string id, Color? color, bool restoring = false)
     {
         if (_documents is null)
         {
-            return;
+            return true;
         }
 
         // A note on a known page is looked for there only (a miss costs Win2D an exception per page).
         IEnumerable<CanvasSvgDocument> docs = _measureOf.TryGetValue(id, out var at) && at.Page < _documents.Count ? [_documents[at.Page]] : _documents;
         try
         {
+            if (restoring && _failNextRestore)
+            {
+                _failNextRestore = false;
+#pragma warning disable CA2201 // the test fault must be the very error Win2D throws on a lost device
+                throw new System.Runtime.InteropServices.COMException("Test: device lost while restoring colours", unchecked((int)0x8000FFFF));
+#pragma warning restore CA2201
+            }
+
             foreach (var doc in docs)
             {
                 if (Find(doc, id) is not { } element)
@@ -806,11 +833,17 @@ public sealed partial class ScoreView : UserControl
         {
             // The device was lost (a locked desktop, a driver reset) before Win2D re-created it: the colours are kept in
             // _colors and applied to the documents parsed for the new device. Note feedback must not throw from here.
-            AppLog.Current.Info($"Score colour not applied, the graphics device is gone (0x{ex.HResult:X8}); redrawing");
+            AppLog.Current.Info($"Score colour not applied, the graphics device is gone (0x{ex.HResult:X8}: {ex.Message}); redrawing");
             _documents = null;
+            _systemElements = null;
             DropParse();
-            ScheduleRender();
+            // Not ScheduleRender: that lays out again only when the width changed. A new pass parses again for the
+            // (possibly new) device; Win2D also invalidates the canvas when it re-creates resources.
+            DispatcherQueue.TryEnqueue(InvalidateContent);
+            return false;
         }
+
+        return true;
     }
 
     private static bool DeviceGone(int hr) =>
@@ -844,7 +877,13 @@ public sealed partial class ScoreView : UserControl
             try
             {
                 surfaceMs += Stopwatch.GetElapsedTime(opened).TotalMilliseconds;
-                Draw(sender, ds, region);
+                if (!Draw(sender, ds, region))
+                {
+                    break;
+                }
+            }
+            catch (Exception ex) when (DrawFailed(ex))
+            {
             }
             finally
             {
@@ -856,7 +895,15 @@ public sealed partial class ScoreView : UserControl
         Drawn?.Invoke(new ScoreDrawn(Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(start).TotalMilliseconds, _documentsMs, generation, surfaceMs, early));
     }
 
-    private void Draw(CanvasVirtualControl sender, CanvasDrawingSession ds, Rect region)
+    // Win2D drops an exception thrown from a drawing pass without a trace: log it (the filter does not catch it).
+    private static bool DrawFailed(Exception ex)
+    {
+        AppLog.Current.Error("Score drawing pass failed", ex);
+        return false;
+    }
+
+    // False when the pass was aborted because the graphics device is gone (another pass is queued).
+    private bool Draw(CanvasVirtualControl sender, CanvasDrawingSession ds, Rect region)
     {
         if (_documents is null)
         {
@@ -867,7 +914,10 @@ public sealed partial class ScoreView : UserControl
             _systemElements = [.. _documents.Select((d, i) => SystemElements(d, _pages[i]))];
             foreach (var (id, color) in _colors)
             {
-                Apply(id, color);
+                if (!Apply(id, color, restoring: true))
+                {
+                    return false;
+                }
             }
             _documentsMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         }
@@ -903,6 +953,7 @@ public sealed partial class ScoreView : UserControl
             y += h;
         }
         ds.Transform = Matrix3x2.Identity;
+        return true;
     }
 
     // Drawing a page walks all of it even for a small region (tens of ms per pass in software rendering): systems wholly
