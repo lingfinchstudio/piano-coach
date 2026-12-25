@@ -3,7 +3,7 @@ using PianoCoach.App;
 
 namespace PianoCoach.Tests;
 
-/// <summary>ST-4: a UI-thread stall over 100 ms is one log line, however many probes would have queued behind it.</summary>
+/// <summary>ST-4: a UI-thread stall over 100 ms is logged while it lasts, then once when it ends, however many probes would have queued behind it.</summary>
 public sealed class UiStallMonitorTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pc-stall-" + Guid.NewGuid().ToString("N"));
@@ -37,7 +37,7 @@ public sealed class UiStallMonitorTests : IDisposable
     private bool Post(Action action) => _queue.TryAdd(action);
 
     [Fact]
-    public async Task OneStallIsOneLogLine()
+    public async Task OneStallIsOneStartAndOneEndLine()
     {
         var log = new AppLog(_dir);
         using (var monitor = new UiStallMonitor(Post, log, intervalMs: 5))
@@ -48,10 +48,32 @@ public sealed class UiStallMonitorTests : IDisposable
             Assert.Equal(1, monitor.Stalls);
         }
 
-        var lines = File.ReadAllLines(log.CurrentFile).Where(l => l.Contains("UI thread stalled", StringComparison.Ordinal)).ToList();
-        var line = Assert.Single(lines);
-        var ms = int.Parse(line[(line.IndexOf("stalled ", StringComparison.Ordinal) + 8)..].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
+        var lines = File.ReadAllLines(log.CurrentFile).Where(l => l.Contains("UI thread stall", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.Contains("UI thread stalled", lines[0], StringComparison.Ordinal);
+        var ms = int.Parse(lines[1][(lines[1].IndexOf("ended after ", StringComparison.Ordinal) + 12)..].Split(' ')[0], System.Globalization.CultureInfo.InvariantCulture);
         Assert.InRange(ms, 250, 2000);
+    }
+
+    [Fact]
+    public async Task AHangIsLoggedWhileItLasts()
+    {
+        var log = new AppLog(_dir);
+        using var release = new ManualResetEventSlim();
+        using (var monitor = new UiStallMonitor(Post, log, intervalMs: 5))
+        {
+            Post(() => release.Wait(5000));
+            var deadline = Environment.TickCount64 + 2000;
+            while (monitor.Stalls == 0 && Environment.TickCount64 < deadline)
+            {
+                await Task.Delay(20);
+            }
+
+            var text = File.ReadAllText(log.CurrentFile);
+            Assert.Contains("UI thread stalled", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("stall ended", text, StringComparison.Ordinal);
+            release.Set();
+        }
     }
 
     [Fact]
@@ -69,6 +91,6 @@ public sealed class UiStallMonitorTests : IDisposable
             Assert.Equal(0, monitor.Stalls);
         }
 
-        Assert.False(File.Exists(log.CurrentFile) && File.ReadAllText(log.CurrentFile).Contains("UI thread stalled", StringComparison.Ordinal));
+        Assert.False(File.Exists(log.CurrentFile) && File.ReadAllText(log.CurrentFile).Contains("UI thread stall", StringComparison.Ordinal));
     }
 }
