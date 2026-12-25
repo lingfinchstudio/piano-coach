@@ -47,6 +47,9 @@ public sealed partial class MainWindow
 
         /// <summary>Whether a key was recorded since Begin, so a take exists for the History entry to name.</summary>
         public bool Played { get; set; }
+
+        /// <summary>The sight-reading excerpt shown instead of a piece (MainWindow.SightReading.cs), or null for a performance.</summary>
+        public SightExcerpt? Sight { get; set; }
     }
 
     /// <summary>The performance shown, or null for ordinary practice.</summary>
@@ -92,7 +95,11 @@ public sealed partial class MainWindow
 
     private void OnPerformRetry(object sender, RoutedEventArgs e)
     {
-        if (_perf is { Stage: PerformStage.ReadFailed } perf)
+        if (_perf is { Stage: PerformStage.ReadFailed, Sight: not null })
+        {
+            OnSightRetry(sender, e);
+        }
+        else if (_perf is { Stage: PerformStage.ReadFailed } perf)
         {
             ReadPerformSettings(perf);
         }
@@ -206,7 +213,7 @@ public sealed partial class MainWindow
 
     private async void OnPerformBegin(object sender, RoutedEventArgs e)
     {
-        if (_perf is not { Stage: PerformStage.Ready } perf || PieceReadState != ReadState.Ready || _tempo is not { Started: false } tempo || _demo.Active || _selection.Loading)
+        if (_perf is not { Stage: PerformStage.Ready } perf || !CanBegin(perf) || _tempo is not { Started: false } tempo || _demo.Active || _selection.Loading)
         {
             return;
         }
@@ -224,9 +231,9 @@ public sealed partial class MainWindow
         }
 
         perf.Stage = PerformStage.Running;
-        perf.TakeId = Guid.NewGuid().ToString("N");
+        perf.TakeId = perf.Sight is null ? Guid.NewGuid().ToString("N") : null;
         perf.Played = false;
-        _log.Info($"Performance began at {perf.TempoPercent}%");
+        _log.Info(perf.Sight is { } excerpt ? $"Sight-reading began: level {excerpt.Level}, metronome {(TempoClicksOn ? "on" : "off")}" : $"Performance began at {perf.TempoPercent}%");
         StartTempo(tempo);
         Refresh();
     }
@@ -236,8 +243,17 @@ public sealed partial class MainWindow
     {
         perf.Stage = PerformStage.Finished;
         _perfDialog?.Hide();
+        if (perf.Sight is { } excerpt)
+        {
+            SightFinished(excerpt);
+            return;
+        }
+
         _log.Info("Performance finished");
     }
+
+    /// <summary>A performance begins once the piece's reads are done; a sight-reading excerpt once the profile's excerpts are read.</summary>
+    private bool CanBegin(PerformState perf) => perf.Sight is null ? PieceReadState == ReadState.Ready : _sightReads.CanSave;
 
     /// <summary>A History entry marked Performance, never a ladder record; it names the take if one was recorded.</summary>
     private void SavePerformance(PerformState perf, SessionSetup s)
@@ -308,7 +324,7 @@ public sealed partial class MainWindow
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = "End the performance?",
+            Title = perf.Sight is null ? "End the performance?" : "End the excerpt?",
             Content = "It will not be saved.",
             PrimaryButtonText = "End",
             CloseButtonText = "Keep playing",
@@ -349,18 +365,30 @@ public sealed partial class MainWindow
         }
 
         _perfDialog?.Hide();
-        _log.Info($"Performance stopped ({why}); nothing was saved");
-        SetUpPerformance(perf, perf.TempoPercent); // the pass not ended is dropped with its take
+        _log.Info($"{(perf.Sight is null ? "Performance" : "Sight-reading")} stopped ({why}); nothing was saved");
+        if (perf.Sight is null)
+        {
+            SetUpPerformance(perf, perf.TempoPercent); // the pass not ended is dropped with its take
+        }
+        else
+        {
+            SetUpSight(perf); // the same excerpt, ready again
+        }
+
         if (banner)
         {
-            Show(InfoBarSeverity.Warning, "", PerformanceStopped);
+            Show(InfoBarSeverity.Warning, "", perf.Sight is null ? PerformanceStopped : SightStopped);
         }
     }
 
-    /// <summary>Perform again: a new performance with the same setup, after a report.</summary>
+    /// <summary>Perform again: a new performance with the same setup, after a report; for sight-reading, the next excerpt.</summary>
     private void PerformAgain(PerformState perf)
     {
-        if (perf.Stage is PerformStage.Ready or PerformStage.Finished)
+        if (perf.Sight is not null)
+        {
+            NextExcerpt(perf);
+        }
+        else if (perf.Stage is PerformStage.Ready or PerformStage.Finished)
         {
             SetUpPerformance(perf, perf.TempoPercent);
         }
@@ -377,10 +405,17 @@ public sealed partial class MainWindow
         _perf = null;
         _perfGate.Invalidate();
         _perfDialog?.Hide();
-        _log.Info($"Performance left: {why}");
+        _log.Info($"{(perf.Sight is null ? "Performance" : "Sight-reading")} left: {why}");
         if (perf.Stage == PerformStage.Running)
         {
-            Show(InfoBarSeverity.Warning, "", PerformanceStopped);
+            Show(InfoBarSeverity.Warning, "", perf.Sight is null ? PerformanceStopped : SightStopped);
+        }
+
+        if (perf.Sight is not null)
+        {
+            _sightDraw++; // an excerpt still being drawn for it is dropped
+            EndPractice();
+            RestorePieceScore();
         }
     }
 
@@ -416,7 +451,10 @@ public sealed partial class MainWindow
             PracticeBack.Visibility = Shown(!running);
         }
 
-        ReportAgain.Content = performing ? "Perform again" : "再来一次 · Again";
+        ReportAgain.Content = !performing ? "再来一次 · Again" : _perf!.Sight is null ? "Perform again" : "Next excerpt";
+        var sight = performing && _perf!.Sight is not null;
+        ReportListen.Visibility = Shown(sight && stage == PerformStage.Finished);
+        SightMetronome.Visibility = Shown(sight && stage == PerformStage.Ready);
         if (performing)
         {
             KeyboardPanel.Visibility = Shown(!_keyboardForPiano);
@@ -432,16 +470,24 @@ public sealed partial class MainWindow
             return;
         }
 
-        PerformLine.Text = stage switch
-        {
-            PerformStage.Reading => "Reading your settings for this piece…",
-            PerformStage.ReadFailed => "Your settings for this piece could not be read.",
-            _ => PerformSetupText(),
-        };
+        PerformLine.Text = sight ? SightLine(stage)
+            : stage switch
+            {
+                PerformStage.Reading => "Reading your settings for this piece…",
+                PerformStage.ReadFailed => "Your settings for this piece could not be read.",
+                _ => PerformSetupText(),
+            };
         PerformBegin.Visibility = Shown(stage is PerformStage.Reading or PerformStage.Ready);
-        PerformBegin.IsEnabled = stage == PerformStage.Ready && PieceReadState == ReadState.Ready && _tempo is { Started: false } && !_demo.Active && !_selection.Loading;
+        PerformBegin.IsEnabled = stage == PerformStage.Ready && CanBegin(_perf!) && _tempo is { Started: false } && !_demo.Active && !_selection.Loading;
         PerformRetry.Visibility = PerformBack.Visibility = Shown(stage == PerformStage.ReadFailed);
+        PerformRetry.IsEnabled = !sight || !_sightReads.Reading;
     }
+
+    /// <summary>"Level 2 · ♩ = 66 · look it over, then Begin", or why it cannot begin.</summary>
+    private string SightLine(PerformStage? stage) =>
+        _sightReads.Failed ? "Your sight-reading could not be read."
+        : stage == PerformStage.Reading || _perf?.Sight is not { } excerpt ? "Making a new excerpt…"
+        : $"Level {excerpt.Level} · ♩ = {excerpt.TempoBpm} · look it over, then Begin";
 
     /// <summary>"Whole piece · both hands · 90 % (♩ = 108)".</summary>
     private string PerformSetupText()

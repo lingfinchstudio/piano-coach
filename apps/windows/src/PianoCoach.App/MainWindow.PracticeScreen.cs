@@ -82,11 +82,12 @@ public sealed partial class MainWindow
         RefreshRhythm(finished);
         if (finished)
         {
-            ReportTitle.Text = _perf is not null ? "Performance"
+            ReportTitle.Text = _perf?.Sight is { } excerpt ? SightReading.Title(excerpt.Level)
+                : _perf is not null ? "Performance"
                 : _ladder is not null ? "阶梯完成 · Ladder finished"
                 : _tempo is not null ? (_rhythmRun ? "节奏练习完成 · Rhythm run finished" : "跟拍完成 · Run complete")
                 : "练习完成 · Practice complete";
-            var (hotspots, section) = ReportHotspotsAndSection();
+            var (hotspots, section) = _perf?.Sight is null ? ReportHotspotsAndSection() : ([], null); // an excerpt has no measures to practise
             ReportHotspotList.Text = HotspotText(hotspots);
             ReportHotspots.Visibility = Shown(hotspots.Count > 0);
             ReportMeasures.Visibility = Shown(section is not null);

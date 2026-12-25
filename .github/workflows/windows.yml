@@ -155,6 +155,10 @@ jobs:
           Get-ChildItem $env:TEMP -Directory -Filter 'pianocoach-e2e-*' | ForEach-Object { Get-ChildItem $_.FullName -Recurse -Filter 'app-*.log' } | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 80 }
           throw 'The UI run hung'
 
+      - name: Sight-reading end-to-end with the fake piano (PF-3)
+        run: ./tests/ui/SightReadingE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Shots "${{ github.workspace }}/out/ui-shots"
+        timeout-minutes: 10
+
       - name: Real-mode data isolation (PIANOCOACH_DATA_DIR)
         run: ./tests/ui/DataDirIsolationE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Build "b${{ github.run_number }}"
 

@@ -353,6 +353,7 @@ public sealed partial class MainWindow : Window
                                 : unsaved[0] is PendingDrillSave d ? $"This {TrackOf(d.Store)?.What ?? "drill"} set"
                                 : unsaved[0] is PendingEarSave ? "This Play it back set"
                                 : unsaved[0] is PendingIntervalSave ? "This Intervals and chords set"
+                                : unsaved[0] is PendingSightSave ? "This sight-reading excerpt"
                                 : unsaved[0] is PendingTakeSave ? "This take" : "This practice")
                             + $" could not be saved to {string.Join(" and ", unsaved.Select(OwnerOf).Distinct())}'s history. "
                             + string.Join(" ", unsaved.Select(u => u.Error).Distinct()),
@@ -704,6 +705,7 @@ public sealed partial class MainWindow : Window
     private void CommitScore(ScoreDocument score, PracticePlace? place = null)
     {
         var loader = _loader!;
+        _sightKept = null; // a piece loaded in the excerpt's place: it is the one to come back to
         _score = score;
         _earlyPageOf = null;
         _perfCommittedAt = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -882,6 +884,11 @@ public sealed partial class MainWindow : Window
         }
 
         DropPerformance("the practice was set up again");
+        if (_score is null)
+        {
+            return; // a sight-reading excerpt gave way to no piece
+        }
+
         EndPractice();
         if (SettingsReadFailed)
         {
@@ -1324,6 +1331,10 @@ public sealed partial class MainWindow : Window
 
             follow = _demoFollowId;
         }
+        else if (_perf is { Stage: PerformStage.Finished, Sight: not null } && _tempo is { Finished: true } done)
+        {
+            SightMarks(done, notes);
+        }
         else if (_session is { Finished: false } s)
         {
             follow = HighlightEvent(s.CurrentEvent, s.MatchedPitches, notes, keys);
@@ -1538,10 +1549,11 @@ public sealed partial class MainWindow : Window
             (next < 0 ? "" : $" · next: {MeasureLabel(tempo.Events[next])}, beat {tempo.Events[next].Beat:0.##}: " +
                 (_rhythmRun ? "tap" : string.Join(" ", tempo.Events[next].Pitches.Select(NoteName)))) +
             (tempo.Paused ? " · paused" : "");
-        TempoInfo.Text = $"Count-in {tempo.CountInBeats} beats · metronome {(MetronomeCheck.IsChecked == true && _perf is null ? "on" : "off")} · " +
+        TempoInfo.Text = $"Count-in {tempo.CountInBeats} beats · metronome {(TempoClicksOn ? "on" : "off")} · " +
             $"{_metronome.Clicks} click{(_metronome.Clicks == 1 ? "" : "s")}{(MidiInputService.FakePianoEnabled ? " (silent in test mode)" : "")}";
         var report = tempo.Report(now);
-        ReportText.Text = _ladder is { Finished: true } ladder ? FormatLadderReport(ladder)
+        ReportText.Text = _perf?.Sight is not null ? SightReportText(report)
+            : _ladder is { Finished: true } ladder ? FormatLadderReport(ladder)
             : _rhythmRun ? FormatRhythmReport(report) : FormatTempoReport(report);
         RefreshEvenness(tempo, report);
     }

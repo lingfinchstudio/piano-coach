@@ -187,7 +187,7 @@ Contract and spec follow-ups (documents only, before any code that needs them):
 | --- | --- | --- | --- | --- | --- |
 | PF-1 | Apple parity, part 1: Rhythm (P6), Play it back (P7) | Apple | As ux.md "Rhythm practice", "Play it back"; same fixtures as W41/W42, AN44/AN45 | Shared fixtures in `swift test`; simulator E2E with the fake piano | todo |
 | PF-2 | Apple parity, part 2: Scales (P11), Performance (P20), Intervals (P15) | Apple | As ux.md "Scales", "Performance", "Intervals and chords" | As W43–W45 | todo |
-| PF-3 | Sight-reading app (P12 part 1) | Android AN50 app, then Windows, then Apple | As ux.md "Sight-reading" | As AN50 | todo |
+| PF-3 | Sight-reading app (P12 part 1) | Android AN50 app, then Windows, then Apple | As ux.md "Sight-reading" | As AN50 | PF-3W in review |
 | PF-4 | Drill tiles reach every drill | All | Every platform's Home drill row lists exactly the drills it ships | Screenshot per platform | todo |
 | PF-5 | Visual metronome | All | A beat pulse in the status area while the metronome or count-in runs; follows R14 timing; off with reduce-motion | Tempo-mode E2E counts pulses against R14 clicks | todo |
 | PF-6 | Guide keys on the on-screen keyboard | All | When the keyboard is shown, the current event's keys are outlined (right hand accent, left hand secondary); off in every drill (Note reading, Finding keys, Rhythm, Play it back, Scales, Intervals, Sight-reading) and in Performance | E2E: guide keys match the expected event at three cursor positions; none are lit in a drill | todo |
