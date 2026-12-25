@@ -44,7 +44,12 @@ public sealed class ProfileStore(string dir) : IDisposable
 
     private string IntervalsPath(string id) => Path.Combine(Dir, $"intervals-{id}.json");
 
-    private IEnumerable<string> DrillPaths(string id) => [DrillPath(id), KeysPath(id), EarPath(id), IntervalsPath(id)];
+    /// <summary>The profile's sight-reading excerpts (<see cref="SightStore"/>), apart from its other drills.</summary>
+    public string SightReadingPath(Profile profile) => SightReadingPath(profile.Id);
+
+    private string SightReadingPath(string id) => Path.Combine(Dir, $"sight-{id}.json");
+
+    private IEnumerable<string> DrillPaths(string id) => [DrillPath(id), KeysPath(id), EarPath(id), IntervalsPath(id), SightReadingPath(id)];
 
     /// <summary>The folder of the profile's takes (<see cref="TakeStore"/>).</summary>
     public string TakesDir(Profile profile) => TakesDir(profile.Id);

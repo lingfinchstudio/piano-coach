@@ -112,6 +112,21 @@ public sealed class PendingIntervalSave(IntervalStore store, IntervalRecord set)
     protected override async Task WriteAsync() => State = await Store.AddAsync(Set).ConfigureAwait(false);
 }
 
+/// <summary>A finished sight-reading excerpt on its way into its profile's file.</summary>
+public sealed class PendingSightSave(SightStore store, SightRecord record) : PendingWrite
+{
+    public SightStore Store { get; } = store;
+
+    public SightRecord Record { get; } = record;
+
+    /// <summary>The file as saved, once the write went through.</summary>
+    public SightState? State { get; private set; }
+
+    protected override string Busy => "Sight-reading is still busy (another Piano Coach window may be using it).";
+
+    protected override async Task WriteAsync() => State = await Store.AddAsync(Record).ConfigureAwait(false);
+}
+
 /// <summary>
 /// A recorded take on its way into its profile's takes of the piece. A performance's take is written only once its History
 /// entry (<paramref name="after"/>) is: while that fails, the take is not written either (docs/ux.md "Performance").
@@ -198,6 +213,16 @@ public sealed class PendingSaves
         lock (_lock)
         {
             return _saves.OfType<PendingIntervalSave>().Where(s => s.Store == store).Aggregate(sets, (all, s) => IntervalHistory.Add(all, s.Set));
+        }
+    }
+
+    /// <summary>The sight-reading excerpts read from <paramref name="store"/> together with those finished and not written yet, newest first.</summary>
+    public IReadOnlyList<SightRecord> WithUnsaved(SightStore store, IReadOnlyList<SightRecord> records)
+    {
+        lock (_lock)
+        {
+            var unsaved = _saves.OfType<PendingSightSave>().Where(s => s.Store == store).Select(s => s.Record);
+            return [.. records.Concat(unsaved).Distinct().OrderByDescending(r => r.FinishedAt)];
         }
     }
 

@@ -182,7 +182,7 @@ public sealed partial class MainWindow
 
     private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
-    private string PracticeTitle() => ScoreBox.SelectedItem is ScoreEntry e ? e.Both : "练习";
+    private string PracticeTitle() => _perf?.Sight is not null ? "Sight-reading" : ScoreBox.SelectedItem is ScoreEntry e ? e.Both : "练习";
 
     /// <summary>Opens the practice screen on <paramref name="entry"/> (the current piece if null).</summary>
     private void OpenPractice(ScoreEntry? entry = null)
@@ -213,7 +213,7 @@ public sealed partial class MainWindow
     private void OnPracticeBack(object sender, RoutedEventArgs e) => GoBack();
 
     /// <summary>Practice and its report go back to the piece's detail page (docs/ux.md flow); the detail page to where it was opened from.</summary>
-    private void GoBack() => ShowScreen(_screen switch { Screen.Practice => Screen.Detail, Screen.Drill or Screen.Scales => Screen.Home, _ => _detailReturn });
+    private void GoBack() => ShowScreen(_screen switch { Screen.Practice => _perf?.Sight is not null ? Screen.Home : Screen.Detail, Screen.Drill or Screen.Scales => Screen.Home, _ => _detailReturn });
 
     /// <summary>The piano status in the top bar: a green dot and the device, or "not connected".</summary>
     private void UpdateDevicePill()
@@ -330,6 +330,7 @@ public sealed partial class MainWindow
         RefreshDrillSets();
         RefreshEarSets();
         RefreshIntervalSets();
+        RefreshSight();
         RefreshRecordsHotspots();
     }
 }

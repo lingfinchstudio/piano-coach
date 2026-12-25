@@ -298,6 +298,25 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            <!-- Sight-reading (docs/ux.md "Sight-reading", P12; MainWindow.SightReading.cs). -->
+            <Border Style="{StaticResource PcCard}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="Sight-reading" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <TextBlock x:Name="SightHome" AutomationProperties.AutomationId="SightHome" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button x:Name="SightRetry" AutomationProperties.AutomationId="SightRetry" AutomationProperties.Name="Read your sight-reading again"
+                                Content="Try again" Click="OnSightRetry" Visibility="Collapsed" />
+                        <Button x:Name="SightStart" AutomationProperties.AutomationId="SightStart" AutomationProperties.Name="Start sight-reading"
+                                Content="Start" Click="OnSightStart" IsEnabled="False" />
+                    </StackPanel>
+                </Grid>
+            </Border>
             <!-- Scales (docs/ux.md "Scales", P11; MainWindow.Scales.cs). -->
             <Border Style="{StaticResource PcCard}">
                 <Grid ColumnSpacing="16">
@@ -454,6 +473,8 @@
                 <TextBlock Text="Intervals and chords" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                 <TextBlock x:Name="IntervalsAccuracy" AutomationProperties.AutomationId="IntervalsAccuracy" TextWrapping="Wrap" IsTextSelectionEnabled="True" Visibility="Collapsed" />
                 <TextBlock x:Name="IntervalsRecords" AutomationProperties.AutomationId="IntervalsRecords" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                <TextBlock Text="Sight-reading" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="SightRecords" AutomationProperties.AutomationId="SightRecords" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
             </StackPanel>
         </Border>
         <Grid Grid.Row="1" ColumnSpacing="8">
@@ -622,6 +643,7 @@
                         </StackPanel>
                         <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                             <Button x:Name="ReportMeasures" AutomationProperties.AutomationId="ReportMeasures" Content="练习出错的小节 · Practise these measures" Click="OnReportMeasures" />
+                            <Button x:Name="ReportListen" AutomationProperties.AutomationId="ReportListen" Content="Listen" Visibility="Collapsed" Click="OnSightListen" />
                             <Button x:Name="ReportBack" AutomationProperties.AutomationId="ReportBack" Content="返回 · Back" Click="OnPracticeBack" />
                             <Button x:Name="ReportAgain" AutomationProperties.AutomationId="ReportAgain" Content="再来一次 · Again" Style="{ThemeResource AccentButtonStyle}" Click="OnRestart" />
                         </StackPanel>
@@ -706,12 +728,15 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="PerformLine" AutomationProperties.AutomationId="PerformLine" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Button x:Name="PerformRetry" AutomationProperties.AutomationId="PerformRetry" Grid.Column="1" Content="Try again" Visibility="Collapsed" Click="OnPerformRetry" />
-            <Button x:Name="PerformBack" AutomationProperties.AutomationId="PerformBack" Grid.Column="2" Content="Back" Visibility="Collapsed" Click="OnPracticeBack" />
-            <Button x:Name="PerformBegin" AutomationProperties.AutomationId="PerformBegin" Grid.Column="3" Content="Begin" IsEnabled="False" Padding="20,5"
+            <ToggleSwitch x:Name="SightMetronome" AutomationProperties.AutomationId="SightMetronome" AutomationProperties.Name="Metronome" Grid.Column="1" OnContent="Metronome" OffContent="Metronome"
+                          IsOn="True" Visibility="Collapsed" Toggled="OnSightMetronome" />
+            <Button x:Name="PerformRetry" AutomationProperties.AutomationId="PerformRetry" Grid.Column="2" Content="Try again" Visibility="Collapsed" Click="OnPerformRetry" />
+            <Button x:Name="PerformBack" AutomationProperties.AutomationId="PerformBack" Grid.Column="3" Content="Back" Visibility="Collapsed" Click="OnPracticeBack" />
+            <Button x:Name="PerformBegin" AutomationProperties.AutomationId="PerformBegin" Grid.Column="4" Content="Begin" IsEnabled="False" Padding="20,5"
                     Style="{ThemeResource AccentButtonStyle}" Click="OnPerformBegin" />
         </Grid>
     </Grid>

@@ -104,6 +104,7 @@ public sealed partial class MainWindow
         RefreshDrillSets();
         InitEar();
         InitIntervals();
+        InitSight();
     }
 
     /// <summary>A profile was chosen: its sets of each kind are read anew.</summary>
@@ -116,6 +117,7 @@ public sealed partial class MainWindow
 
         _ = LoadEarSetsAsync(p);
         _ = LoadIntervalSetsAsync(p);
+        _ = LoadSightAsync(p);
     }
 
     private async Task LoadDrillSetsAsync(DrillTrack track, Profile p)
