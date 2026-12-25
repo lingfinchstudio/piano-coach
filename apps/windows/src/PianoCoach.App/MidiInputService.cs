@@ -157,6 +157,7 @@ public sealed class MidiInputService : IDisposable
         new(MidiDeviceKind.Fake, FakeEarId, "Fake piano, plays it back"),
         new(MidiDeviceKind.Fake, FakeIntervalsId, "Fake piano, hears intervals"),
         new(MidiDeviceKind.Fake, FakePerformId, "Fake piano, performs"),
+        new(MidiDeviceKind.Fake, FakeSightId, "Fake piano, sight-reads"),
     ];
 
     /// <summary>The computer keyboard as a piano (W17); always offered, next to the MIDI devices.</summary>
@@ -176,6 +177,7 @@ public sealed class MidiInputService : IDisposable
     private const string FakeEarId = "fake-ear";
     private const string FakeIntervalsId = "fake-intervals";
     private const string FakePerformId = "fake-perform";
+    private const string FakeSightId = "fake-sight";
 
     /// <summary>The script a fake piano plays when connected; the argument tells whether it should drop the connection at the end.</summary>
     public Func<bool, FakePianoScript>? FakeScript { get; set; }
@@ -200,6 +202,9 @@ public sealed class MidiInputService : IDisposable
 
     /// <summary>The script of the fake piano that plays a performance (P20) once it begins.</summary>
     public Func<FakePianoScript>? FakePerformScript { get; set; }
+
+    /// <summary>The script of the fake piano that plays a sight-reading excerpt (P12) once it begins.</summary>
+    public Func<FakePianoScript>? FakeSightScript { get; set; }
 
     /// <summary>MIDI out to the connected piano (the demo plays there), or null if none is connected or it has no MIDI in.</summary>
     public PianoOut? ConnectedOut => _core.ConnectedLink?.Out;
@@ -235,6 +240,7 @@ public sealed class MidiInputService : IDisposable
             FakeEarId => FakeEarScript?.Invoke(),
             FakeIntervalsId => FakeIntervalsScript?.Invoke(),
             FakePerformId => FakePerformScript?.Invoke(),
+            FakeSightId => FakeSightScript?.Invoke(),
             _ => FakeScript?.Invoke(link.Device.Id == FakeDropsId),
         };
         link.Fake = new FakePianoLink(new FakePiano(script ?? new FakePianoScript([])), link.Attempt);
