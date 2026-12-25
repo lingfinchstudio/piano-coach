@@ -186,6 +186,10 @@ public sealed class SightReadingTests : IDisposable
         var saved = Enumerable.Range(0, 3).Select(i => Record(i, 1, 2, SightReading.Excerpt(1, draws).Identity)).ToList();
         Assert.Null(SightLevels.NewExcerpt(1, saved, null, new Random(5), tries: 3));
 
+        // A Start over of another level, or one older than the saved excerpts, frees none of them.
+        Assert.Null(SightLevels.NewExcerpt(1, saved, null, new Random(5), tries: 3, resetAt: SightData.Empty.StartOver(2, T0.AddHours(1)).ResetAt(1)));
+        Assert.Null(SightLevels.NewExcerpt(1, saved, null, new Random(5), tries: 3, resetAt: T0.AddMinutes(-1)));
+
         // Whatever is given is unseen, also with few tries.
         var seen = saved.Select(r => r.Identity).ToHashSet();
         for (var seed = 0; seed < 200; seed++)
@@ -419,6 +423,74 @@ public sealed class SightReadingTests : IDisposable
 
         Assert.Equal(before, await File.ReadAllBytesAsync(path));
         Assert.Equal([path], Directory.GetFiles(_dir, "sight-busy*"));
+    }
+    [Fact]
+    public async Task StartOverClearsThatLevelOnlyThenDrawsAnUnseenExcerpt()
+    {
+        // Level 1 and level 2 are both exhausted for these bounded draws.
+        var one = new Random(5);
+        var two = new Random(6);
+        var saved = Enumerable.Range(0, 3).Select(i => Record(i, 1, 2, SightReading.Excerpt(1, one).Identity))
+            .Concat(Enumerable.Range(3, 3).Select(i => Record(i, 2, 2, SightReading.Excerpt(2, two).Identity))).ToList();
+        var path = Path.Combine(_dir, "sight-over.json");
+        await File.WriteAllTextAsync(path, SightFile.Encode(new SightData(saved, true)));
+        using var store = new SightStore(path);
+        var data = (await store.StartOverAsync(1, T0.AddMinutes(10))).Data;
+
+        Assert.Equal(T0.AddMinutes(10), (await store.LoadAsync()).Data.ResetAt(1));
+        Assert.Null(data.ResetAt(2));
+        Assert.Equal(saved.Count, data.Records.Count); // History keeps them
+        var fresh = SightLevels.NewExcerpt(1, data.Records, null, new Random(5), tries: 3, resetAt: data.ResetAt(1));
+        Assert.NotNull(fresh);
+        Assert.Null(SightLevels.NewExcerpt(2, data.Records, null, new Random(6), tries: 3, resetAt: data.ResetAt(2)));
+
+        // An excerpt saved at level 1 after the Start over is seen again; the one just shown stays excluded.
+        var after = data.Records.Append(Record(20, 1, 2, fresh!.Identity)).ToList();
+        for (var seed = 0; seed < 100; seed++)
+        {
+            var next = SightLevels.NewExcerpt(1, after, saved[0].Identity, new Random(seed), resetAt: data.ResetAt(1));
+            Assert.NotNull(next);
+            Assert.NotEqual(fresh.Identity, next.Identity);
+            Assert.NotEqual(saved[0].Identity, next.Identity);
+        }
+    }
+
+    [Fact]
+    public void StartOverAndChosenLevelRoundTripAndBadLevelsAreDropped()
+    {
+        var data = SightData.Empty.StartOver(2, T0).StartOver(2, T0.AddHours(1)).StartOver(4, T0) with { Chosen = new SightChoice(3, T0) };
+        var back = SightFile.Decode(SightFile.Encode(data));
+        Assert.Equal(T0.AddHours(1), back.ResetAt(2));
+        Assert.Equal(T0, back.ResetAt(4));
+        Assert.Null(back.ResetAt(1));
+        Assert.Equal(new SightChoice(3, T0), back.Chosen);
+
+        var bad = SightFile.Decode(
+            """{"version":1,"excerpts":[],"metronome":true,"resets":[{"level":0,"at":"2027-01-10T18:00:00+00:00"},{"level":7,"at":"2027-01-10T18:00:00+00:00"}],"chosen":{"level":9,"at":"2027-01-10T18:00:00+00:00"}}""");
+        Assert.Empty(bad.Resets);
+        Assert.Null(bad.Chosen);
+    }
+    [Fact]
+    public async Task ChangeLevelIsSavedResetsTheRunAndAdaptingGoesOnFromThere()
+    {
+        // One 3-star result at level 2 before the change does not count toward the run at the chosen level.
+        var records = new List<SightRecord> { Record(0, 2, 3), Record(1, 2, 3), Record(2, 3, 3) };
+        Assert.Equal(new SightLevel(3, 1, 0), SightLevels.Of(records));
+
+        var path = Path.Combine(_dir, "sight-level.json");
+        await File.WriteAllTextAsync(path, SightFile.Encode(new SightData(records, false)));
+        using var store = new SightStore(path);
+        await store.ChooseLevelAsync(5, T0.AddMinutes(5));
+        var data = (await store.LoadAsync()).Data;
+        Assert.Equal(new SightChoice(5, T0.AddMinutes(5)), data.Chosen);
+        Assert.False(data.Metronome);
+        Assert.Equal(new SightLevel(5, 0, 0), SightLevels.Of(data.Records, data.Chosen));
+
+        var later = data.Records.Append(Record(6, 5, 3)).ToList();
+        Assert.Equal(new SightLevel(5, 1, 0), SightLevels.Of(later, data.Chosen));
+        Assert.Equal(new SightLevel(6, 0, 0), SightLevels.Of([.. later, Record(7, 5, 3)], data.Chosen));
+        Assert.Equal(new SightLevel(4, 0, 0), SightLevels.Of([.. data.Records, Record(6, 5, 1), Record(7, 5, 0)], data.Chosen));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ChooseLevelAsync(7, T0));
     }
     /// <summary>The scale degree of <paramref name="n"/> above the tonic in <paramref name="octave"/>, from its letter.</summary>
     private static int Degree(SightKey key, SightNote n, int octave) =>

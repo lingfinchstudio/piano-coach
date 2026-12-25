@@ -24,6 +24,12 @@ public sealed record SightRecord(
     public int Percent => TotalEvents == 0 ? 0 : ((200 * FirstTryEvents) + TotalEvents) / (2 * TotalEvents);
 }
 
+/// <summary>"Start over" at <paramref name="Level"/>: excerpts saved at that level up to <paramref name="At"/> count as unseen again (they stay in History and adapting).</summary>
+public sealed record SightReset(int Level, DateTimeOffset At);
+
+/// <summary>"Change level": from <paramref name="At"/> the profile is at <paramref name="Level"/> with a new run; adapting goes on from there.</summary>
+public sealed record SightChoice(int Level, DateTimeOffset At);
+
 /// <summary>Where the adapting stands: the level and how many 3-star and 0–1-star results in a row it has.</summary>
 public sealed record SightLevel(int Level, int ThreeStars, int LowStars)
 {
@@ -43,12 +49,15 @@ public static class SightLevels
     /// <summary>How many of the newest saved excerpts a new one must differ from.</summary>
     public const int Unseen = 50;
 
-    /// <summary>Where <paramref name="records"/> (any order) leave the adapting.</summary>
-    public static SightLevel Of(IReadOnlyList<SightRecord> records)
+    /// <summary>
+    /// Where <paramref name="records"/> (any order) leave the adapting; after a level <paramref name="chosen"/> only the
+    /// excerpts finished since count, starting a new run at the chosen level.
+    /// </summary>
+    public static SightLevel Of(IReadOnlyList<SightRecord> records, SightChoice? chosen = null)
     {
         ArgumentNullException.ThrowIfNull(records);
-        var state = SightLevel.Start;
-        foreach (var r in records.OrderBy(r => r.FinishedAt))
+        var state = chosen is null ? SightLevel.Start : new SightLevel(chosen.Level, 0, 0);
+        foreach (var r in records.Where(r => chosen is null || r.FinishedAt > chosen.At).OrderBy(r => r.FinishedAt))
         {
             var at = r.Level == state.Level ? state : new SightLevel(r.Level, 0, 0);
             state = After(at, r.Stars);
@@ -79,12 +88,16 @@ public static class SightLevels
     /// <summary>
     /// A new excerpt at <paramref name="level"/> whose identity is not among the newest <see cref="Unseen"/> saved ones nor
     /// <paramref name="shown"/> (the one just shown), or null when <paramref name="tries"/> draws found none (exhausted):
-    /// a seen excerpt is never given as unseen.
+    /// a seen excerpt is never given as unseen. Excerpts saved at <paramref name="level"/> up to its
+    /// <paramref name="resetAt"/> (Start over) count as unseen again.
     /// </summary>
-    public static SightExcerpt? NewExcerpt(int level, IReadOnlyList<SightRecord> records, string? shown, Random random, int tries = 1000)
+    public static SightExcerpt? NewExcerpt(
+        int level, IReadOnlyList<SightRecord> records, string? shown, Random random, int tries = 1000, DateTimeOffset? resetAt = null)
     {
         ArgumentNullException.ThrowIfNull(records);
-        var seen = records.OrderByDescending(r => r.FinishedAt).Take(Unseen).Select(r => r.Identity).ToHashSet(StringComparer.Ordinal);
+        var seen = records.OrderByDescending(r => r.FinishedAt).Take(Unseen)
+            .Where(r => resetAt is null || r.Level != level || r.FinishedAt > resetAt)
+            .Select(r => r.Identity).ToHashSet(StringComparer.Ordinal);
         if (shown is not null)
         {
             seen.Add(shown);
@@ -126,12 +139,13 @@ public static class SightFile
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    private sealed record SightDocument(int Version, IReadOnlyList<SightRecord?>? Excerpts, bool? Metronome);
+    private sealed record SightDocument(
+        int Version, IReadOnlyList<SightRecord?>? Excerpts, bool? Metronome, IReadOnlyList<SightReset?>? Resets = null, SightChoice? Chosen = null);
 
     public static string Encode(SightData data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        return JsonSerializer.Serialize(new SightDocument(Version, data.Records, data.Metronome), Json);
+        return JsonSerializer.Serialize(new SightDocument(Version, data.Records, data.Metronome, data.Resets, data.Chosen), Json);
     }
 
     public static SightData Decode(string text)
@@ -152,8 +166,16 @@ public static class SightFile
         }
 
         var records = (doc.Excerpts ?? []).OfType<SightRecord>().Where(IsValid);
-        return new SightData([.. records.OrderByDescending(r => r.FinishedAt).Take(MaxRecords)], doc.Metronome ?? true);
+        var resets = (doc.Resets ?? []).OfType<SightReset>().Where(r => IsLevel(r.Level))
+            .GroupBy(r => r.Level).Select(g => g.MaxBy(r => r.At)!).OrderBy(r => r.Level);
+        return new SightData([.. records.OrderByDescending(r => r.FinishedAt).Take(MaxRecords)], doc.Metronome ?? true)
+        {
+            Resets = [.. resets],
+            Chosen = doc.Chosen is { } c && IsLevel(c.Level) ? c : null,
+        };
     }
+
+    private static bool IsLevel(int level) => level is >= 1 and <= SightReading.MaxLevel;
 
     /// <summary>Every value is one the app can save and show.</summary>
     public static bool IsValid(SightRecord r) =>
@@ -163,10 +185,24 @@ public static class SightFile
         && r.Stars is >= 0 and <= 3;
 }
 
-/// <summary>A profile's sight-reading file: its excerpts, newest first, and the metronome switch (on by default).</summary>
+/// <summary>
+/// A profile's sight-reading file: its excerpts, newest first, the metronome switch (on by default), the newest Start over
+/// of each level and the last level chosen.
+/// </summary>
 public sealed record SightData(IReadOnlyList<SightRecord> Records, bool Metronome)
 {
     public static SightData Empty { get; } = new([], true);
+
+    public IReadOnlyList<SightReset> Resets { get; init; } = [];
+
+    public SightChoice? Chosen { get; init; }
+
+    /// <summary>When <paramref name="level"/> was last started over, if ever.</summary>
+    public DateTimeOffset? ResetAt(int level) => Resets.FirstOrDefault(r => r.Level == level)?.At;
+
+    /// <summary>The data with <paramref name="level"/> started over at <paramref name="at"/> (other levels kept).</summary>
+    public SightData StartOver(int level, DateTimeOffset at) =>
+        this with { Resets = [.. Resets.Where(r => r.Level != level).Append(new SightReset(level, at)).OrderBy(r => r.Level)] };
 }
 
 /// <summary>The sight-reading file after a load or save. <paramref name="SetAsideAs"/> names the file an unreadable one was moved to, on the call that moved it.</summary>
@@ -195,6 +231,22 @@ public sealed class SightStore(string path) : IDisposable
         }
 
         return UpdateAsync(d => d with { Records = [.. d.Records.Append(record).OrderByDescending(r => r.FinishedAt).Take(SightFile.MaxRecords)] });
+    }
+
+    /// <summary>Start over at <paramref name="level"/>: its excerpts saved so far count as unseen again.</summary>
+    public Task<SightState> StartOverAsync(int level, DateTimeOffset at)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(level, SightReading.MaxLevel);
+        return UpdateAsync(d => d.StartOver(level, at));
+    }
+
+    /// <summary>Change level: from <paramref name="at"/> the profile is at <paramref name="level"/>, with a new run.</summary>
+    public Task<SightState> ChooseLevelAsync(int level, DateTimeOffset at)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(level, SightReading.MaxLevel);
+        return UpdateAsync(d => d with { Chosen = new SightChoice(level, at) });
     }
 
     /// <summary>Remembers the metronome switch.</summary>
@@ -331,7 +383,7 @@ public sealed class SightReads
         var last = records.OrderByDescending(r => r.FinishedAt).FirstOrDefault();
         var text = Failed ? "Your sight-reading could not be read."
             : !Loaded ? "Reading your sight-reading…"
-            : last is null ? "Level 1 · a new excerpt to play at sight"
+            : last is null ? string.Create(CultureInfo.InvariantCulture, $"Level {Data.Chosen?.Level ?? 1} · a new excerpt to play at sight")
             : string.Create(CultureInfo.InvariantCulture, $"{Practice.Stars.Text(last.Stars)} · Level {last.Level}");
         return new SightCard(text, CanSave, Failed, Failed && !Reading);
     }
