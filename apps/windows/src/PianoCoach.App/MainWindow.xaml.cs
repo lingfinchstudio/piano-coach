@@ -162,6 +162,7 @@ public sealed partial class MainWindow : Window
                 _echo.ReleaseAll();
             }
         };
+        _stalls = new UiStallMonitor(action => DispatcherQueue.TryEnqueue(() => action()), _log);
         Closed += (_, e) =>
         {
             if (!_closeRequested)
@@ -204,6 +205,7 @@ public sealed partial class MainWindow : Window
             _earPlayer?.Dispose();
             _input.Dispose();
             _metronome.Dispose();
+            _stalls.Dispose();
             _loader?.Dispose();
             StopWatching();
             DisposeProfiles();
@@ -215,6 +217,7 @@ public sealed partial class MainWindow : Window
         _ = StartProfilesAsync();
         _ = Task.Run(DeletePendingOmrFolders); // recognition folders a cancel could not remove last time
         StartPerfRun();
+        StartFaultTest();
     }
 
     private long Now => _clock.ElapsedMilliseconds;
@@ -239,6 +242,7 @@ public sealed partial class MainWindow : Window
     }, ReportFailure));
 
     private readonly AppLog _log = AppLog.Current;
+    private readonly UiStallMonitor _stalls;
 
     /// <summary>Runs <paramref name="action"/> on the UI thread; if it fails, the failure is logged and shown, not fatal.</summary>
     private bool OnUi(string where, Action action) => DispatcherQueue.TryEnqueue(() => _log.Guard(where, action, ReportFailure));
@@ -636,7 +640,7 @@ public sealed partial class MainWindow : Window
             {
                 // Every file is checked as an import is (ST-5): an emptied, cut or huge file fails with its cause, never Verovio.
                 var xml = await Task.Run(() => ScaleXml(entry) ?? ScoreImport.MusicXml(File.ReadAllBytes(entry.Path)));
-                var doc = await LoadWithFingeringAsync(loader, entry, xml, page => DispatcherQueue.TryEnqueue(() => ShowEarlyPage(entry, page)));
+                var doc = await LoadWithFingeringAsync(loader, entry, xml, page => OnUi("Early page", () => ShowEarlyPage(entry, page)));
                 if (SlowLoad(entry)) { await Task.Delay(5000); }
                 // Worked out once per score (then kept); a long score's would block the UI thread for over 100 ms.
                 var notes = await Task.Run(() => doc.Timeline.ExpectedEvents(Hands.Both).Any());

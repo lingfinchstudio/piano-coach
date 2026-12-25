@@ -146,6 +146,27 @@ jobs:
       - name: Real-mode data isolation (PIANOCOACH_DATA_DIR)
         run: ./tests/ui/DataDirIsolationE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Build "b${{ github.run_number }}"
 
+      - name: Hang and crash capture (ST-4W, a test stall and a test throw each logged once, the app keeps running)
+        run: ./tests/ui/FaultCaptureE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe"
+
+      - name: Collect the app's logs (UI stalls over 100 ms, exceptions with stacks)
+        if: always()
+        run: |
+          $out = "${{ github.workspace }}/out/logs"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Get-ChildItem $env:TEMP -Directory -Filter 'pianocoach-*' | ForEach-Object {
+            $run = $_.Name
+            Get-ChildItem $_.FullName -Recurse -Filter 'app-*.log' | ForEach-Object { Copy-Item $_.FullName (Join-Path $out "$run-$($_.Name)") }
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-logs
+          path: out/logs
+          if-no-files-found: ignore
+          retention-days: 14
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
