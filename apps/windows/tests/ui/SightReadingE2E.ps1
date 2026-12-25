@@ -11,6 +11,10 @@
        excerpt again shows a different excerpt (another identity), ready with Begin.
     4. 记录 lists the excerpt for Me; Mia has none.
     5. An excerpt ended with End (and confirmed) is not saved.
+    6. No unseen excerpt left (PIANOCOACH_SIGHT_POOL=2 keeps each level to the drill seed's first 2 excerpts): the notice
+       says so; Start over closes it and shows an excerpt seen before the reset, History and level kept; once exhausted
+       again, Change level › Level 3 closes it and shows a level 3 excerpt; the level is saved and is still Level 3 after
+       a restart.
   Saves a screenshot after the main steps to -Shots. Exits non-zero on the first failed check.
 .EXAMPLE
   pwsh apps/windows/tests/ui/SightReadingE2E.ps1 -App out/PianoCoach/PianoCoach.exe -Shots out/ui-shots
@@ -129,6 +133,14 @@ function Saved-Excerpts([string]$Id) {
     $file = Join-Path $historyDir "sight-$Id.json"
     , @(if (Test-Path $file) { (Get-Content $file -Raw | ConvertFrom-Json).excerpts })
 }
+function Sight-File([string]$Id) { Get-Content (Join-Path $historyDir "sight-$Id.json") -Raw | ConvertFrom-Json }
+function Exhausted-Notice { $script:Window.FindFirst('Descendants', (New-Object $PC ($AE::NameProperty, $exhaustedText))) }
+# Plays the ready excerpt with the fake piano until it is saved as the n-th one, then shows its report.
+function Play-Saved([int]$Count) {
+    Click 'PerformBegin'
+    Wait-Until { (Saved-Excerpts 'default').Count -eq $Count } 120 "excerpt $Count saved" | Out-Null
+    Wait-Until { $b = Find-Once 'ReportAgain'; $b -and $b.Current.IsEnabled } 15 'the report with Next excerpt' | Out-Null
+}
 function Ready-Identities { , @([regex]::Matches((App-Log), '(?m)Sight-reading ready: .*; excerpt (.+?)\r?$') | ForEach-Object { $_.Groups[1].Value }) }
 
 $work = Join-Path ([IO.Path]::GetTempPath()) "pianocoach-e2e-sight-$PID"
@@ -145,7 +157,9 @@ $profiles = [ordered]@{
 $env:PIANOCOACH_FAKE_PIANO = '1'
 $env:PIANOCOACH_DRILL_SEED = '1'
 $env:PIANOCOACH_SIGHT_FAIL_DRAW = '2' # the first Next excerpt cannot be drawn
+$env:PIANOCOACH_SIGHT_POOL = '2' # each level has only 2 excerpts, so step 6 runs out of unseen ones
 $env:PIANOCOACH_HISTORY_DIR = $historyDir
+$exhaustedText = "你已读完这一级的所有片段 · You've read every excerpt at this level."
 $env:PIANOCOACH_SCORES_DIR = Join-Path $work 'scores'
 
 $proc = Start-Process -FilePath $App -PassThru
@@ -207,11 +221,46 @@ try {
     Check ((Saved-Excerpts 'default').Count -eq 1) 'an excerpt ended with End is not saved'
     Check (-not (Test-Path (Join-Path $historyDir 'history-default.json')) -or @((Get-Content (Join-Path $historyDir 'history-default.json') -Raw | ConvertFrom-Json).entries).Count -eq 0) 'sight-reading adds nothing to the practice history'
 
+    # 6. Both excerpts of level 1 saved, then Next excerpt: none unseen is left, and none seen is shown as new.
+    Play-Saved 2
+    $readies = (Ready-Identities).Count
+    Click 'ReportAgain'
+    Wait-Until { Exhausted-Notice } 15 'the no-unseen-excerpt notice' | Out-Null
+    Check ([bool](Find-Once 'SightStartOver') -and [bool](Find-Once 'SightChangeLevel')) "the notice says You've read every excerpt at this level. and offers Start over and Change level"
+    Check ((Ready-Identities).Count -eq $readies -and (Text 'ReportTitle') -eq 'Sight-reading · Level 1') 'no seen excerpt is shown as new; the report stays'
+    Shot 'pf3-sight-exhausted' 800
+
+    # Start over: the notice closes and an excerpt seen before the reset is shown again; History and level are kept.
+    Click 'SightStartOver'
+    Wait-Until { -not (Exhausted-Notice) -and (Ready-Identities).Count -gt $readies -and (Text 'PerformLine') -like '*look it over, then Begin' } 30 'an excerpt after Start over' | Out-Null
+    $over = (Ready-Identities)[-1]
+    Check ($over -eq $first -and (Text 'PerformLine') -like 'Level 1 · *') "Start over closes the notice and shows a level 1 excerpt unseen again ($over)"
+    $sight = Sight-File 'default'
+    Check (@($sight.excerpts).Count -eq 2 -and @($sight.resets | Where-Object { $_.level -eq 1 }).Count -eq 1) 'Start over keeps both excerpts (History, adapting) and saves the reset of level 1'
+
+    # Exhausted again (both level 1 excerpts saved since Start over), then Change level › Level 3.
+    Play-Saved 3
+    $readies = (Ready-Identities).Count
+    Click 'ReportAgain'
+    Wait-Until { (Ready-Identities).Count -gt $readies -and (Text 'PerformLine') -like '*look it over, then Begin' } 30 'the other level 1 excerpt' | Out-Null
+    Check ((Ready-Identities)[-1] -eq $second) 'after Start over the other excerpt saved before it is unseen too'
+    Play-Saved 4
+    $readies = (Ready-Identities).Count
+    Click 'ReportAgain'
+    Wait-Until { Exhausted-Notice } 15 'the notice again' | Out-Null
+    Click 'SightChangeLevel'
+    Click 'SightLevel-3'
+    $line = Wait-Until { $t = Text 'PerformLine'; if (-not (Exhausted-Notice) -and (Ready-Identities).Count -gt $readies -and $t -like '*look it over, then Begin') { $t } } 30 'a level 3 excerpt after Change level'
+    Check ($line -like 'Level 3 · *') "Change level closes the notice and shows a level 3 excerpt ($line)"
+    $sight = Sight-File 'default'
+    Check ($sight.chosen.level -eq 3 -and @($sight.excerpts).Count -eq 4) "the chosen level is saved in Me's sight-reading file"
+    Shot 'pf3-sight-level3' 800
+
     # 4. 记录 lists it for Me only.
     Click 'PracticeBack'
     $home2 = Wait-Until { $t = Text 'SightHome'; if ($t -match '^[★☆]{3} · Level \d$') { $t } } 15 'the last excerpt on Home'
     $records = Wait-Until { $t = Text 'SightRecords'; if ($t -and $t -ne 'No excerpts yet.') { $t } } 15 "Me's excerpts in 记录"
-    Check (@($records -split "`n").Count -eq 1) "记录 lists Me's one excerpt ($home2; $records)"
+    Check (@($records -split "`n").Count -eq 4) "记录 lists Me's four excerpts ($home2; $records)"
     Shot 'pf3-sight-records' 800
     Click 'DisconnectButton'
     Click 'ProfileButton'
@@ -220,6 +269,19 @@ try {
     $miaHome = Wait-Until { $t = Text 'SightHome'; if ($t -like 'Level 1*') { $t } } 15 "Mia's Sight-reading card"
     Check ($miaRecords -eq 'No excerpts yet.' -and $miaHome -eq 'Level 1 · a new excerpt to play at sight') "another profile has none of Me's excerpts ($miaRecords; $miaHome)"
     Check (-not (Test-Path (Join-Path $historyDir 'sight-mia.json'))) "Mia's sight-reading file is not written by reading it"
+
+    # The chosen level after a restart: Me's Start shows a level 3 excerpt.
+    Stop-Process -Id $proc.Id
+    $proc.WaitForExit()
+    $proc = Start-Process -FilePath $App -PassThru
+    $null = $proc.Handle
+    $script:proc = $proc
+    $script:Window = Wait-Until { $proc.Refresh(); if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { $AE::FromHandle($proc.MainWindowHandle) } } 60 'the app window after a restart'
+    Pick-Profile 'Me'
+    Wait-Until { (Find 'SightStart').Current.IsEnabled } 60 'Start after a restart' | Out-Null
+    Click 'SightStart'
+    $line = Wait-Until { $t = Text 'PerformLine'; if ($t -like '*look it over, then Begin') { $t } } 30 'the excerpt after a restart'
+    Check ($line -like 'Level 3 · *') "the chosen level is kept after a restart ($line)"
     Write-Host 'Sight-reading E2E passed'
 }
 finally {

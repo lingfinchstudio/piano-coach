@@ -135,7 +135,9 @@ public sealed partial class MainWindow
     {
         var records = SightSaved;
         var level = SightLevelNow(records);
-        _sightNext = SightLevels.NewExcerpt(level, records, shown, SightRandom, resetAt: _sightReads.Data.ResetAt(level));
+        _sightNext = SightPool is { } pool
+            ? SightLevels.NewExcerpt(level, records, shown, new Random(DrillSeed ?? 1), tries: pool, resetAt: _sightReads.Data.ResetAt(level))
+            : SightLevels.NewExcerpt(level, records, shown, SightRandom, resetAt: _sightReads.Data.ResetAt(level));
     }
 
     /// <summary>The level reached: from the level last chosen in Change level, if any, adapting from there.</summary>
@@ -267,6 +269,15 @@ public sealed partial class MainWindow
 
         RefreshSight();
     }
+    /// <summary>
+    /// In test mode PIANOCOACH_SIGHT_POOL=n shrinks each level to the first n excerpts of the drill seed, so an E2E can run
+    /// out of unseen excerpts.
+    /// </summary>
+    private static int? SightPool =>
+        MidiInputService.FakePianoEnabled
+        && int.TryParse(Environment.GetEnvironmentVariable("PIANOCOACH_SIGHT_POOL"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+        && n > 0 ? n : null;
+
     /// <summary>In test mode PIANOCOACH_SIGHT_FAIL_DRAW=n fails the n-th excerpt draw (E2E: Next excerpt that cannot be drawn).</summary>
     private static bool FailSightDraw(int draw) =>
         MidiInputService.FakePianoEnabled
