@@ -94,13 +94,20 @@ public sealed class ScoreLoader : IDisposable
     private readonly Lock _lock = new();
     private readonly VerovioToolkit _toolkit;
     private readonly LayoutCache? _cache;
+    private readonly bool _parallelTimeline;
+    private VerovioToolkit? _timing;
     private bool _disposed;
 
     /// <param name="cache">Where Verovio's layouts are kept between loads (see <see cref="ScoreDocument.Load"/>), if anywhere.</param>
-    public ScoreLoader(VerovioToolkit toolkit, LayoutCache? cache = null)
+    /// <param name="parallelTimeline">
+    /// A score laid out afresh gets its timeline from a second toolkit (made at the first such load, on the loading
+    /// thread) while this one draws its pages (see <see cref="ScoreDocument.Load"/>).
+    /// </param>
+    public ScoreLoader(VerovioToolkit toolkit, LayoutCache? cache = null, bool parallelTimeline = true)
     {
         _toolkit = toolkit;
         _cache = cache;
+        _parallelTimeline = parallelTimeline;
     }
 
     /// <param name="firstPage">See <see cref="ScoreDocument.Load"/>: the first page as soon as it is drawn (on the loading thread).</param>
@@ -109,7 +116,8 @@ public sealed class ScoreLoader : IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return ScoreDocument.Load(_toolkit, musicXml, pageWidth, cache: _cache, firstPage: firstPage);
+            return ScoreDocument.Load(_toolkit, musicXml, pageWidth, cache: _cache, firstPage: firstPage,
+                timing: _parallelTimeline ? () => _timing ??= new VerovioToolkit(_toolkit.ResourcePath) : null);
         }
     });
 
@@ -131,6 +139,7 @@ public sealed class ScoreLoader : IDisposable
             {
                 _disposed = true;
                 _toolkit.Dispose();
+                _timing?.Dispose();
             }
         }
     }
