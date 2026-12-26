@@ -33,10 +33,38 @@ final class PerfProbe: @unchecked Sendable {
         /// Note-ons (by sequence number) not graded yet, and the one being graded.
         var arrived: [Int: UInt64] = [:]
         var grading: Int?
+        /// When the note being graded reached the main thread.
+        var gradingStart: UInt64 = 0
         /// Graded notes waiting for the frame that shows their change.
-        var shown: [(note: Int, arrival: UInt64, change: NoteChange)] = []
+        var shown: [Shown] = []
         var demoStart: UInt64?
         var demoLead = 0.0
+    }
+
+    /// A graded note waiting for its frame, with when it was graded, for the parts of its time.
+    private struct Shown {
+        let note: Int
+        let arrival: UInt64
+        let change: NoteChange
+        /// Its grading started (the main thread took it) and ended.
+        let gradeStart: UInt64
+        var gradeEnd: UInt64?
+    }
+
+    /// The parts of a note's time, in order; they add up to its `ms`: the hop to the main thread, grading, the
+    /// app's update until the overlay's renderer runs, then until the display refresh after that frame.
+    static func noteParts(arrival: UInt64, gradeStart: UInt64, gradeEnd: UInt64, drawn: UInt64, presented: UInt64)
+        -> [String: Double]
+    {
+        // Clamped so a part never goes negative, even if the clock readings were taken out of order.
+        let gradeStart = max(arrival, gradeStart)
+        let gradeEnd = max(gradeStart, gradeEnd)
+        let drawn = max(gradeEnd, drawn)
+        let presented = max(drawn, presented)
+        return [
+            "hopMs": ms(gradeStart - arrival), "gradeMs": ms(gradeEnd - gradeStart), "updateMs": ms(drawn - gradeEnd),
+            "presentMs": ms(presented - drawn),
+        ]
     }
 
     private let output: FileHandle?
@@ -155,10 +183,18 @@ final class PerfProbe: @unchecked Sendable {
     /// Runs the delivery of note `note` (from `noteArrived()`); the app reports what it changed with `noteShows`.
     static func grading(_ note: Int?, _ body: () -> Void) {
         guard enabled, let note else { return body() }
-        shared.state.withLock { $0.grading = note }
+        let start = clock()
+        shared.state.withLock { state in
+            state.grading = note
+            state.gradingStart = start
+        }
         body()
+        let end = clock()
         let ungraded = shared.state.withLock { state -> Bool in
             state.grading = nil
+            for index in state.shown.indices where state.shown[index].note == note {
+                state.shown[index].gradeEnd = end
+            }
             return state.arrived.removeValue(forKey: note) != nil
         }
         if ungraded { shared.missing(note, "not graded") }
@@ -167,18 +203,20 @@ final class PerfProbe: @unchecked Sendable {
     /// What the note being graded changed on screen.
     static func noteShows(_ change: NoteChange) {
         guard enabled else { return }
-        let graded = shared.state.withLock { state -> (Int, UInt64)? in
+        let graded = shared.state.withLock { state -> (Int, UInt64, UInt64)? in
             guard let note = state.grading, let arrival = state.arrived.removeValue(forKey: note) else { return nil }
-            return (note, arrival)
+            return (note, arrival, state.gradingStart)
         }
-        guard let (note, arrival) = graded else { return }
+        guard let (note, arrival, gradeStart) = graded else { return }
         switch change {
         case .excluded(let reason):
             shared.write(["metric": "noteFeedbackExcluded", "note": note, "reason": reason])
         case .matched(let ids) where ids.isEmpty, .current(let ids) where ids.isEmpty:
             shared.missing(note, "no visible change")
         default:
-            shared.state.withLock { $0.shown.append((note, arrival, change)) }
+            shared.state.withLock {
+                $0.shown.append(Shown(note: note, arrival: arrival, change: change, gradeStart: gradeStart))
+            }
         }
     }
 
@@ -188,7 +226,8 @@ final class PerfProbe: @unchecked Sendable {
     /// and this frame is the first to show their effect. Their time still runs from their own arrival.
     static func feedbackDrawn(matched: Set<String>, highlighted: Set<String>) {
         guard enabled else { return }
-        let done = shared.state.withLock { state -> [(note: Int, arrival: UInt64, coalesced: Bool)] in
+        let drawn = clock()
+        let done = shared.state.withLock { state -> [(entry: Shown, coalesced: Bool)] in
             let shows = state.shown.map { entry in
                 switch entry.change {
                 case .matched(let ids): !ids.isDisjoint(with: matched)
@@ -197,16 +236,21 @@ final class PerfProbe: @unchecked Sendable {
                 }
             }
             guard let last = shows.lastIndex(of: true) else { return [] }
-            let done = state.shown[...last].enumerated().map { offset, entry in
-                (entry.note, entry.arrival, !shows[offset])
-            }
+            let done = state.shown[...last].enumerated().map { offset, entry in (entry, !shows[offset]) }
             state.shown.removeFirst(last + 1)
             return done
         }
         guard !done.isEmpty else { return }
         afterFrame { now in
-            for (note, arrival, coalesced) in done {
-                var record: [String: Any] = ["metric": "noteFeedback", "note": note, "ms": ms(now - arrival)]
+            for (entry, coalesced) in done {
+                var record: [String: Any] = [
+                    "metric": "noteFeedback", "note": entry.note, "ms": ms(now - entry.arrival),
+                ]
+                // Drawn while still being graded (in the same pass): its grading ends at the draw.
+                let parts = noteParts(
+                    arrival: entry.arrival, gradeStart: entry.gradeStart, gradeEnd: entry.gradeEnd ?? drawn,
+                    drawn: drawn, presented: now)
+                for (key, value) in parts { record[key] = value }
                 if coalesced { record["coalesced"] = true }
                 shared.write(record)
             }
