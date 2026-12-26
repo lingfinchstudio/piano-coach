@@ -7,7 +7,8 @@ shown too. This prints a table for the CI step summary and writes the numbers as
 
 A measurement that is absent, timed out, not a finite number, or (for notes) not accounted for is invalid: it shows
 as "invalid", never as 0 or a blank, and is listed apart from valid results over budget. So is a device or score of
-the corpus with no records. With `--enforce` either fails the run.
+the corpus with no records. A note's p95 is over the notes that arrived and were shown inside one quiet span, and
+needs at least MIN_CLEAN_NOTES of them; every note is still accounted for. With `--enforce` either fails the run.
 
 Usage: perf_report.py DIR [--json OUT] [--enforce]
 """
@@ -37,6 +38,10 @@ BUDGETS = {
     "noteP95Ms": 20,
     "maxStallMs": 100,
 }
+# Clean notes (arrived and shown while the test only waited) a score needs for its note p95 to count.
+MIN_CLEAN_NOTES = 40
+# The parts of a note's time (App/PerfProbe.swift `noteParts`), in order; they add up to its `ms`.
+NOTE_PARTS = ["hopMs", "gradeMs", "updateMs", "presentMs"]
 
 
 def percentile(values: list[float], fraction: float) -> float | None:
@@ -165,17 +170,48 @@ def summarise(path: Path) -> dict:
         )
     feedback = times("noteFeedback", rows=timed)
     accounted = set(outcomes)
+
+    # XCTest's accessibility queries run on the app's main thread, so a note is held to the budget only if it
+    # arrived and was shown while the test merely waited (in one quiet span). The others are still counted.
+    def within_quiet(start: object, end: object) -> bool:
+        return (
+            is_time(start)
+            and is_time(end)
+            and any(q["from"] <= start and end <= q["to"] for q in quiet)
+        )
+
+    arrived_at = {note_id(r): r.get("t") for r in arrivals}
+    clean_rows = [
+        r
+        for r in timed
+        if is_time(r.get("ms")) and within_quiet(arrived_at.get(note_id(r)), r.get("t"))
+    ]
+    clean = [r["ms"] for r in clean_rows]
     out.update(
         notes=len(feedback),
+        notesClean=len(clean),
         notesCoalesced=sum(1 for r in timed if r.get("coalesced") is True),
         notesMissing=len(missing),
         notesExcluded=len(excluded),
-        noteP50Ms=percentile(feedback, 0.5),
-        noteP95Ms=percentile(feedback, 0.95),
-        noteMaxMs=max(feedback, default=None),
+        noteP50Ms=percentile(clean, 0.5),
+        noteP95Ms=percentile(clean, 0.95),
+        noteMaxMs=max(clean, default=None),
+        noteAllP95Ms=percentile(feedback, 0.95),
+        noteAllMaxMs=max(feedback, default=None),
+        noteParts={
+            part: percentile(
+                [r[part] for r in clean_rows if is_time(r.get(part))], 0.95
+            )
+            for part in NOTE_PARTS
+        },
     )
     if not feedback:
         invalid.append("note feedback: no note timed")
+    if len(clean) < MIN_CLEAN_NOTES:
+        invalid.append(
+            f"note feedback: {len(clean)} of at least {MIN_CLEAN_NOTES} notes timed while the test only waited"
+        )
+        out["noteP50Ms"] = out["noteP95Ms"] = out["noteMaxMs"] = None
     if missing:
         reasons = sorted({r.get("reason", "?") for r in missing})
         invalid.append(
@@ -232,15 +268,16 @@ def table(
         "",
         (
             "| Score | Cold start (to first appear) | Open | read / parse / layout / index / render (pages) | Zoom (engine) | "
-            "Page turn (longest main-thread stall while scrolling) | Demo start | Note→feedback p50 / p95 / max (timed, missing, excluded) | Peak MB | "
+            "Page turn (longest main-thread stall while scrolling) | Demo start | Note→feedback p50 / p95 / max "
+            "(clean of timed, missing, excluded; all notes) | Note parts p95: hop / grade / update / present | Peak MB | "
             "Max stall (any) |"
         ),
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for score in CORPUS + sorted(set(scores) - set(CORPUS)):
         s = scores.get(score)
         if s is None:
-            lines.append(f"| {score} | invalid: no records | | | | | | | | |")
+            lines.append(f"| {score} | invalid: no records | | | | | | | | | |")
             invalid.append(f"{device} {score}: no records")
             continue
         e = s["engine"]
@@ -251,13 +288,15 @@ def table(
         parts += f" ({fmt(e.get('pages'))})"
         notes = (
             f"{fmt(s['noteP50Ms'])} / {fmt(s['noteP95Ms'], BUDGETS['noteP95Ms'])} / {fmt(s['noteMaxMs'])} "
-            f"({s['notes']}, {s['notesMissing']}, {s['notesExcluded']})"
+            f"({s['notesClean']} clean of {s['notes']}, {s['notesMissing']}, {s['notesExcluded']}; "
+            f"all p95 {fmt(s['noteAllP95Ms'])}, max {fmt(s['noteAllMaxMs'])})"
         )
+        parts_p95 = " / ".join(fmt(s["noteParts"].get(p)) for p in NOTE_PARTS)
         lines.append(
             f"| {score} | {fmt(s['coldStartMs'])} | {fmt(s['openMs'], BUDGETS['openMs'])} | {parts} | "
             f"{fmt(s['zoomMs'], BUDGETS['zoomMs'])} ({fmt(s['relayoutMs'])}) | "
             f"{fmt(s['pageTurnStallMs'], BUDGETS['pageTurnStallMs'])} | {fmt(s['demoStartMs'])} | "
-            f"{notes} | {fmt(s['peakMB'])} | "
+            f"{notes} | {parts_p95} | {fmt(s['peakMB'])} | "
             f"{fmt(s['maxStallMs'], BUDGETS['maxStallMs'])} ({fmt(s['maxStallAnyMs'])}) |"
         )
         invalid += [f"{device} {score}: {reason}" for reason in s["invalid"]]
@@ -266,6 +305,8 @@ def table(
             if value is not None and value > budget:
                 over.append(f"{device} {score}: {key} {value:.0f} > {budget}")
     lines.append("")
+    clean = sum(s["notesClean"] for s in scores.values())
+    lines += [f"Clean notes timed on {device}: {clean}", ""]
     worst = sorted(
         ((score, st) for score, s in scores.items() for st in s["stalls"]),
         key=lambda item: -item[1]["ms"],
@@ -298,7 +339,8 @@ def main() -> int:
         "",
         (
             "Budgets: open < 1000 ms to the first page drawn; zoom (to its first page drawn) and page turn < 100 ms; "
-            "note → the frame showing that note p95 < 20 ms; main thread never blocked > 100 ms. Drawn = the first "
+            f"note → the frame showing that note p95 < 20 ms, over at least {MIN_CLEAN_NOTES} clean notes (arrived and "
+            "shown while the test only waited); main thread never blocked > 100 ms. Drawn = the first "
             "display refresh after that frame (a display-link proxy, not the panel). Cold start ends when the first "
             "screen appears, not at its first presented frame. Simulator numbers on a shared CI runner: compare runs, not devices."
         ),
