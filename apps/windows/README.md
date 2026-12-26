@@ -52,7 +52,9 @@ The **practice screen** gives the score at least 75 % of a 1280×800 window. The
 the title and the piano pill. The bottom toolbar has its 8 controls (docs/ux.md): Start/Pause, Restart, **Hands**,
 **Tempo** (presets, a 50–120 % slider, BPM and the count-in line), **Section** (from, to and, with repeats, the time through), Listen, the keyboard toggle and **⋯** (zoom, the score
 legend, **More** settings, the score tools — import, from image/PDF, quick fix, delete, fingering — and End). The
-hands, tempo and section popovers never pause the practice; opening More pauses it and Done resumes it. More has only\nwhat the toolbar does not (score, mode, goal, chunks, hands in turn, metronome, rhythm only, ladder, demo speed); the\npiece page's settings card also shows hands, section and tempo. A note legend
+hands, tempo and section popovers never pause the practice; opening More pauses it and Done resumes it. More has only
+what the toolbar does not (score, mode, goal, chunks, hands in turn, metronome, rhythm only, ladder, demo speed); the
+piece page's settings card also shows hands, section and tempo. A note legend
 (correct, wrong, early or late) sits at the score's bottom left. The on-screen
 keyboard folds away when a piano connects and comes back when it disconnects; a lost piano pauses the practice and
 the notice offers **重新连接 · Reconnect**. At the end a report overlays the score (stars, errors by measure,
