@@ -20,8 +20,6 @@ public sealed partial class MainWindow
 {
     private static string SightStopped => Strings.Get("NSightStopped");
 
-    private static Color SightWrongColor => ScoreTheme.Current.Err.ToColor();
-    private static Color SightMissedColor => ScoreTheme.Current.Timing.ToColor();
 
     private readonly Dictionary<string, SightStore> _sightStores = [];
     private readonly SightReads _sightReads = new();
@@ -520,20 +518,20 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The report's marks on the excerpt: wrong notes in red, missed ones in orange.</summary>
-    private void SightMarks(TempoSession tempo, Dictionary<string, Color> notes)
+    private void SightMarks(TempoSession tempo, Dictionary<string, NoteState> notes)
     {
         var report = tempo.Report(_played.Watermark);
         var missed = report.Grades.Where(g => g.Grade == TempoGrade.Missed).Select(g => g.Event).ToHashSet();
         for (var i = 0; i < tempo.Events.Count; i++)
         {
-            var color = i < report.WrongPerEvent.Count && report.WrongPerEvent[i] > 0 ? SightWrongColor
-                : missed.Contains(i) ? SightMissedColor
-                : (Color?)null;
-            if (color is { } c && _drawn.TryGetValue(tempo.Events[i], out var ev))
+            var state = i < report.WrongPerEvent.Count && report.WrongPerEvent[i] > 0 ? NoteState.Wrong
+                : missed.Contains(i) ? NoteState.Timing
+                : (NoteState?)null;
+            if (state is { } s && _drawn.TryGetValue(tempo.Events[i], out var ev))
             {
                 foreach (var id in ev.NoteIds)
                 {
-                    notes[id] = c;
+                    notes[id] = s;
                 }
             }
         }

@@ -349,7 +349,7 @@ public sealed partial class MainWindow
                 break;
             case IntervalAnswer.Wrong wrong:
                 DrillPlayed.Text = Strings.Format("YouPlayed", NoteName(wrong.Played));
-                DrillStaff.SetTint(DrillWrongColor);
+                DrillStaff.SetTint(DrillWrong);
                 UpdateIntervals();
                 break;
             case IntervalAnswer.Right right:
@@ -357,7 +357,7 @@ public sealed partial class MainWindow
                 _log.Debug($"Prompt {right.Prompt.Id} right in {right.ResponseMs} ms{(right.FirstTry ? "" : " after a miss")}" +
                     (right.LevelChange != 0 ? $", level {d.Level}" : ""));
                 DrillPlayed.Text = "";
-                DrillStaff.SetTint(CurrentColor);
+                DrillStaff.SetTint(NoteState.Expected);
                 UpdateIntervals();
                 EarStatus.Text = Strings.Get("Correct");
                 EarStatus.Style = ThemeTokens.Style("PcScoreAccentInkText");

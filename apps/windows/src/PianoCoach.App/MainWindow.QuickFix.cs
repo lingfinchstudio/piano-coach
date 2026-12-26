@@ -16,8 +16,6 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static Color SelectedColor => ScoreTheme.Current.Accent.ToColor();
-    private static Color FlaggedColor => ScoreTheme.Current.Timing.ToColor();
 
     private QuickFixEditor? _quickFix;
     private ScoreEntry? _quickFixEntry;
@@ -252,21 +250,21 @@ public sealed partial class MainWindow
     /// <summary>Quick fix's colours: the selected note, and the notes of measures that no longer add up.</summary>
     private void QuickFixHighlights()
     {
-        var colors = new Dictionary<string, Color>();
+        var states = new Dictionary<string, NoteState>();
         foreach (var issue in _quickFixIssues)
         {
             foreach (var id in issue.NoteIds)
             {
-                colors[id] = FlaggedColor;
+                states[id] = NoteState.Flagged;
             }
         }
 
         if (_quickFixSelected is { } selected)
         {
-            colors[selected] = SelectedColor;
+            states[selected] = NoteState.Selected;
         }
 
-        Score.SetColors(colors);
+        Score.SetStates(states);
         Keyboard.SetColors(new Dictionary<int, Color>());
     }
 

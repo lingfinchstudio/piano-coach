@@ -18,9 +18,7 @@ namespace PianoCoach.App;
 [SuppressMessage("Design", "CA1001", Justification = "A WinUI window is not disposed; its Closed handler disposes these fields.")]
 public sealed partial class MainWindow : Window
 {
-    // The score and keyboard colours (Theme.xaml): the score is on a white surface in every theme.
-    private static Color CurrentColor => ScoreTheme.Current.Accent.ToColor();
-    private static Color DemoColor => ScoreTheme.Current.Timing.ToColor();
+    // The keyboard colours (Theme.xaml); the score's notes keep a NoteState that ScoreTheme's palette colours.
     private static Color DemoKeyColor => ThemeTokens.Fixed("PcKeyDemoColor");
     private static Color MatchedKey => ThemeTokens.Fixed("PcKeyMatchedColor");
     private static Color ExpectedKey => ThemeTokens.Fixed("PcKeyExpectedColor");
@@ -1309,14 +1307,14 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var notes = new Dictionary<string, Color>();
+        var notes = new Dictionary<string, NoteState>();
         var keys = new Dictionary<int, Color>();
         string? follow = null;
         if (_demo.Active)
         {
             foreach (var id in _demoNotes)
             {
-                notes[id] = DemoColor;
+                notes[id] = NoteState.Demo;
             }
 
             foreach (var p in _demoPitches)
@@ -1338,18 +1336,18 @@ public sealed partial class MainWindow : Window
         {
             follow = HighlightEvent(tempo.Events[next], [.. tempo.MatchedPitches(next)], notes, keys);
         }
-        Score.SetColors(notes);
+        Score.SetStates(notes);
         Score.Follow(follow);
         Keyboard.SetColors(keys);
     }
 
     /// <summary>Colors <paramref name="current"/> and returns a drawn note id to follow (R8.11), if any.</summary>
-    private string? HighlightEvent(PracticeEvent current, IReadOnlyCollection<int> matched, Dictionary<string, Color> notes, Dictionary<int, Color> keys)
+    private string? HighlightEvent(PracticeEvent current, IReadOnlyCollection<int> matched, Dictionary<string, NoteState> notes, Dictionary<int, Color> keys)
     {
         var ev = _drawn[current];
         foreach (var id in ev.NoteIds)
         {
-            notes[id] = CurrentColor;
+            notes[id] = NoteState.Expected;
         }
 
         // P6: a rhythm run takes any key, so no key is shown as expected.

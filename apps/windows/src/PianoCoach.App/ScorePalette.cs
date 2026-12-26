@@ -52,7 +52,7 @@ internal readonly record struct Rgb(byte R, byte G, byte B)
     }
 }
 
-/// <summary>What a score colour means; a theme switch maps each colour to the same role in the new palette.</summary>
+/// <summary>A colour of the score palette.</summary>
 internal enum ScoreRole
 {
     Paper,
@@ -83,10 +83,6 @@ internal sealed record ScorePalette(
 {
     /// <summary>The colours a note is drawn in to show its state.</summary>
     public static readonly IReadOnlyList<ScoreRole> States = [ScoreRole.Accent, ScoreRole.Ok, ScoreRole.Err, ScoreRole.Timing];
-
-    // When high contrast gives several roles one system colour, a colour is read as the most important of them.
-    private static readonly ScoreRole[] LookupOrder =
-        [ScoreRole.Err, ScoreRole.Timing, ScoreRole.Accent, ScoreRole.Ok, ScoreRole.Ink, ScoreRole.SecondaryInk, ScoreRole.Paper];
 
     /// <summary>White paper with near-black ink.</summary>
     public static ScorePalette Light { get; } = new(
@@ -146,24 +142,87 @@ internal sealed record ScorePalette(
         _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
     };
 
-    /// <summary>The role <paramref name="color"/> plays in this palette, or null if it is none of its colours.</summary>
-    public ScoreRole? RoleOf(Rgb color)
+    /// <summary>The colour a note in <paramref name="state"/> is drawn in.</summary>
+    public Rgb this[NoteState state] => this[RoleFor(state)];
+
+    /// <summary>The palette colour that shows <paramref name="state"/> in every theme.</summary>
+    public static ScoreRole RoleFor(NoteState state) => state switch
     {
-        foreach (var role in LookupOrder)
+        NoteState.Expected or NoteState.Selected => ScoreRole.Accent,
+        NoteState.Played => ScoreRole.Ok,
+        NoteState.Wrong => ScoreRole.Err,
+        NoteState.Timing or NoteState.Demo or NoteState.Flagged => ScoreRole.Timing,
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, null),
+    };
+}
+
+/// <summary>What a coloured note shows. The state is kept, not its colour: a theme switch draws it in the new palette.</summary>
+internal enum NoteState
+{
+    /// <summary>The note to play now.</summary>
+    Expected,
+
+    /// <summary>Played right.</summary>
+    Played,
+
+    /// <summary>Played wrong.</summary>
+    Wrong,
+
+    /// <summary>Missed or off the beat.</summary>
+    Timing,
+
+    /// <summary>Sounding in the demo.</summary>
+    Demo,
+
+    /// <summary>Picked in quick fix.</summary>
+    Selected,
+
+    /// <summary>In a measure quick fix flags.</summary>
+    Flagged,
+}
+
+/// <summary>
+/// The state of each coloured note, by element id. Colours are worked out from the states in the palette asked for, so
+/// a theme switch (high contrast included, whose system colours may coincide) never has to tell a state from a colour.
+/// </summary>
+internal sealed class NoteStates
+{
+    private readonly Dictionary<string, NoteState> _states = new(StringComparer.Ordinal);
+
+    public int Count => _states.Count;
+
+    public IReadOnlyDictionary<string, NoteState> States => _states;
+
+    /// <summary>Replaces every state with <paramref name="states"/>; returns the ids set, changed or cleared.</summary>
+    public IReadOnlyList<string> Set(IReadOnlyDictionary<string, NoteState> states)
+    {
+        ArgumentNullException.ThrowIfNull(states);
+        var changed = _states.Keys.Where(id => !states.ContainsKey(id)).ToList();
+        foreach (var id in changed)
         {
-            if (this[role] == color)
-            {
-                return role;
-            }
+            _states.Remove(id);
         }
 
-        return null;
+        foreach (var (id, state) in states)
+        {
+            if (_states.TryGetValue(id, out var old) && old == state)
+            {
+                continue;
+            }
+
+            _states[id] = state;
+            changed.Add(id);
+        }
+
+        return changed;
     }
 
-    /// <summary><paramref name="color"/> of this palette in <paramref name="to"/>; a colour of no role stays as it is.</summary>
-    public Rgb Remap(Rgb color, ScorePalette to)
+    public void Clear() => _states.Clear();
+
+    /// <summary>The colour of <paramref name="id"/> in <paramref name="palette"/>; null for a note drawn in the ink.</summary>
+    public Rgb? ColorOf(string id, ScorePalette palette)
     {
-        ArgumentNullException.ThrowIfNull(to);
-        return RoleOf(color) is { } role ? to[role] : color;
+        ArgumentNullException.ThrowIfNull(palette);
+        return _states.TryGetValue(id, out var state) ? palette[state] : null;
     }
 }

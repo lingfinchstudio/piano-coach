@@ -409,7 +409,7 @@ public sealed partial class MainWindow
                 break;
             case EarAnswer.Wrong wrong:
                 DrillPlayed.Text = Strings.Format("YouPlayed", NoteName(wrong.Played));
-                DrillStaff.SetTint(DrillWrongColor);
+                DrillStaff.SetTint(DrillWrong);
                 UpdateEar();
                 break;
             case EarAnswer.Right right:
@@ -417,7 +417,7 @@ public sealed partial class MainWindow
                 _log.Debug($"Phrase {right.Phrase.Label} right in {right.ResponseMs} ms{(right.FirstTry ? "" : " after a miss")}" +
                     (right.LevelChange != 0 ? $", level {d.Level}" : ""));
                 DrillPlayed.Text = "";
-                DrillStaff.SetTint(CurrentColor);
+                DrillStaff.SetTint(NoteState.Expected);
                 UpdateEar();
                 EarStatus.Text = Strings.Get("Correct");
                 EarStatus.Style = ThemeTokens.Style("PcScoreAccentInkText");

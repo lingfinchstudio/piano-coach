@@ -29,7 +29,7 @@ public sealed partial class DrillStaff : UserControl
     private CanvasSvgDocument? _document;
     private Rect _crop;
     private int _notes;
-    private Color? _tint;
+    private NoteState? _tint;
     private int _generation;
     private TaskCompletionSource<DrillShown>? _drawn;
     private string _name = "";
@@ -60,10 +60,8 @@ public sealed partial class DrillStaff : UserControl
             return;
         }
 
-        var previous = _palette;
         _palette = next;
         _canvas.ClearColor = next.Paper.ToColor();
-        _tint = _tint is { } tint ? ScoreTheme.Remap(tint, previous, next) : null;
         _document = null;
         _canvas.Invalidate();
     }
@@ -140,10 +138,10 @@ public sealed partial class DrillStaff : UserControl
         return DrillShown.Failed;
     }
 
-    /// <summary>Colours the prompt's notes, or back to the ink.</summary>
-    public void SetTint(Color? color)
+    /// <summary>Colours the prompt's notes in <paramref name="state"/>'s colour, or back to the ink.</summary>
+    internal void SetTint(NoteState? state)
     {
-        _tint = color;
+        _tint = state;
         if (_document is not null)
         {
             ApplyTint(_document);
@@ -188,8 +186,9 @@ public sealed partial class DrillStaff : UserControl
                 continue;
             }
 
-            if (_tint is { } c)
+            if (_tint is { } state)
             {
+                var c = _palette[state].ToColor();
                 element.SetColorAttribute("fill", c);
                 element.SetColorAttribute("stroke", c);
             }

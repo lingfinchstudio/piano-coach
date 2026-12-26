@@ -55,13 +55,6 @@ internal static class ScoreTheme
     /// <summary>The colour with <paramref name="alpha"/>.</summary>
     public static Color ToColor(this Rgb rgb, byte alpha = 0xFF) => Color.FromArgb(alpha, rgb.R, rgb.G, rgb.B);
 
-    /// <summary>A score colour drawn in <paramref name="from"/> as the same role in <paramref name="to"/>, alpha kept.</summary>
-    public static Color Remap(Color color, ScorePalette from, ScorePalette to)
-    {
-        ArgumentNullException.ThrowIfNull(from);
-        return from.Remap(new Rgb(color.R, color.G, color.B), to).ToColor(color.A);
-    }
-
     private static Rgb SystemColor(UIElementType type)
     {
         var c = Settings.UIElementColor(type);

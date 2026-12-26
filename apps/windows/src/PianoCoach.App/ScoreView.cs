@@ -27,7 +27,7 @@ public sealed partial class ScoreView : UserControl
     };
     // Virtual: a long score is taller than the largest bitmap a CanvasControl can hold.
     private readonly CanvasVirtualControl _canvas = new() { ClearColor = ScoreTheme.Current.Paper.ToColor() };
-    private readonly Dictionary<string, Color> _colors = [];
+    private readonly NoteStates _states = new();
     // The palette the paper, ink, note colours and tints are drawn in; a theme switch maps them to the new one.
     private ScorePalette _palette = ScoreTheme.Current;
     private IReadOnlyList<SvgForDirect2D.Page> _pages = [];
@@ -262,13 +262,8 @@ public sealed partial class ScoreView : UserControl
             return;
         }
 
-        var previous = _palette;
         _palette = next;
         _canvas.ClearColor = next.Paper.ToColor();
-        foreach (var id in _colors.Keys.ToList())
-        {
-            _colors[id] = ScoreTheme.Remap(_colors[id], previous, next);
-        }
 
         _documents = null;
         _systemElements = null;
@@ -327,7 +322,7 @@ public sealed partial class ScoreView : UserControl
         _renderGeneration++;
         _renderTimer?.Stop();
         _renderer = render;
-        _colors.Clear();
+        _states.Clear();
         _current = null;
         _scrolls.LayoutStarted();
         UsePages(pages);
@@ -677,29 +672,20 @@ public sealed partial class ScoreView : UserControl
         }
     }
 
-    /// <summary>Replaces every note color with <paramref name="colors"/>; other notes go back to the ink.</summary>
-    public void SetColors(IReadOnlyDictionary<string, Color> colors)
+    /// <summary>Replaces every note state with <paramref name="states"/>; other notes go back to the ink.</summary>
+    internal void SetStates(IReadOnlyDictionary<string, NoteState> states)
     {
         var changed = new List<(int, SvgForDirect2D.MeasureBox)?>();
-        foreach (var id in _colors.Keys.Where(id => !colors.ContainsKey(id)).ToList())
+        foreach (var id in _states.Set(states))
         {
-            Apply(id, null);
-            _colors.Remove(id);
-            changed.Add(MeasureOf(id));
-        }
-        foreach (var (id, color) in colors)
-        {
-            if (_colors.TryGetValue(id, out var old) && old == color)
-            {
-                continue;
-            }
-
-            _colors[id] = color;
-            Apply(id, color);
+            Apply(id, ColorOf(id));
             changed.Add(MeasureOf(id));
         }
         InvalidateMeasures(changed);
     }
+
+    // The colour a note is drawn in now, worked out from its state in the current palette.
+    private Color? ColorOf(string id) => _states.ColorOf(id, _palette)?.ToColor();
 
     private (int, SvgForDirect2D.MeasureBox)? MeasureOf(string id) => _measureOf.TryGetValue(id, out var m) ? m : null;
 
@@ -816,7 +802,7 @@ public sealed partial class ScoreView : UserControl
     }
 
     /// <summary>Number of notes coloured now (kept across a reparse and reapplied to the new documents).</summary>
-    public int ColourCount => _colors.Count;
+    public int ColourCount => _states.Count;
 
     // Soak test only: the next colour restore after a reparse fails as on a lost graphics device (ST-3W).
     private bool _failNextRestore;
@@ -962,9 +948,9 @@ public sealed partial class ScoreView : UserControl
             var ink = _palette.Ink.Hex;
             _documents = parsing?.Result.GetAwaiter().GetResult() ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, SvgForDirect2D.WithInk(p.Svg, ink)))];
             _systemElements = [.. _documents.Select((d, i) => SystemElements(d, _pages[i]))];
-            foreach (var (id, color) in _colors)
+            foreach (var id in _states.States.Keys)
             {
-                if (!Apply(id, color, restoring: true))
+                if (!Apply(id, ColorOf(id), restoring: true))
                 {
                     return false;
                 }

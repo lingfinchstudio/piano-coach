@@ -6,7 +6,7 @@ namespace PianoCoach.Tests;
 /// <summary>
 /// The score's colours (docs/ux.md Visual style, UX-0bW): near-black paper with light notes in dark, every note state
 /// readable on it and on the current-measure and hotspot tints, the states told apart, high contrast from the system's
-/// colours, a live switch mapping each colour to its role, and Theme.xaml's PcScore colours the same values.
+/// colours, a live switch keeping each note's state, and Theme.xaml's PcScore colours the same values.
 /// </summary>
 public class ScorePaletteTests
 {
@@ -97,29 +97,92 @@ public class ScorePaletteTests
         Assert.NotEqual(ScorePalette.Dark, hc);
     }
 
+    /// <summary>The colour each note state is drawn in, in the light and dark themes.</summary>
     [Theory]
-    [InlineData("light", "dark")]
-    [InlineData("dark", "light")]
-    public void ASwitchMapsEveryColourToItsRole(string from, string to)
+    [InlineData("Expected", "Accent")]
+    [InlineData("Selected", "Accent")]
+    [InlineData("Played", "Ok")]
+    [InlineData("Wrong", "Err")]
+    [InlineData("Timing", "Timing")]
+    [InlineData("Demo", "Timing")]
+    [InlineData("Flagged", "Timing")]
+    public void EachNoteStateHasItsRoleColour(string stateName, string roleName)
     {
-        var (a, b) = (Palette(from), Palette(to));
-        foreach (var role in Enum.GetValues<ScoreRole>())
+        var (state, role) = (Enum.Parse<NoteState>(stateName), Enum.Parse<ScoreRole>(roleName));
+        Assert.Equal(role, ScorePalette.RoleFor(state));
+        Assert.Equal(ScorePalette.Light[role], ScorePalette.Light[state]);
+        Assert.Equal(ScorePalette.Dark[role], ScorePalette.Dark[state]);
+    }
+
+    /// <summary>
+    /// A theme switch through high contrast keeps every note's state (#475 R1): the states are kept by id, not read
+    /// back from colours, so high contrast's shared system colours (equal hotlight and highlight included) lose none.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HighContrastRoundTrips))]
+    public void ASwitchThroughHighContrastKeepsEveryState(string from, string to, string hotlight, string highlight)
+    {
+        var hc = ScorePalette.HighContrast(Rgb.Parse("#000000"), Rgb.Parse("#FFFFFF"), Rgb.Parse(hotlight), Rgb.Parse(highlight));
+        var all = Enum.GetValues<NoteState>().ToDictionary(s => $"note-{s}", s => s);
+        var notes = new NoteStates();
+        Assert.Equal(all.Count, notes.Set(all).Count);
+
+        foreach (var palette in new[] { Palette(from), hc, Palette(to) })
         {
-            Assert.Equal(role, a.RoleOf(a[role]));
-            Assert.Equal(b[role], a.Remap(a[role], b));
+            Assert.Equal(all, notes.States);
+            foreach (var (id, state) in all)
+            {
+                Assert.Equal(palette[ScorePalette.RoleFor(state)], notes.ColorOf(id, palette));
+            }
         }
 
-        var other = Rgb.Parse("#8C8C8C");
-        Assert.Equal(other, a.Remap(other, b));
+        var end = Palette(to);
+        Assert.Equal(end.Accent, notes.ColorOf("note-Expected", end));
+        Assert.Equal(end.Ok, notes.ColorOf("note-Played", end));
+        Assert.Equal(end.Err, notes.ColorOf("note-Wrong", end));
+        Assert.Equal(end.Timing, notes.ColorOf("note-Timing", end));
+        Assert.Equal(end.Timing, notes.ColorOf("note-Demo", end));
+        Assert.Null(notes.ColorOf("not-coloured", end));
+    }
+
+    public static TheoryData<string, string, string, string> HighContrastRoundTrips()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var (from, to) in new[] { ("light", "dark"), ("dark", "light") })
+        {
+            data.Add(from, to, "#FFFF00", "#1AEBFF"); // distinct system colours
+            data.Add(from, to, "#1AEBFF", "#1AEBFF"); // hotlight equal to highlight
+            data.Add(from, to, "#FFFFFF", "#FFFFFF"); // every state the window text's colour
+        }
+
+        return data;
     }
 
     [Fact]
-    public void LeavingHighContrastReadsItsSharedColourAsWrong()
+    public void SettingStatesReportsOnlyTheNotesThatChange()
     {
-        var hc = ScorePalette.HighContrast(Rgb.Parse("#000000"), Rgb.Parse("#FFFFFF"), Rgb.Parse("#FFFF00"), Rgb.Parse("#1AEBFF"));
-        Assert.Equal(ScorePalette.Dark.Err, hc.Remap(hc.Err, ScorePalette.Dark));
-        Assert.Equal(ScorePalette.Dark.Accent, hc.Remap(hc.Accent, ScorePalette.Dark));
-        Assert.Equal(ScorePalette.Dark.Paper, hc.Remap(hc.Paper, ScorePalette.Dark));
+        var notes = new NoteStates();
+        notes.Set(new Dictionary<string, NoteState> { ["a"] = NoteState.Expected, ["b"] = NoteState.Wrong });
+        var changed = notes.Set(new Dictionary<string, NoteState> { ["a"] = NoteState.Expected, ["b"] = NoteState.Played, ["c"] = NoteState.Demo });
+        Assert.Equal(["b", "c"], changed.Order(StringComparer.Ordinal));
+        Assert.Equal(["a", "b", "c"], notes.Set(new Dictionary<string, NoteState>()).Order(StringComparer.Ordinal));
+        Assert.Equal(0, notes.Count);
+    }
+
+    /// <summary>The score views keep note states, never colours to read a state back from.</summary>
+    [Theory]
+    [InlineData("ScoreView.cs", "NoteStates")]
+    [InlineData("DrillStaff.cs", "NoteState? _tint")]
+    public void ScoreViewsKeepStatesNotColours(string file, string kept)
+    {
+        var appDir = Path.GetDirectoryName(ThemeFile)!;
+        var source = File.ReadAllText(Path.Combine(appDir, file));
+        Assert.Contains(kept, source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dictionary<string, Color>", source, StringComparison.Ordinal);
+        foreach (var path in Directory.GetFiles(appDir, "*.cs"))
+        {
+            Assert.DoesNotMatch(@"\bRemap\(|\bRoleOf\(", File.ReadAllText(path));
+        }
     }
 
     /// <summary>XAML on the score paper (the drill card) takes the same colours as the Win2D drawing.</summary>
