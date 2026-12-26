@@ -14,7 +14,7 @@ public enum MidiDeviceKind { Usb, Bluetooth, Fake, ComputerKeyboard }
 
 public sealed record MidiDeviceEntry(MidiDeviceKind Kind, string Id, string Name, ulong BluetoothAddress = 0)
 {
-    public override string ToString() => $"{Name} ({Kind switch { MidiDeviceKind.Usb => "USB", MidiDeviceKind.Bluetooth => "Bluetooth", MidiDeviceKind.ComputerKeyboard => "QWERTY", _ => "test" }})";
+    public override string ToString() => $"{Name} ({Kind switch { MidiDeviceKind.Usb => "USB", MidiDeviceKind.Bluetooth => Strings.Get("NBluetooth"), MidiDeviceKind.ComputerKeyboard => "QWERTY", _ => "test" }})";
 }
 
 /// <summary>
@@ -86,7 +86,7 @@ public sealed class MidiInputService : IDisposable
         {
             var name = advertised ?? await CachedNameAsync(address);
             found.Add(new MidiDeviceEntry(MidiDeviceKind.Bluetooth, address.ToString("X12", CultureInfo.InvariantCulture),
-                string.IsNullOrEmpty(name) ? $"MIDI device {address:X12}" : name, address));
+                string.IsNullOrEmpty(name) ? Strings.Format("NMidiDeviceAt", address) : name, address));
         }
         return found;
     }
@@ -161,7 +161,7 @@ public sealed class MidiInputService : IDisposable
     ];
 
     /// <summary>The computer keyboard as a piano (W17); always offered, next to the MIDI devices.</summary>
-    public static MidiDeviceEntry ComputerKeyboardDevice { get; } = new(MidiDeviceKind.ComputerKeyboard, "keys", "Computer keyboard");
+    public static MidiDeviceEntry ComputerKeyboardDevice { get; } = new(MidiDeviceKind.ComputerKeyboard, "keys", Strings.Get("NComputerKeyboard"));
 
     /// <summary>The connected computer keyboard, if the current device is it; the window feeds it its key presses.</summary>
     public ComputerKeyboard? ConnectedKeyboard => _core.ConnectedLink?.Keys;

@@ -24,7 +24,18 @@ public partial class ChromeLanguageTests
     [
         "Piano", "Coach", "MIDI", "MusicXML", "musicxml", "mxl", "xml", "PDF", "PNG", "JPG", "TIFF", "MB",
         "Audiveris", "MuseScore", "mlh", "Esc", "Space", "Ctrl", "Shift", "Insert", "Delete", "N", "R", "D", "H", "Z", "Y", "S",
-        "USB", "dpi", "Windows", "Verovio", "Python",
+        "USB", "dpi", "Windows", "Verovio", "Python", "BPM", "ms", "C",
+    ];
+
+    /// <summary>
+    /// Names in the About screen's Chinese text: components, file names, formats and licences, and the sample author.
+    /// Removed before the words are checked, so each is allowed only as the whole name.
+    /// </summary>
+    private static readonly string[] NamesInChinese =
+    [
+        "THIRD-PARTY-NOTICES.TXT", "verovio.dll", "verovio", "README", "LGPL", "GPL", "jsonxx", "pugixml", "midifile", "miniz-cpp",
+        "tuning-library", "dirent", "CRC", "SIL OFL", "Direct2D", "SVG", "Alexander Holm", "kHz", "Ogg Vorbis", "WASAPI",
+        "PDMX", "MuseScore.com", "Microsoft", "NuGet",
     ];
 
     /// <summary>XAML attributes that show text.</summary>
@@ -72,7 +83,7 @@ public partial class ChromeLanguageTests
     public void ChineseStringsHaveNoEnglishWords()
     {
         var mixed = Strings.Table
-            .Where(e => LatinWord().Matches(PlaceholderPattern().Replace(e.Value.Zh, ""))
+            .Where(e => LatinWord().Matches(NamesInChinese.Aggregate(PlaceholderPattern().Replace(e.Value.Zh, ""), (s, n) => s.Replace(n, "", StringComparison.Ordinal)))
                 .Any(m => !LatinInChinese.Contains(m.Value)))
             .Select(e => $"{e.Key}: {e.Value.Zh}")
             .ToList();

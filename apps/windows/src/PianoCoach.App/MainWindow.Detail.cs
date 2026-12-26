@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         DetailComposer.Visibility = Shown(composer.Count > 0);
         // A scale is no library piece: no level or length (docs/ux.md Scales).
         var meta = IsScale(entry) ? [] : new List<string> { LevelName(piece.Level) };
-        meta.AddRange(new[] { piece.Key, piece.Metre }.Where(p => p.Length > 0));
+        meta.AddRange(new[] { Reports.KeyName(piece.Key), piece.Metre }.Where(p => p.Length > 0));
         if (!IsScale(entry) && (!entry.Imported || piece.DurationSeconds > 0))
         {
             meta.Add(LengthName(piece.Length));

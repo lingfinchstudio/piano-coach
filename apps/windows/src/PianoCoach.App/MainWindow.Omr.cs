@@ -692,7 +692,7 @@ public sealed partial class MainWindow
         var repairs = new List<string>();
         foreach (var output in result.Outputs)
         {
-            var label = output.Movement > 0 ? $"Movement {output.Movement}" : "The score";
+            var label = Reports.OmrPart(output.Movement);
             try
             {
                 var text = await Task.Run(() => ScoreImport.MusicXml(File.ReadAllBytes(output.Path)));
@@ -707,7 +707,7 @@ public sealed partial class MainWindow
                     }
                     catch (UnsupportedScoreException ex) when (ex.OrphanVolta is { } v && left.Count < OmrRepair.MaxRepairs)
                     {
-                        left.Add(ex.Message.Split(':')[0]);
+                        left.Add(ex.Message.Split(':')[0].Replace("Measure ", "", StringComparison.Ordinal));
                         var (first, last) = v;
                         var from = text;
                         text = await Task.Run(() => OmrRepair.WithoutEndings(from, first, last));
@@ -719,7 +719,7 @@ public sealed partial class MainWindow
                     scores.Add((output, text));
                     if (left.Count > 0)
                     {
-                        var where = string.Join(", ", left).ToLowerInvariant();
+                        var where = Reports.Measures(left);
                         repairs.Add(Strings.Format("NEndingLeftOut", label, where));
                     }
                 }
@@ -1151,22 +1151,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>What the file says, above the import form: "4/4 · C major · 16 measures · 1:04 at 60 BPM".</summary>
-    private static string ImportFactsText(ScoreFacts facts)
-    {
-        var parts = new List<string> { facts.Metre };
-        if (facts.Key.Length > 0)
-        {
-            parts.Add(facts.Key);
-        }
-
-        if (facts.Measures > 0)
-        {
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{facts.Measures} measures"));
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{facts.DurationSeconds / 60}:{facts.DurationSeconds % 60:00} at {facts.Tempo:0.#} BPM"));
-        }
-
-        return string.Join(" · ", parts);
-    }
+    private static string ImportFactsText(ScoreFacts facts) =>
+        Reports.ImportFacts(facts.Metre, facts.Key, facts.Measures, facts.DurationSeconds, facts.Tempo);
 
     /// <summary>
     /// The library details asked for on import (docs/ux.md): both titles, composer, level and tags. A prefilled title or

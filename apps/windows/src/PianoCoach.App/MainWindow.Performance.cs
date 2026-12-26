@@ -490,13 +490,7 @@ public sealed partial class MainWindow
         : Strings.Format("NExcerptReady", excerpt.Level, excerpt.TempoBpm);
 
     /// <summary>"Whole piece · both hands · 90 % (♩ = 108)".</summary>
-    private string PerformSetupText()
-    {
-        var percent = _perf?.TempoPercent ?? 100;
-        return _tempo is { } tempo
-            ? $"Whole piece · both hands · {percent} % (♩ = {tempo.Bpm:0})"
-            : $"Whole piece · both hands · {percent} %";
-    }
+    private string PerformSetupText() => Reports.PerformSetup(_perf?.TempoPercent ?? 100, _tempo?.Bpm);
 
     /// <summary>Perform shows for library pieces, not scales, and works once the piece has loaded.</summary>
     private void SyncDetailPerform()

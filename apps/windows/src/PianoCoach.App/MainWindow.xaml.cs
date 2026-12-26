@@ -402,7 +402,7 @@ public sealed partial class MainWindow : Window
         public string Both => !Imported && Piece.Title.Zh is { Length: > 0 } zh && zh != Title ? $"{Title} · {zh}" : Title;
 
         /// <summary>An imported score shows its titles as given on import, Chinese first ("小星星 · Twinkle (imported)").</summary>
-        public override string ToString() => Imported ? $"{Title} (imported)" : Both;
+        public override string ToString() => Imported ? Strings.Format("NImportedTitle", Title) : Both;
     }
 
     /// <summary>
@@ -866,10 +866,7 @@ public sealed partial class MainWindow : Window
         new(ev.Measure, ev.Beat, ev.Pitches, ev.Quarter, ev.Occurrence, ev.Graces, ev.Ornaments, ev.Arpeggio);
 
     /// <summary>"measure 5", or "measure 5 (2nd time)" when repeats play it again (R8).</summary>
-    internal static string MeasureLabel(PracticeEvent e) =>
-        e.Occurrence <= 1 ? $"measure {e.Measure}" : $"measure {e.Measure} ({Ordinal(e.Occurrence)} time)";
-
-    private static string Ordinal(int n) => n + ((n % 100) is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+    internal static string MeasureLabel(PracticeEvent e) => Reports.MeasureLabel(e.Measure, e.Occurrence);
 
     private bool TempoMode => ModeBox.SelectedIndex == 1;
 
@@ -1278,7 +1275,7 @@ public sealed partial class MainWindow : Window
             (cur is null ? Strings.Format("FinishedStreak", _session.Streak, _session.Needed) : Strings.Format("PassInProgress", _session.StepPass, _session.Streak, _session.Needed)) +
             (cur is null ? "" : Strings.Format("AtBeat", MeasureLabel(cur), cur.Beat, string.Join(" ", cur.Pitches.Select(NoteName)))) +
             (_session.Paused ? Strings.Get("PausedSuffix") : "");
-        ReportText.Text = FormatReport(_session.Report(Now));
+        ReportText.Text = Reports.PracticeReportText(_session.Report(Now));
     }
 
     /// <summary>R13.6: "Right hand", "Left hand" or "Both hands".</summary>
@@ -1367,45 +1364,6 @@ public sealed partial class MainWindow : Window
 
         return ev.NoteIds.Count > 0 ? ev.NoteIds[0] : null;
     }
-
-    private static string FormatReport(PracticeReport r)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Events     {r.CompletedEvents} done, {r.FirstTryEvents} first try (of {r.TotalEvents} per pass)");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Accuracy   {r.Accuracy:P0}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Wrong      {r.WrongNoteCount}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Time       {Durations.Clock(r.ElapsedMs)}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Streak     {r.Streak}{(r.GoalReached ? " (goal reached)" : "")}");
-        if (r.Passes.Count > 0)
-        {
-            sb.AppendLine(CultureInfo.CurrentCulture, $"Passes     {r.Passes.Count} finished, {r.Passes.Count(p => p.Clean)} clean");
-            var shown = r.Passes.Select((p, i) => (Number: i + 1, Pass: p)).TakeLast(10);
-            foreach (var (number, p) in shown)
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  pass {number}: {(p.Clean ? "clean" : $"{p.WrongNotes} wrong note{(p.WrongNotes == 1 ? "" : "s")}")}");
-            }
-        }
-
-        if (r.MeasureErrors.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Errors by measure");
-            foreach (var m in r.MeasureErrors.OrderByDescending(m => m.Errors).ThenBy(m => m.Measure))
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  m{m.Measure,-4} {new string('■', Math.Min(m.Errors, 20))} {m.Errors}");
-            }
-        }
-        if (r.WrongNotes.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Last wrong notes");
-            foreach (var w in r.WrongNotes.TakeLast(15).Reverse())
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  pass {w.Pass} m{w.Measure} b{w.Beat:0.##}: played {NoteName(w.Played)}, wanted {string.Join(" ", w.Expected.Select(NoteName))}");
-            }
-        }
-        return sb.ToString();
-    }
-
-    private static readonly string[] Names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
     // ---- Tempo mode (R6) ----
 
@@ -1549,62 +1507,18 @@ public sealed partial class MainWindow : Window
             (tempo.Paused ? Strings.Get("PausedSuffix") : "");
         TempoInfo.Text = TempoInfoText(tempo.CountInBeats, false, TempoClicksOn);
         var report = tempo.Report(now);
-        ReportText.Text = _perf?.Sight is not null ? SightReportText(report)
-            : _ladder is { Finished: true } ladder ? FormatLadderReport(ladder)
-            : _rhythmRun ? FormatRhythmReport(report) : FormatTempoReport(report);
+        ReportText.Text = _perf?.Sight is not null ? Reports.SightReportText(report)
+            : _ladder is { Finished: true } ladder ? Reports.LadderReportText(ladder, _ladderPasses)
+            : _rhythmRun ? Reports.RhythmReportText(report) : Reports.TempoReportText(report);
         RefreshEvenness(tempo, report);
     }
 
-    private static string GradeName(TempoGrade grade) => grade switch
-    {
-        TempoGrade.OnTime => Strings.Get("OnTime"),
-        TempoGrade.Early => Strings.Get("Early"),
-        TempoGrade.Late => Strings.Get("Late"),
-        _ => Strings.Get("Missed"),
-    };
+    /// <summary>The composed reports and summaries in the app language.</summary>
+    private static ReportWriter Reports => ReportWriter.Current;
 
-    private static string FormatTempoReport(TempoReport r)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Events     {r.CompletedEvents} played, {r.FirstTryEvents} first try (of {r.TotalEvents})");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Accuracy   {r.Accuracy:P0}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Wrong      {r.WrongNoteCount}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Time       {Durations.Clock(r.ElapsedMs)}");
-        var t = r.Timing;
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Timing     {t.OnTime} on time, {t.Early} early, {t.Late} late, {t.Missed} missed");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Offset     mean {t.MeanOffsetMs:+0;-0;0} ms, mean size {t.MeanAbsOffsetMs:0} ms");
-        var off = r.Grades.Where(g => g.Grade != TempoGrade.OnTime).ToList();
-        if (off.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Not on time");
-            foreach (var g in off.TakeLast(15))
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  m{g.Measure} b{g.Beat:0.##}: {GradeName(g.Grade).ToLowerInvariant()}{(g.OffsetMs is { } o ? $" {o:+0;-0;0} ms" : "")}");
-            }
-        }
+    private static string NoteName(int pitch) => ReportWriter.NoteName(pitch);
 
-        if (r.MeasureErrors.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Errors by measure");
-            foreach (var m in r.MeasureErrors.OrderByDescending(m => m.Errors).ThenBy(m => m.Measure))
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  m{m.Measure,-4} {new string('■', Math.Min(m.Errors, 20))} {m.Errors}");
-            }
-        }
-
-        if (r.WrongNotes.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Last wrong notes");
-            foreach (var w in r.WrongNotes.TakeLast(15).Reverse())
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  m{w.Measure} b{w.Beat:0.##}: played {NoteName(w.Played)}, wanted {string.Join(" ", w.Expected.Select(NoteName))}");
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    private static string NoteName(int pitch) => Names[pitch % 12] + (pitch / 12 - 1);
+    private static string GradeName(TempoGrade grade) => Reports.GradeName(grade);
 
     // ---- Demo playback ----
 
@@ -1953,7 +1867,7 @@ public sealed partial class MainWindow : Window
         ConnectButton.IsEnabled = picked is not null && !isConnected && !isConnecting;
         var name = _connectedDevice is { } d ? Strings.Format("ConnectedTo", d) : Strings.Get("NotConnected");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(ConnectButton, name);
-        ToolTipService.SetToolTip(ConnectButton, isConnected ? name : _connectedDevice is null ? "Connect to the picked device" : $"{name}; Connect switches to the picked device");
+        ToolTipService.SetToolTip(ConnectButton, isConnected ? name : _connectedDevice is null ? Strings.Get("NConnectPicked") : Strings.Format("NConnectSwitches", name));
         DisconnectButton.IsEnabled = _connectedDevice is not null || _connectingDevice is not null;
         UpdateDevicePill();
     }
@@ -2164,7 +2078,7 @@ public sealed partial class MainWindow : Window
         var keys = _input.ConnectedKeyboard;
         Keyboard.SetLabels(keys?.Labels ?? new Dictionary<int, char>());
         DrillKeyboard.SetLabels(keys?.Labels ?? new Dictionary<int, char>());
-        var map = keys is null ? "" : $"Keys: {keys.Describe()}";
+        var map = keys is null ? "" : Reports.KeyMap(keys.Base);
         KeyMapText.Text = map;
         KeyMapText.Visibility = keys is null ? Visibility.Collapsed : Visibility.Visible;
         UpdateIme();
@@ -2318,12 +2232,12 @@ public sealed partial class MainWindow : Window
         {
             panel.Children.Add(new TextBlock
             {
-                Text = $"{c.Name} {c.Version}".TrimEnd() + " · " + c.License,
+                Text = $"{ThirdPartyNotices.NameText(c, Strings.Chinese)} {c.Version}".TrimEnd() + " · " + ThirdPartyNotices.LicenseText(c, Strings.Chinese),
                 Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 12, 0, 0),
             });
-            panel.Children.Add(new TextBlock { Text = c.Use, TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = ThirdPartyNotices.UseText(c, Strings.Chinese), TextWrapping = TextWrapping.Wrap });
             var links = new StackPanel { Orientation = Orientation.Horizontal };
             links.Children.Add(new HyperlinkButton { Content = Strings.Get("Source"), NavigateUri = new Uri(c.SourceUrl) });
             if (c.LicenseUrl is not null)

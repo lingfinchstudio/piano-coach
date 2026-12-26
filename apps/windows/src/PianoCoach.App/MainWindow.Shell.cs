@@ -250,7 +250,7 @@ public sealed partial class MainWindow
         {
             entry.Piece.Composer.Zh.Length > 0 ? entry.Piece.Composer.Zh : entry.Piece.Composer.En,
             entry.Imported && entry.Piece.Level is null ? "" : LevelName(entry.Piece.Level),
-            entry.Piece.Key, entry.Piece.Metre,
+            Reports.KeyName(entry.Piece.Key), entry.Piece.Metre,
         }.Where(p => p.Length > 0));
         if (entry is not null)
         {

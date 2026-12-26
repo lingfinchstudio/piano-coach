@@ -145,7 +145,7 @@ public sealed partial class MainWindow
     {
         var records = SightSaved;
         var card = _sightReads.Card(records);
-        SightHome.Text = card.Text;
+        SightHome.Text = Reports.SightCard(_sightReads, records);
         SightStart.IsEnabled = card.StartEnabled && _loader is not null;
         SightRetry.Visibility = Shown(card.RetryShown);
         SightRetry.IsEnabled = card.RetryEnabled;
@@ -526,19 +526,6 @@ public sealed partial class MainWindow
                 }
             }
         }
-    }
-
-    /// <summary>The report: accuracy, the timing line and what is marked on the excerpt.</summary>
-    private static string SightReportText(TempoReport r)
-    {
-        var t = r.Timing;
-        var wrongEvents = r.WrongPerEvent.Count(w => w > 0);
-        var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Accuracy   {r.Accuracy:P0} · {r.FirstTryEvents} of {r.TotalEvents} right the first time");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Timing     {t.OnTime} on time, {t.Early} early, {t.Late} late, {t.Missed} missed");
-        sb.Append(CultureInfo.CurrentCulture,
-            $"Marked     {wrongEvents} with a wrong note (red), {t.Missed} missed (orange)");
-        return sb.ToString();
     }
 
     // ---- Test mode ----

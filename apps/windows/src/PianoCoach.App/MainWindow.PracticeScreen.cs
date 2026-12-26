@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         RefreshRhythm(finished);
         if (finished)
         {
-            ReportTitle.Text = _perf?.Sight is { } excerpt ? SightReading.Title(excerpt.Level)
+            ReportTitle.Text = _perf?.Sight is { } excerpt ? Reports.SightTitle(excerpt.Level)
                 : _perf is not null ? Strings.Get("Performance")
                 : _ladder is not null ? Strings.Get("LadderFinished")
                 : _tempo is not null ? (_rhythmRun ? Strings.Get("RhythmRunFinished") : Strings.Get("RunComplete"))
@@ -146,7 +146,7 @@ public sealed partial class MainWindow
 
     /// <summary>R10.6: "m. 7 · 3", one line per hotspot in rank order.</summary>
     internal static string HotspotText(IEnumerable<MeasureMistakes> hotspots) =>
-        string.Join("\n", hotspots.Select(m => $"m. {m.Measure} · {m.Count}"));
+        string.Join("\n", hotspots.Select(m => Strings.Format("HotspotLine", m.Measure, m.Count)));
 
     /// <summary>R10.6: tints every occurrence of the hotspot measures; empty clears the tint.</summary>
     private void TintHotspots(IReadOnlyList<MeasureMistakes> hotspots)

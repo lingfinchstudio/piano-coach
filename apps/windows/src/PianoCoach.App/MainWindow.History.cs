@@ -38,25 +38,7 @@ public sealed partial class MainWindow
     /// <summary>A row of the history list; its text is also its UI Automation name.</summary>
     private sealed record HistoryRow(HistoryEntry Entry)
     {
-        public override string ToString()
-        {
-            var e = Entry;
-            var time = TimeSpan.FromMilliseconds(e.DurationMs);
-            var result = e.Ladder is { } l
-                ? (l.Reached is { } r ? $"reached {r}% of {l.Target}%" : "not yet reached the first step") + $" in {e.Passes} passes{(l.Complete ? ", complete" : "")}"
-                : e.Mode == PracticeMode.Tempo && e.Timing is { } t
-                ? $"{t.OnTime} on time, {t.Early} early, {t.Late} late, {t.Missed} missed"
-                : e.Chunks is { Completed: false } c
-                ? $"stopped at step {c.Steps.Count} after {e.Passes} passes, {e.CleanPasses} clean"
-                : e.HandsInTurn is { Completed: false, Stages: [.., var last] }
-                ? $"stopped at the {(last.Hands == HandsInTurn.Both ? "both hands" : $"{last.Hands} hand")} stage after {e.Passes} passes, {e.CleanPasses} clean"
-                : e.GoalReached ? $"goal reached ({e.CleanPasses} of {e.Passes} passes clean)" : $"stopped after {e.Passes} passes, {e.CleanPasses} clean";
-            var mode = e.Performance ? $"Performance {e.TempoPercent}%" : e.Ladder is not null ? $"Tempo ladder {e.TempoPercent}%" : e.Rhythm ? $"Rhythm {e.TempoPercent}%" : e.Mode == PracticeMode.Tempo ? $"Tempo {e.TempoPercent}%" : e.Chunks is not null ? "Wait, in chunks" : e.HandsInTurn is not null ? "Wait, hands in turn" : "Wait";
-            var part = (e.Section is { } s ? $"m{s.From}–{s.To}" : "whole score") + (e.Hands == "Both" ? "" : $", {e.Hands.ToLowerInvariant()} hand");
-            var evenness = e.EvennessMs is { } ms ? $" · evenness ±{ms} ms" : "";
-            return $"{e.FinishedAt.ToLocalTime():yyyy-MM-dd HH:mm} · {e.ScoreTitle} ({part}) · {mode} · {result}{evenness} · " +
-                $"{e.Accuracy:P0}, {e.WrongNotes} {(e.Rhythm ? "extra" : "wrong")}, {Durations.Clock(time)}" + (e.Rhythm ? "" : $" · {Stars.Text(Stars.For(e))}");
-        }
+        public override string ToString() => Reports.HistoryRowText(Entry);
     }
 
     private void RememberSetup(Section? section, int goal)

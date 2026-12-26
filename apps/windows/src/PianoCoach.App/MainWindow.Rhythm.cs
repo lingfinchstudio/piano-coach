@@ -101,14 +101,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>"m5: beat 1 on time +3 ms, beat 2 early −80 ms, beat 3 missed; 1 extra tap" (the row's accessible name).</summary>
-    internal static string RhythmRowText(RhythmMeasure row)
-    {
-        var marks = string.Join(", ", row.Marks.Select(m =>
-            $"beat {m.Beat.ToString("0.##", CultureInfo.InvariantCulture)} {GradeName(m.Grade).ToLowerInvariant()}" +
-            (m.OffsetMs is { } o ? $" {o.ToString("+0;-0;0", CultureInfo.InvariantCulture)} ms" : "")));
-        return $"m{row.Measure}{(row.Occurrence > 1 ? $" ({Ordinal(row.Occurrence)} time)" : "")}: {marks}" +
-            (row.ExtraTaps > 0 ? $"; {row.ExtraTaps} extra tap{(row.ExtraTaps == 1 ? "" : "s")}" : "");
-    }
+    internal static string RhythmRowText(RhythmMeasure row) => Reports.RhythmRow(row);
 
     /// <summary>One measure: each event a mark at its beat, above the line when early, below when late, on it when on time, hollow when missed.</summary>
     private static Grid RhythmRow(RhythmMeasure row, int index)
@@ -149,7 +142,7 @@ public sealed partial class MainWindow
             var y = RhythmRowHeight / 2 + m.Grade switch { TempoGrade.Early => -7, TempoGrade.Late => 7, _ => 0 } - size / 2;
             Canvas.SetLeft(dot, 4 + (m.Beat - 1) / span * (RhythmRowWidth - 8 - size));
             Canvas.SetTop(dot, y);
-            ToolTipService.SetToolTip(dot, $"{GradeName(m.Grade)}{(m.OffsetMs is { } o ? $" {o:+0;-0;0} ms" : "")} · beat {m.Beat:0.##}");
+            ToolTipService.SetToolTip(dot, Reports.RhythmDot(m.Grade, m.OffsetMs, m.Beat));
             canvas.Children.Add(dot);
         }
 
@@ -163,17 +156,5 @@ public sealed partial class MainWindow
         }
 
         return grid;
-    }
-
-    private static string FormatRhythmReport(TempoReport r)
-    {
-        var sb = new StringBuilder();
-        var t = r.Timing;
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Taps       {r.CompletedEvents} of {r.TotalEvents} events tapped");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Timing     {t.OnTime} on time, {t.Early} early, {t.Late} late, {t.Missed} missed");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Offset     mean {t.MeanOffsetMs:+0;-0;0} ms, mean size {t.MeanAbsOffsetMs:0} ms");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Extra taps {r.WrongNoteCount}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Time       {Durations.Clock(r.ElapsedMs)}");
-        return sb.ToString();
     }
 }

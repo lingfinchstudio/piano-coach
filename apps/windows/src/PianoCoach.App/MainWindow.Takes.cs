@@ -85,7 +85,7 @@ public sealed partial class MainWindow
     private TakeStore? CurrentTakeStore => _profile is { } p ? TakeStoreOf(p) : null;
 
     private string OwnerOf(TakeStore store) =>
-        _profileList.FirstOrDefault(p => _takeStores.TryGetValue(p.Id, out var s) && s == store)?.Name ?? "Another profile";
+        _profileList.FirstOrDefault(p => _takeStores.TryGetValue(p.Id, out var s) && s == store)?.Name ?? Strings.Get("NAnotherProfile");
 
     // ---- Recording ----
 
@@ -317,12 +317,7 @@ public sealed partial class MainWindow
     /// "2026-12-09 14:05 · m3–6 · right hand · Tempo 80% · 92% · 0:41", the take's row and its UI Automation name; a
     /// performance's take says "Performance" instead of its mode.
     /// </summary>
-    internal static string TakeText(Take t) =>
-        $"{(t.Kept ? "★ " : "")}{t.RecordedAt.ToLocalTime():yyyy-MM-dd HH:mm} · "
-        + (t.Section is { } s ? (s.From == s.To ? $"m{s.From}" : $"m{s.From}–{s.To}") : "whole piece") + " · "
-        + (HandsOf(t.Hands) switch { Hands.Right => "right hand", Hands.Left => "left hand", _ => "both hands" }) + " · "
-        + (t.Performance ? "Performance" : t.TempoPercent is { } p ? $"Tempo {p}%" : "Wait")
-        + $" · {t.Accuracy:P0} · {Durations.Clock(TimeSpan.FromMilliseconds(t.LengthMs))}";
+    internal static string TakeText(Take t) => Reports.TakeText(t);
 
     private void ShowTakes(IReadOnlyList<Take> takes)
     {
@@ -523,7 +518,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>"Your take" or "Demo" while a take or Compare plays, else null.</summary>
-    private string? DemoLabel() => _demoTake is null ? null : _demoInDemoPart ? "Demo" : "Your take";
+    private string? DemoLabel() => _demoTake is null ? null : Strings.Get(_demoInDemoPart ? "NDemoLabel" : "NYourTakeLabel");
 
     private void OnTakeAction(DemoAction a)
     {

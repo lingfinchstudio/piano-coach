@@ -14,7 +14,6 @@ namespace PianoCoach.App;
 public sealed partial class MainWindow
 {
     private const string ScaleSource = "scale";
-    private const string ScalesHomeDefault = "Major and harmonic minor scales in every key, through the tempo ladder.";
     private const int ScaleKeySize = 48;
 
     private int _scaleOctaves = 1;
@@ -30,7 +29,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The Home card: the last scale practised ("D major · reached 68 %"), else what Scales is.</summary>
-    private void RefreshScalesHome() => ScalesHome.Text = ScaleProgress.LastLine(_entries) ?? ScalesHomeDefault;
+    private void RefreshScalesHome() => ScalesHome.Text = Reports.ScalesLastLine(_entries) ?? Strings.Get("ScalesHomeDefault");
 
     /// <summary>The grid of keys in circle-of-fifths order, majors then minors, each marked for the chosen octaves.</summary>
     private void RefreshScales()
@@ -98,8 +97,8 @@ public sealed partial class MainWindow
             VerticalContentAlignment = VerticalAlignment.Stretch,
         };
         AutomationProperties.SetAutomationId(button, "ScaleKey-" + key.Slug);
-        AutomationProperties.SetName(button, Strings.Format("NScaleKeyName", key.Name, state));
-        ToolTipService.SetToolTip(button, Scales.Title(key, _scaleOctaves));
+        AutomationProperties.SetName(button, Strings.Format("NScaleKeyName", Reports.KeyName(key.Name), state));
+        ToolTipService.SetToolTip(button, Reports.ScaleTitle(key, _scaleOctaves));
         button.Click += (_, _) => OpenScale(key);
         return button;
     }
@@ -111,8 +110,8 @@ public sealed partial class MainWindow
         var entry = ScoreBox.Items.OfType<ScoreEntry>().FirstOrDefault(s => IsScale(s) && s.Piece.Id == id);
         if (entry is null)
         {
-            var title = Scales.Title(key, _scaleOctaves);
-            var piece = new Piece(id, new Named(title, title, ""), new Named("", "", ""), null, [], key.Name, "4/4", Scales.TempoBpm,
+            var title = Reports.ScaleTitle(key, _scaleOctaves);
+            var piece = new Piece(id, new Named(title, title, ""), new Named("", "", ""), null, [], Reports.KeyName(key.Name), "4/4", Scales.TempoBpm,
                 _scaleOctaves * 2, _scaleOctaves * 8, ScaleSource, "", "", "", "");
             entry = new ScoreEntry(title, "", false, piece);
             ScoreBox.Items.Add(entry); // after every library piece, so imports still go before them

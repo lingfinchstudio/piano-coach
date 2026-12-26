@@ -38,17 +38,17 @@ public sealed partial class MainWindow
 
     /// <summary>The name of the profile whose history <paramref name="store"/> is ("Another profile" if it was deleted).</summary>
     private string OwnerOf(HistoryStore store) =>
-        _profileList.FirstOrDefault(p => _stores.TryGetValue(p.Id, out var s) && s == store)?.Name ?? "Another profile";
+        _profileList.FirstOrDefault(p => _stores.TryGetValue(p.Id, out var s) && s == store)?.Name ?? Strings.Get("NAnotherProfile");
 
     private string OwnerOf(PendingWrite save) => save switch
     {
         PendingSave s => OwnerOf(s.Store),
         PendingTakeSave t => OwnerOf(t.Store),
-        PendingEarSave e => _profileList.FirstOrDefault(p => _earStores.TryGetValue(p.Id, out var s) && s == e.Store)?.Name ?? "Another profile",
-        PendingIntervalSave i => _profileList.FirstOrDefault(p => _intervalStores.TryGetValue(p.Id, out var s) && s == i.Store)?.Name ?? "Another profile",
-        PendingSightSave s => _profileList.FirstOrDefault(p => _sightStores.TryGetValue(p.Id, out var store) && store == s.Store)?.Name ?? "Another profile",
-        PendingDrillSave d => _profileList.FirstOrDefault(p => DrillTracks.Any(t => t.Stores.TryGetValue(p.Id, out var s) && s == d.Store))?.Name ?? "Another profile",
-        _ => "Another profile",
+        PendingEarSave e => _profileList.FirstOrDefault(p => _earStores.TryGetValue(p.Id, out var s) && s == e.Store)?.Name ?? Strings.Get("NAnotherProfile"),
+        PendingIntervalSave i => _profileList.FirstOrDefault(p => _intervalStores.TryGetValue(p.Id, out var s) && s == i.Store)?.Name ?? Strings.Get("NAnotherProfile"),
+        PendingSightSave s => _profileList.FirstOrDefault(p => _sightStores.TryGetValue(p.Id, out var store) && store == s.Store)?.Name ?? Strings.Get("NAnotherProfile"),
+        PendingDrillSave d => _profileList.FirstOrDefault(p => DrillTracks.Any(t => t.Stores.TryGetValue(p.Id, out var s) && s == d.Store))?.Name ?? Strings.Get("NAnotherProfile"),
+        _ => Strings.Get("NAnotherProfile"),
     };
 
     private void DisposeProfiles()
@@ -260,30 +260,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>One profile's practice (W18): totals, today, streak, best stars per song and the latest sessions.</summary>
-    private static string ProfileProgressText(Profile p, IReadOnlyList<HistoryEntry> entries)
-    {
-        var s = ProfileProgress.Summarize(entries, DateOnly.FromDateTime(DateTime.Now), TimeZoneInfo.Local);
-        if (s.Sessions == 0)
-        {
-            return Strings.Format("NNoSessionsYet", p.Name);
-        }
-
-        static string Plural(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
-        var total = s.Total;
-        var lines = new List<string>
-        {
-            $"{p.Name}: {Plural(s.Sessions, "session")}, {(int)total.TotalHours}:{total.Minutes:00} h practised · " +
-                $"today {Math.Floor(s.Today.TotalMinutes):0} of {p.DailyGoalMinutes} min · {Plural(s.DaysThisWeek, "day")} this week · " +
-                $"{s.Streak}-day streak · ★ {s.Stars} in total",
-            "",
-            "Songs (best stars)",
-        };
-        lines.AddRange(s.Scores.Select(x => $"  {x.Title}  {Stars.Text(x.BestStars)} · {Plural(x.Sessions, "session")} · last {x.LastPlayed.ToLocalTime():yyyy-MM-dd}"));
-        lines.Add("");
-        lines.Add($"Latest {Plural(s.Recent.Count, "session")}");
-        lines.AddRange(s.Recent.Select(e => $"  {new HistoryRow(e)}"));
-        return string.Join("\n", lines);
-    }
+    private static string ProfileProgressText(Profile p, IReadOnlyList<HistoryEntry> entries) =>
+        Reports.ProfileProgressText(p, entries, DateOnly.FromDateTime(DateTime.Now), TimeZoneInfo.Local);
 
     private async Task ShowProfilesAsync()
     {
@@ -383,12 +361,12 @@ public sealed partial class MainWindow
             }
         }
 
-        add.Click += async (_, _) => await Run(() => _profiles.CreateAsync(name.Text, Profiles.Avatars[0]), $"Added {Profiles.CleanName(name.Text)}.", s => s.Profiles[^1].Id);
+        add.Click += async (_, _) => await Run(() => _profiles.CreateAsync(name.Text, Profiles.Avatars[0]), Strings.Format("NProfileAdded", Profiles.CleanName(name.Text)), s => s.Profiles[^1].Id);
         save.Click += async (_, _) =>
         {
             if (list.SelectedItem is ProfileItem { Profile: var p })
             {
-                await Run(() => _profiles.ChangeAsync(p.Id, name.Text, p.Avatar), "Saved.", _ => p.Id);
+                await Run(() => _profiles.ChangeAsync(p.Id, name.Text, p.Avatar), Strings.Get("NProfileSaved"), _ => p.Id);
             }
         };
         delete.Click += async (_, _) =>

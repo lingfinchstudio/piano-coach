@@ -99,7 +99,7 @@ public sealed partial class ScorePreview : UserControl
                 }
                 else
                 {
-                    Fail("the score has no pages");
+                    Fail(Strings.Get("NScoreNoPages"));
                 }
             }
         }

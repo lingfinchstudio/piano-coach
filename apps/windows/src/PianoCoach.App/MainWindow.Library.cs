@@ -215,7 +215,7 @@ public sealed partial class MainWindow
         var composer = piece.Composer.En.Length == 0 ? "" : piece.Composer.Zh.Length > 0 && piece.Composer.Zh != piece.Composer.En
             ? $"{piece.Composer.En} · {piece.Composer.Zh}" : piece.Composer.En;
         var parts = new List<string> { LevelName(piece.Level) };
-        parts.AddRange(new[] { piece.Key, piece.Metre }.Where(p => p.Length > 0));
+        parts.AddRange(new[] { Reports.KeyName(piece.Key), piece.Metre }.Where(p => p.Length > 0));
         if (!entry.Imported || piece.DurationSeconds > 0)
         {
             parts.Add(LengthName(piece.Length));
