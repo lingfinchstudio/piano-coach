@@ -662,7 +662,11 @@ library pieces are a later part.
   position starts on the tonic from C4 to B4, the left hand's one octave lower.
 - **Unseen.** An excerpt is identified by its notes (each hand's pitches and durations in order, the key and the
   meter). A new excerpt is generated again until it matches none of the profile's last 50 saved excerpts and not the
-  one just shown.
+  one just shown. When none is left at the level, no seen excerpt is shown as new: the app says "You've read every
+  excerpt at this level." and offers **Start over** and **Change level**. Start over makes the excerpts saved at that
+  level so far unseen again (they stay in History and still count for adapting) and draws one. Change level shows
+  Levels 1–6; the level chosen becomes the profile's level, is saved with its sight-reading, resets the run, and
+  adapting continues from there.
 - **Adapting.** Two excerpts in a row with 3 stars raise the level (up to 6); two in a row with 0 or 1 star lower it
   (down to 1). A level change resets the run. Ended excerpts do not count.
 - **Saved per profile.** Kept apart from pieces and the other drills: when, the level, the excerpt's identity, the

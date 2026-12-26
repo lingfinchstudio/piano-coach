@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     // The next excerpt, made once the saved ones are read (and after each report), so Start shows it at once and the
     // fake piano that sight-reads knows it before Start.
     private SightExcerpt? _sightNext;
+    private int _sightDraws; // excerpt draws started, for PIANOCOACH_SIGHT_FAIL_DRAW
     private Random? _sightRandom;
 
     // The piece's score while an excerpt is shown in its place; it comes back when the sight-reading screen is left.
@@ -133,8 +134,12 @@ public sealed partial class MainWindow
     private void MakeNextExcerpt(string? shown = null)
     {
         var records = SightSaved;
-        _sightNext = SightLevels.NewExcerpt(SightLevels.Of(records).Level, records, shown, SightRandom);
+        var level = SightLevelNow(records);
+        _sightNext = SightLevels.NewExcerpt(level, records, shown, SightRandom, resetAt: _sightReads.Data.ResetAt(level));
     }
+
+    /// <summary>The level reached: from the level last chosen in Change level, if any, adapting from there.</summary>
+    private int SightLevelNow(IReadOnlyList<SightRecord> records) => SightLevels.Of(records, _sightReads.Data.Chosen).Level;
 
     private void RefreshSight()
     {
@@ -169,13 +174,23 @@ public sealed partial class MainWindow
         }
 
         var shown = perf?.Sight?.Identity;
-        if (_sightNext is not { } excerpt || excerpt.Identity == shown || excerpt.Level != SightLevels.Of(SightSaved).Level)
+        if (_sightNext is not { } excerpt || excerpt.Identity == shown || excerpt.Level != SightLevelNow(SightSaved))
         {
             MakeNextExcerpt(shown);
-            excerpt = _sightNext!;
+            if (_sightNext is not { } fresh)
+            {
+                // Exhausted: never a seen excerpt as new. Nothing changes until Start over or Change level.
+                _log.Info("Sight-reading has no unseen excerpt left at this level");
+                ShowSightExhausted(perf, p);
+                RefreshSight();
+                return;
+            }
+
+            excerpt = fresh;
         }
 
         var draw = ++_sightDraw;
+        var before = perf?.Stage;
         SightStart.IsEnabled = false;
         if (perf is not null)
         {
@@ -186,13 +201,18 @@ public sealed partial class MainWindow
         ScoreDocument doc;
         try
         {
+            if (FailSightDraw(++_sightDraws))
+            {
+                throw new InvalidOperationException("Test mode: this excerpt draw fails (PIANOCOACH_SIGHT_FAIL_DRAW).");
+            }
+
             doc = await loader.LoadAsync(SightReading.MusicXml(excerpt), Score.WantedPageWidth);
         }
         catch (Exception ex) when (ex is FormatException or ObjectDisposedException or InvalidOperationException)
         {
             _log.Info($"Sight-reading excerpt could not be drawn: {ex.Message}");
             Show(InfoBarSeverity.Warning, "The excerpt cannot be drawn", ex.Message);
-            RefreshSight();
+            RestoreAfterDraw(perf, before, draw);
             return;
         }
 
@@ -201,7 +221,7 @@ public sealed partial class MainWindow
         if (!current)
         {
             _log.Info("Sight-reading excerpt dropped: no longer current");
-            RefreshSight();
+            RestoreAfterDraw(perf, before, draw);
             return;
         }
 
@@ -232,6 +252,26 @@ public sealed partial class MainWindow
         SetUpSight(perf);
         RefreshSight();
     }
+
+    /// <summary>
+    /// A draw that showed nothing: a Next excerpt from <paramref name="perf"/> returns to the stage it left (the report or
+    /// the ready excerpt, with their buttons) unless a later draw, End or Back has taken over since.
+    /// </summary>
+    private void RestoreAfterDraw(PerformState? perf, PerformStage? before, int draw)
+    {
+        if (perf is not null && before is { } stage && draw == _sightDraw && ReferenceEquals(_perf, perf) && perf.Stage == PerformStage.Reading)
+        {
+            perf.Stage = stage;
+            RefreshPerformance();
+        }
+
+        RefreshSight();
+    }
+    /// <summary>In test mode PIANOCOACH_SIGHT_FAIL_DRAW=n fails the n-th excerpt draw (E2E: Next excerpt that cannot be drawn).</summary>
+    private static bool FailSightDraw(int draw) =>
+        MidiInputService.FakePianoEnabled
+        && int.TryParse(Environment.GetEnvironmentVariable("PIANOCOACH_SIGHT_FAIL_DRAW"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+        && n == draw;
 
     /// <summary>The ready state: the excerpt's tempo run (both written hands, 100 %, its count-in) waiting for Begin.</summary>
     private void SetUpSight(PerformState perf)
@@ -307,6 +347,73 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
             Show(InfoBarSeverity.Warning, "The metronome setting was not saved", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// No unseen excerpt is left at the level (docs/ux.md "Sight-reading"): Start over makes that level's saved excerpts
+    /// unseen again; Change level shows Levels 1–6 and the one chosen becomes the profile's level.
+    /// </summary>
+    private void ShowSightExhausted(PerformState? perf, Profile p)
+    {
+        Show(InfoBarSeverity.Informational, "你已读完这一级的所有片段 · You've read every excerpt at this level.", "");
+        var over = new Button { Content = "重新开始 · Start over" };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(over, "SightStartOver");
+        over.Click += (_, _) => _ = SightStartOverAsync(perf, p);
+        var change = new Button { Content = "换一级 · Change level" };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(change, "SightChangeLevel");
+        var levels = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Visibility = Visibility.Collapsed };
+        for (var n = 1; n <= 6; n++)
+        {
+            var level = n;
+            var pick = new Button { Content = string.Create(CultureInfo.InvariantCulture, $"第 {level} 级 · Level {level}") };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(pick, string.Create(CultureInfo.InvariantCulture, $"SightLevel-{level}"));
+            pick.Click += (_, _) => _ = SightChooseLevelAsync(perf, p, level);
+            levels.Children.Add(pick);
+        }
+
+        change.Click += (_, _) => levels.Visibility = Visibility.Visible;
+        Notice.ActionButton = over;
+        Notice.Content = new StackPanel { Spacing = 4, Children = { change, levels } };
+    }
+
+    private Task SightStartOverAsync(PerformState? perf, Profile p) =>
+        SightExhaustedChoiceAsync(perf, p, store => store.StartOverAsync(SightLevelNow(SightSaved), DateTimeOffset.Now), "Start over was not saved");
+
+    private Task SightChooseLevelAsync(PerformState? perf, Profile p, int level) =>
+        SightExhaustedChoiceAsync(perf, p, store => store.ChooseLevelAsync(level, DateTimeOffset.Now), "The level was not saved");
+
+    /// <summary>Saves Start over or Change level for <paramref name="p"/>, then draws the next excerpt if still current.</summary>
+    private async Task SightExhaustedChoiceAsync(PerformState? perf, Profile p, Func<SightStore, Task<SightState>> save, string failed)
+    {
+        if (_profile?.Id != p.Id || !_sightReads.CanSave)
+        {
+            return;
+        }
+
+        Notice.IsOpen = false;
+        try
+        {
+            var state = await save(SightStoreOf(p));
+            if (_profile?.Id != p.Id || !_sightReads.CanSave)
+            {
+                return;
+            }
+
+            _sightReads.Saved(state.Data);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            Show(InfoBarSeverity.Warning, failed, ex.Message);
+            return;
+        }
+
+        _sightNext = null;
+        RefreshSight();
+        var current = perf is null ? _screen == Screen.Home : ReferenceEquals(_perf, perf) && _screen == Screen.Practice;
+        if (current)
+        {
+            await ShowExcerptAsync(perf);
         }
     }
 
