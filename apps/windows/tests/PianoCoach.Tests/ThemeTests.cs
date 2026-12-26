@@ -64,6 +64,40 @@ public partial class ThemeTests
         Assert.Empty(failures);
     }
 
+    /// <summary>
+    /// UX-6 (#477, docs/ux.md "Library (layout)"): a selected level or filter and an active filter chip are a standard
+    /// accent fill with text on accent, both from the tokens. The fill stands out from every background (3:1, non-text)
+    /// and its text reads on it (4.5:1) in light and dark; high contrast keeps the system highlight (no override).
+    /// </summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Default")]
+    public void SelectedStateStandsOutInLightAndDark(string theme)
+    {
+        var dictionary = ThemeDictionary(theme).Elements(XmlnsDefault + "SolidColorBrush")
+            .ToDictionary(e => (string)e.Attribute(X + "Key")!, e => (string)e.Attribute("Color")!);
+        Assert.Equal("{StaticResource PcAccentColor}", dictionary["AccentFillColorDefaultBrush"]);
+        Assert.Equal("{StaticResource PcOnAccentColor}", dictionary["TextOnAccentFillColorPrimaryBrush"]);
+
+        var colors = ThemeColors(theme);
+        const double NonTextContrast = 3.0;
+        var failures = Backgrounds
+            .Select(background => (background, ratio: Contrast(colors["PcAccentColor"], colors[background])))
+            .Where(p => p.ratio < NonTextContrast)
+            .Select(p => $"accent fill on {p.background}: {p.ratio:0.00}")
+            .ToList();
+        var text = Contrast(colors["PcOnAccentColor"], colors["PcAccentColor"]);
+        if (text < MinimumContrast)
+        {
+            failures.Add($"text on accent: {text:0.00}");
+        }
+
+        Assert.Empty(failures);
+        var highContrast = ThemeBrushes("HighContrast");
+        Assert.DoesNotContain("AccentFillColorDefaultBrush", highContrast);
+        Assert.DoesNotContain("TextOnAccentFillColorPrimaryBrush", highContrast);
+    }
+
     /// <summary>The score paper follows the theme (white in light, near-black in dark); its ink reads on it in each.</summary>
     [Theory]
     [InlineData("Light")]
