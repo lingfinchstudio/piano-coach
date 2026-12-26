@@ -29,6 +29,7 @@ $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path $App).Path)
 $start.UseShellExecute = $false
 $start.WorkingDirectory = Split-Path $start.FileName
 $start.Environment['PIANOCOACH_FAKE_PIANO'] = '1'
+$start.Environment['PIANOCOACH_LANG'] = 'en'
 $start.Environment['PIANOCOACH_SOAK_RUN'] = $Json
 if ($Catalog) { $start.Environment['PIANOCOACH_SOAK_CATALOG'] = (Resolve-Path $Catalog).Path }
 foreach ($dir in 'DATA', 'HISTORY', 'SCORES') {

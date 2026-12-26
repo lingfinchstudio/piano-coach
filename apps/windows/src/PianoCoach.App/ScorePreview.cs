@@ -16,10 +16,10 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class ScorePreview : UserControl
 {
-    private readonly CanvasControl _canvas = new() { ClearColor = Colors.White };
+    private readonly CanvasControl _canvas = new() { ClearColor = ThemeTokens.Fixed("PcScoreSurfaceColor") };
     private readonly TextBlock _unavailable = new()
     {
-        Text = "无法预览乐谱 · Score preview unavailable",
+        Text = Strings.Get("ScorePreviewUnavailable"),
         Margin = new Microsoft.UI.Xaml.Thickness(0, 8, 0, 8),
         TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap,
         Visibility = Microsoft.UI.Xaml.Visibility.Collapsed,
@@ -99,7 +99,7 @@ public sealed partial class ScorePreview : UserControl
                 }
                 else
                 {
-                    Fail("the score has no pages");
+                    Fail(Strings.Get("NScoreNoPages"));
                 }
             }
         }
@@ -117,7 +117,7 @@ public sealed partial class ScorePreview : UserControl
     {
         _failed = true;
         _failure = reason;
-        _unavailable.Text = $"无法预览乐谱 · Score preview unavailable: {reason}";
+        _unavailable.Text = Strings.Format("ScorePreviewUnavailableWhy", reason);
         SetPage(null);
         RenderFailed?.Invoke(this, reason);
     }
@@ -144,8 +144,8 @@ public sealed partial class ScorePreview : UserControl
             shown = first.Count;
         }
 
-        AutomationProperties.SetName(this, page is not null ? $"Score preview: the first {(shown > 0 ? shown : 1)} systems"
-            : _failed ? $"Score preview: unavailable ({_failure})" : "Score preview: loading");
+        AutomationProperties.SetName(this, page is not null ? Strings.Format("NPreviewSystems", shown > 0 ? shown : 1)
+            : _failed ? Strings.Format("NPreviewUnavailable", _failure) : Strings.Get("NPreviewLoading"));
         _unavailable.Visibility = page is null && _failed ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
         _canvas.Visibility = page is null ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
         UpdateHeight();

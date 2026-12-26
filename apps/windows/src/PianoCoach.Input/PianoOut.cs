@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 
@@ -136,20 +137,21 @@ public abstract class PianoOut : IDisposable
     /// The notice for a lost piano. A closed output whose release was not confirmed is always mentioned, whether or not
     /// a demo was playing when the piano was lost; <paramref name="demoStopped"/> only adds that the demo stopped.
     /// </summary>
-    public static string LossNotice(string device, bool demoStopped, PianoOut? closed)
+    public static string LossNotice(string device, bool demoStopped, PianoOut? closed, LossNoticeText? wording = null)
     {
-        var text = $"{device} is no longer connected.";
+        wording ??= LossNoticeText.English;
+        var text = string.Format(CultureInfo.CurrentCulture, wording.Lost, device);
         if (demoStopped)
         {
-            text += " The demo on it stopped.";
+            text += wording.DemoStopped;
         }
 
         if (closed?.CloseError is { } error)
         {
-            text += $" Releasing its notes could not be confirmed ({error.Message}); if a note keeps sounding, switch the piano off and on.";
+            text += string.Format(CultureInfo.CurrentCulture, wording.Unconfirmed, error.Message);
         }
 
-        return text + " Pick a device and press Connect to continue. The on-screen keyboard still works.";
+        return text + wording.Continue;
     }
 
     internal static bool IsTransportError(Exception e) => e is IOException or InvalidOperationException or ObjectDisposedException
@@ -306,6 +308,20 @@ public sealed class QueuedPianoOut : PianoOut
 
 /// <summary>A MIDI port as Windows lists it: its id, name and device container (null if unknown).</summary>
 public sealed record MidiPortInfo(string Id, string Name, Guid? Container);
+
+/// <summary>
+/// The wording of <see cref="PianoOut.LossNotice"/>: <see cref="Lost"/> takes the device ({0}) and
+/// <see cref="Unconfirmed"/> the release error ({0}); the parts are appended as they are, so each carries its own spacing.
+/// </summary>
+public sealed record LossNoticeText(string Lost, string DemoStopped, string Unconfirmed, string Continue)
+{
+    /// <summary>The English wording.</summary>
+    public static LossNoticeText English { get; } = new(
+        "{0} is no longer connected.",
+        " The demo on it stopped.",
+        " Releasing its notes could not be confirmed ({0}); if a note keeps sounding, switch the piano off and on.",
+        " Pick a device and press Connect to continue. The on-screen keyboard still works.");
+}
 
 /// <summary>The piano's MIDI out for a connection, or why it has none: absent (<see cref="Problem"/> null) or failed.</summary>
 public sealed record PianoOutResult(PianoOut? Out, string? Problem);

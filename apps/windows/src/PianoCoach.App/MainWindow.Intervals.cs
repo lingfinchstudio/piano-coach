@@ -70,7 +70,7 @@ public sealed partial class MainWindow
             _intervalRead = state.Sets;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The Intervals and chords sets could not be read", $"They were kept as {aside} in {HistoryDir}.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NSetsReadFailed", Strings.Get("IntervalsAndChords")), Strings.Format("NKeptAs", aside, HistoryDir));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
             _log.Info($"Intervals and chords sets could not be read: {ex.Message}");
             _intervalReading = false;
             _intervalReadFailed = true;
-            ShowReadFailed("Could not read the Intervals and chords sets", ex.Message, () => RetryIntervalRead(p));
+            ShowReadFailed(Strings.Format("NCouldNotReadSets", Strings.Get("IntervalsAndChords")), ex.Message, () => RetryIntervalRead(p));
             RefreshIntervalSets();
             return;
         }
@@ -118,16 +118,17 @@ public sealed partial class MainWindow
     private void RefreshIntervalSets()
     {
         var sets = IntervalHistory.NewestFirst(IntervalSets).ToList();
-        IntervalsHome.Text = _intervalReadFailed ? "Your sets could not be read."
-            : sets.Count > 0 ? $"Last set: {IntervalHistory.Brief(sets[0])}" : "Hear an interval or a chord, then play it.";
+        IntervalsHome.Text = _intervalReadFailed ? Strings.Get("SetsReadFailedShort")
+            : sets.Count > 0 ? Strings.Format("LastSet", SetBrief(sets[0].RightFirstTry, sets[0].Answered, sets[0].EndLevel)) : Strings.Get("IntervalsFresh");
         IntervalsStart.IsEnabled = _intervalLoaded;
         IntervalsRetry.Visibility = Shown(_intervalReadFailed);
         IntervalsRetry.IsEnabled = !_intervalReading;
         var accuracy = IntervalAccuracy.Of(sets);
-        IntervalsAccuracy.Text = string.Join("\n", accuracy.Select(a => $"{a.Label}    {a.Percent} %    {a.Right}/{a.Heard}"));
+        IntervalsAccuracy.Text = string.Join("\n", accuracy.Select(a => $"{KindLabel(a.Label)}    {a.Percent} %    {a.Right}/{a.Heard}"));
         IntervalsAccuracy.Visibility = Shown(accuracy.Count > 0);
-        IntervalsRecords.Text = sets.Count == 0 ? "No sets yet."
-            : string.Join("\n", sets.Take(20).Select(s => $"{s.FinishedAt.ToLocalTime():yyyy-MM-dd HH:mm}    {IntervalHistory.Brief(s)}    {s.Replays} replay{(s.Replays == 1 ? "" : "s")}"));
+        IntervalsRecords.Text = sets.Count == 0 ? Strings.Get("NoSetsYet")
+            : string.Join("\n", sets.Take(20).Select(s => Strings.Format(s.Replays == 1 ? "RecordLineReplay" : "RecordLineReplays",
+                s.FinishedAt.ToLocalTime(), SetBrief(s.RightFirstTry, s.Answered, s.EndLevel), s.Replays)));
         RefreshIntervalScreenRead();
     }
 
@@ -188,7 +189,7 @@ public sealed partial class MainWindow
         }
 
         DrillPlayed.Text = "";
-        EarStarts.Text = prompt.GivenLine;
+        EarStarts.Text = Strings.Format(prompt.Together ? "LowestNote" : "StartsOn", DrillPrompt.Show(prompt.Given.Name));
         _ = DrillStaff.ShowAsync(null, RenderDrill);
         DrillStaff.Visibility = Visibility.Collapsed;
         UpdateIntervals();
@@ -253,7 +254,7 @@ public sealed partial class MainWindow
         _earPlaying = false;
         if (_earFailure is { } failure)
         {
-            StopIntervals($"The prompt could not be played, so this set was stopped and not saved.\n{failure.Message}");
+            StopIntervals(Strings.Format("NPromptNotPlayed", failure.Message));
             return;
         }
 
@@ -308,11 +309,11 @@ public sealed partial class MainWindow
         d.ShowNotes();
         UpdateIntervals();
         DrillStaff.Visibility = Visibility.Visible;
-        var shown = await DrillStaff.ShowAsync(IntervalScore.MusicXml(prompt), prompt.Notes.Count, IntervalScore.NoteId, "The notes asked", RenderDrill);
+        var shown = await DrillStaff.ShowAsync(IntervalScore.MusicXml(prompt), prompt.Notes.Count, IntervalScore.NoteId, Strings.Get("NNotesAsked"), RenderDrill);
         if (shown == DrillShown.Failed && _intervals == d && d.Prompt == prompt)
         {
             DrillStaff.Visibility = Visibility.Collapsed;
-            Show(InfoBarSeverity.Warning, "The notes could not be drawn", DrillStaff.Failure);
+            Show(InfoBarSeverity.Warning, Strings.Get("NNotesNotDrawn"), DrillStaff.Failure);
         }
     }
 
@@ -323,12 +324,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        DrillLevelText.Text = $"Level {d.Level} · {IntervalLevels.Name(d.Level)}";
-        DrillStats.Text = $"{d.Answered} of {IntervalPrompts}";
+        DrillLevelText.Text = Strings.Format("LevelHeading", d.Level, DrillLevelName(IntervalLevels.Name(d.Level)));
+        DrillStats.Text = Strings.Format("NOfM", d.Answered, IntervalPrompts);
         DrillTime.Value = (double)d.Answered / IntervalPrompts;
-        EarStatus.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black);
-        EarStatus.Text = d.Prompt is null ? "" : _earPlaying ? "Listen…" : d.Answering ? "Your turn" : "Stopped · Replay to hear it";
-        EarCount.Text = d.Answering && d.Count > 0 ? $"{d.Count} of {d.Prompt!.Pitches.Count}" : "";
+        EarStatus.Foreground = new SolidColorBrush(ThemeTokens.Fixed("PcScoreInkColor"));
+        EarStatus.Text = d.Prompt is null ? "" : Strings.Get(_earPlaying ? "ListenEllipsis" : d.Answering ? "YourTurn" : "StoppedReplay");
+        EarCount.Text = d.Answering && d.Count > 0 ? Strings.Format("NOfM", d.Count, d.Prompt!.Pitches.Count) : "";
         EarReplay.IsEnabled = d.Prompt is not null && !_earPlaying;
         EarShowNotes.IsEnabled = d.Prompt is not null && !d.NotesShown;
     }
@@ -347,7 +348,7 @@ public sealed partial class MainWindow
                 UpdateIntervals();
                 break;
             case IntervalAnswer.Wrong wrong:
-                DrillPlayed.Text = $"You played {NoteName(wrong.Played)}";
+                DrillPlayed.Text = Strings.Format("YouPlayed", NoteName(wrong.Played));
                 DrillStaff.SetTint(DrillWrongColor);
                 UpdateIntervals();
                 break;
@@ -358,7 +359,7 @@ public sealed partial class MainWindow
                 DrillPlayed.Text = "";
                 DrillStaff.SetTint(CurrentColor);
                 UpdateIntervals();
-                EarStatus.Text = "Right";
+                EarStatus.Text = Strings.Get("Correct");
                 EarStatus.Foreground = new SolidColorBrush(CurrentColor);
                 var play = ++_earPlay;
                 AfterDrill(EarRightMs, () =>
@@ -384,12 +385,11 @@ public sealed partial class MainWindow
         _log.Info($"Intervals and chords set finished: {set.RightFirstTry}/{set.Answered} right at the first try, {set.Replays} replays, level {set.StartLevel} to {set.EndLevel}");
         DrillSummary.Text = string.Join("\n", new[]
         {
-            $"{set.RightFirstTry}/{set.Answered} right at the first try",
-            $"{set.Replays} replay{(set.Replays == 1 ? "" : "s")}",
-            set.MedianMs is { } ms ? $"Median {ms / 1000.0:0.0} s" : "",
-            set.StartLevel == set.EndLevel ? $"Level {set.EndLevel} · {IntervalLevels.Name(set.EndLevel)}"
-                : $"Level {set.StartLevel} → {set.EndLevel} · {IntervalLevels.Name(set.EndLevel)}",
-        }.Concat(set.MostMissed().Select(m => $"Missed: {m.Key} · {m.Value}")).Where(l => l.Length > 0));
+            Strings.Format("RightFirstTry", set.RightFirstTry, set.Answered),
+            Strings.Format(set.Replays == 1 ? "ReplayOne" : "ReplayMany", set.Replays),
+            set.MedianMs is { } ms ? Strings.Format("MedianSeconds", ms / 1000.0) : "",
+            LevelLine(set.StartLevel, set.EndLevel, DrillLevelName(IntervalLevels.Name(set.EndLevel))),
+        }.Concat(set.MostMissed().Select(m => Strings.Format("MissedKind", KindLabel(m.Key), m.Value))).Where(l => l.Length > 0));
         if (_profile is { } p && IntervalHistory.IsValid(set))
         {
             // Closing waits for it (or asks), and until it is written it counts already: Again starts where it ended.
@@ -414,12 +414,12 @@ public sealed partial class MainWindow
             _intervalReadFailed = false;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The Intervals and chords sets could not be read", $"They were kept as {aside} in {HistoryDir}; this set starts a new list.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NSetsReadFailed", Strings.Get("IntervalsAndChords")), Strings.Format("NKeptAsNewSetList", aside, HistoryDir));
             }
         }
         else if (outcome != SaveOutcome.Saved)
         {
-            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? "The Intervals and chords set was not saved" : $"{p.Name}: the Intervals and chords set was not saved",
+            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? Strings.Format("NSetNotSaved", Strings.Get("IntervalsAndChords")) : Strings.Format("NOwnerSetNotSaved", p.Name, Strings.Get("IntervalsAndChords")),
                 save.Error ?? "");
         }
 
@@ -528,5 +528,21 @@ public sealed partial class MainWindow
         }
 
         return new FakePianoScript(steps, Gate: Gate);
+    }
+
+    /// <summary>"Minor 6th, down" (an interval kind's English label) in the app language; an unknown label stays as it is.</summary>
+    private static string KindLabel(string label)
+    {
+        var parts = label.Split(", ");
+        if (parts.Length != 2)
+        {
+            return label;
+        }
+
+        var item = "Interval" + string.Concat(parts[0].Where(char.IsLetterOrDigit));
+        var direction = "Dir" + char.ToUpperInvariant(parts[1][0]) + parts[1][1..];
+        return Strings.Table.ContainsKey(item) && Strings.Table.ContainsKey(direction)
+            ? Strings.Format("IntervalKind", Strings.Get(item), Strings.Get(direction))
+            : label;
     }
 }

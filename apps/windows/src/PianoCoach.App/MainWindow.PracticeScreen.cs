@@ -52,14 +52,14 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(DemoButton, text);
     }
 
-    /// <summary>"右手 · 第 5–12 小节 · 跟拍 75%": the practice settings in one line (the chip, 首页).</summary>
+    /// <summary>"Right hand · m. 5–12 · Tempo 75%" (or Chinese): the practice settings in one line (the chip, Home).</summary>
     private string SetupText()
     {
         var section = SectionCheck.IsChecked == true && !double.IsNaN(FromBox.Value) && !double.IsNaN(ToBox.Value)
-            ? $"第 {FromBox.Value:0}–{ToBox.Value:0} 小节" : "整首";
+            ? Strings.Format("MeasureRange", (int)FromBox.Value, (int)ToBox.Value) : Strings.Get("WholePiece");
         var percent = $"{(double.IsNaN(TempoBox.Value) ? 100 : TempoBox.Value):0}%";
-        var mode = RhythmOn ? $"节奏 Rhythm {percent}" : ModeBox.SelectedIndex == 1 ? $"跟拍 {percent}" : "等待";
-        return $"{(HandsInTurnOn ? "左右手轮流" : HandsName(HandsBox.SelectedItem as string))} · {section} · {mode}";
+        var mode = RhythmOn ? Strings.Format("RhythmPercent", percent) : ModeBox.SelectedIndex == 1 ? Strings.Format("TempoPercentMode", percent) : Strings.Get("Wait");
+        return $"{(HandsInTurnOn ? Strings.Get("HandsInTurn") : HandsName(HandsBox.SelectedIndex))} · {section} · {mode}";
     }
 
     private bool PracticeRunning => !_demo.Active && !PracticePaused && (_session is { Finished: false } || _tempo is { Started: true, Finished: false });
@@ -68,25 +68,25 @@ public sealed partial class MainWindow
     {
         PracticeChipText.Text = SetupText();
         PendingNote.Visibility = Shown(_pendingSetup);
-        AutomationProperties.SetName(PracticeChip, $"Practice settings: {PracticeChipText.Text}");
+        AutomationProperties.SetName(PracticeChip, Strings.Format("PracticeSettingsName", PracticeChipText.Text));
         var start = _tempo is { Started: false };
         StartButton.Visibility = Shown(start);
         PauseButton.Visibility = Shown(!start);
         var paused = PracticePaused;
         PauseIcon.Glyph = paused ? "\uE768" : "\uE769";
-        AutomationProperties.SetName(PauseButton, paused ? "Resume" : "Pause");
-        ToolTipService.SetToolTip(PauseButton, paused ? "继续 · Resume (Space)" : "暂停 · Pause (Space)");
+        AutomationProperties.SetName(PauseButton, paused ? Strings.Get("Resume") : Strings.Get("Pause"));
+        ToolTipService.SetToolTip(PauseButton, paused ? Strings.Get("ResumeTip") : Strings.Get("PauseTip"));
         var finished = _session?.Finished == true || (_tempo?.Finished == true && _ladder is null or { Finished: true });
         ReportOverlay.Visibility = Shown(finished && !_reportDismissed && !_demo.Active);
         RefreshReportTake(finished);
         RefreshRhythm(finished);
         if (finished)
         {
-            ReportTitle.Text = _perf?.Sight is { } excerpt ? SightReading.Title(excerpt.Level)
-                : _perf is not null ? "Performance"
-                : _ladder is not null ? "阶梯完成 · Ladder finished"
-                : _tempo is not null ? (_rhythmRun ? "节奏练习完成 · Rhythm run finished" : "跟拍完成 · Run complete")
-                : "练习完成 · Practice complete";
+            ReportTitle.Text = _perf?.Sight is { } excerpt ? Reports.SightTitle(excerpt.Level)
+                : _perf is not null ? Strings.Get("Performance")
+                : _ladder is not null ? Strings.Get("LadderFinished")
+                : _tempo is not null ? (_rhythmRun ? Strings.Get("RhythmRunFinished") : Strings.Get("RunComplete"))
+                : Strings.Get("PracticeComplete");
             var (hotspots, section) = _perf?.Sight is null ? ReportHotspotsAndSection() : ([], null); // an excerpt has no measures to practise
             ReportHotspotList.Text = HotspotText(hotspots);
             ReportHotspots.Visibility = Shown(hotspots.Count > 0);
@@ -146,7 +146,7 @@ public sealed partial class MainWindow
 
     /// <summary>R10.6: "m. 7 · 3", one line per hotspot in rank order.</summary>
     internal static string HotspotText(IEnumerable<MeasureMistakes> hotspots) =>
-        string.Join("\n", hotspots.Select(m => $"m. {m.Measure} · {m.Count}"));
+        string.Join("\n", hotspots.Select(m => Strings.Format("HotspotLine", m.Measure, m.Count)));
 
     /// <summary>R10.6: tints every occurrence of the hotspot measures; empty clears the tint.</summary>
     private void TintHotspots(IReadOnlyList<MeasureMistakes> hotspots)
@@ -178,7 +178,7 @@ public sealed partial class MainWindow
     {
         var entry = _selection.CurrentKey as ScoreEntry;
         var hotspots = entry is null ? [] : HotspotsOf(MistakeHotspots.Cumulative(_entries, ScoreIdOf(entry)));
-        RecordsHotspotTitle.Text = $"出错最多 · Most mistakes — {entry?.Title}";
+        RecordsHotspotTitle.Text = Strings.Format("MostMistakesIn", entry?.Title);
         RecordsHotspotList.Text = HotspotText(hotspots);
         RecordsHotspots.Visibility = Shown(hotspots.Count > 0);
         RecordsMeasures.Visibility = Shown(HotspotSection(hotspots, SelectedHands) is not null);
@@ -300,7 +300,7 @@ public sealed partial class MainWindow
     {
         var piano = _connectedDevice is { Kind: not MidiDeviceKind.ComputerKeyboard };
         PracticeDot.Fill = DeviceDot.Fill;
-        AutomationProperties.SetName(PracticeDot, _connectedDevice is { } d ? $"Piano: {d}" : "Piano: not connected");
+        AutomationProperties.SetName(PracticeDot, _connectedDevice is { } d ? Strings.Format("PianoName", d) : Strings.Get("PianoNotConnected"));
         if (piano == _keyboardForPiano)
         {
             return;
@@ -341,7 +341,7 @@ public sealed partial class MainWindow
             _log.Info($"Practice paused {System.Diagnostics.Stopwatch.GetElapsedTime(lostAt).TotalMilliseconds:0} ms after the piano was lost");
         }
 
-        var reconnect = new Button { Content = "重新连接 · Reconnect" };
+        var reconnect = new Button { Content = Strings.Get("Reconnect") };
         AutomationProperties.SetAutomationId(reconnect, "NoticeReconnect");
         reconnect.Click += (_, _) =>
         {
@@ -358,7 +358,7 @@ public sealed partial class MainWindow
             Notice.IsOpen = false;
         };
         Notice.ActionButton = reconnect;
-        var onScreen = new Button { Content = "用屏幕键盘继续 · Continue on screen keyboard" };
+        var onScreen = new Button { Content = Strings.Get("ContinueOnScreenKeyboard") };
         AutomationProperties.SetAutomationId(onScreen, "NoticeKeyboard");
         onScreen.Click += (_, _) =>
         {

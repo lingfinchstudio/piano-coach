@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         var clean = TempoLadder.IsClean(report);
         ladder.Record(clean);
         var t = report.Timing;
-        LastResultText.Text = $"Pass {ladder.Passes} {(clean ? "clean" : "with mistakes")}: {report.WrongNoteCount} wrong, {t.Missed} missed.";
+        LastResultText.Text = Strings.Format(clean ? "LadderPassClean" : "LadderPassMistakes", ladder.Passes, report.WrongNoteCount, t.Missed);
         if (ladder.Finished)
         {
             return false;
@@ -106,32 +106,8 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>"Pass 4 · 68 % · step 4 of 5" (R11.6).</summary>
-    private string LadderProgress() =>
-        _ladder is { } l ? $"Pass {(l.Finished ? l.Passes : l.Passes + 1)} · {l.Percent} % · step {l.Step} of {TempoLadder.StepCount} · " : "";
-
-    /// <summary>R11.8: "Reached 68 % of 75 %" or "Not yet reached the first step", then the passes' summed counts.</summary>
-    private string FormatLadderReport(TempoLadder ladder)
-    {
-        var sb = new StringBuilder();
-        var record = ladder.ToRecord();
-        sb.AppendLine(record?.Reached is { } r ? $"Reached {r} % of {ladder.Target} %" : "Not yet reached the first step");
-        var passes = _ladderPasses;
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Passes     {passes.Count}, {passes.Count(TempoLadder.IsClean)} clean");
-        if (record is not null)
-        {
-            sb.AppendLine(CultureInfo.CurrentCulture, $"Steps      {string.Join(" → ", record.Steps.Select(s => $"{s.Percent} % ×{s.Passes}"))}");
-        }
-
-        var completed = passes.Sum(p => p.CompletedEvents);
-        var firstTry = passes.Sum(p => p.FirstTryEvents);
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Accuracy   {(completed == 0 ? 0 : (double)firstTry / completed):P0}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Wrong      {passes.Sum(p => p.WrongNoteCount)}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Timing     {passes.Sum(p => p.Timing.OnTime)} on time, {passes.Sum(p => p.Timing.Early)} early, " +
-            $"{passes.Sum(p => p.Timing.Late)} late, {passes.Sum(p => p.Timing.Missed)} missed");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Time       {Durations.Clock(passes.Sum(p => p.ElapsedMs))}");
-        return sb.ToString();
-    }
+    /// <summary>"Pass 4 · 68 % · step 4 of 5 · " (R11.6).</summary>
+    private string LadderProgress() => _ladder is { } l ? Reports.LadderProgress(l) : "";
 
     private void SyncLadderVisibility() => LadderCheck.Visibility = TempoMode ? Visibility.Visible : Visibility.Collapsed;
 }

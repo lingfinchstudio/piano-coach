@@ -18,11 +18,13 @@ namespace PianoCoach.App;
 [SuppressMessage("Design", "CA1001", Justification = "A WinUI window is not disposed; its Closed handler disposes these fields.")]
 public sealed partial class MainWindow : Window
 {
-    private static readonly Color CurrentColor = Color.FromArgb(255, 0, 120, 215);
-    private static readonly Color DemoColor = Colors.DarkOrange;
-    private static readonly Color MatchedKey = Colors.LightGreen;
-    private static readonly Color ExpectedKey = Color.FromArgb(255, 150, 200, 255);
-    private static readonly Color WrongKey = Color.FromArgb(255, 235, 80, 80);
+    // The score and keyboard colours (Theme.xaml): the score is on a white surface in every theme.
+    private static Color CurrentColor => ThemeTokens.Fixed("PcScoreAccentInkColor");
+    private static Color DemoColor => ThemeTokens.Fixed("PcScoreTimingColor");
+    private static Color DemoKeyColor => ThemeTokens.Fixed("PcKeyDemoColor");
+    private static Color MatchedKey => ThemeTokens.Fixed("PcKeyMatchedColor");
+    private static Color ExpectedKey => ThemeTokens.Fixed("PcKeyExpectedColor");
+    private static Color WrongKey => ThemeTokens.Fixed("PcKeyWrongColor");
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly MidiInputService _input = new();
@@ -58,6 +60,8 @@ public sealed partial class MainWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _tempoTimer;
     private readonly InputInbox<QueuedInput> _played;
     private ScoreLoader? _loader;
+    private const string VerovioLibrary = "verovio.dll";
+    private const string VerovioBuildScript = @"native\build-verovio.ps1";
     private static readonly TimeSpan CloseSaveLimit = TimeSpan.FromSeconds(3);
     private readonly PendingSaves _pendingSaves = new();
     private bool _closeSaving;
@@ -85,7 +89,7 @@ public sealed partial class MainWindow : Window
         _demo.ActionPlayed += OnDemoAction;
         _demo.Stopped += OnDemoStopped;
         Score.FollowChanged += (_, _) => FollowButton.Visibility = Score.Following ? Visibility.Collapsed : Visibility.Visible;
-        _demo.Failed += ex => Show(InfoBarSeverity.Error, "Demo stopped", ex.Message);
+        _demo.Failed += ex => Show(InfoBarSeverity.Error, Strings.Get("NDemoStopped"), ex.Message);
         _ = _demo.WarmUp();
         // Input without a sound of its own (computer keyboard, on-screen keys) sounds here as it is played; a piano does not.
         _echo = new NoteEcho(async () => MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SampledPianoOutput.OpenAsync());
@@ -256,8 +260,8 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        Show(InfoBarSeverity.Error, "Something went wrong",
-            $"{error.Message} ({where}). Piano Coach keeps running; the details are in {_log.CurrentFile}.");
+        Show(InfoBarSeverity.Error, Strings.Get("NSomethingWrong"),
+            Strings.Format("NSomethingWrongBody", error.Message, where, _log.CurrentFile));
     }
 
     // ---- Score ----
@@ -272,7 +276,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is DllNotFoundException or InvalidOperationException or EntryPointNotFoundException)
         {
-            Show(InfoBarSeverity.Error, "Verovio is missing", $"verovio.dll was not found in {verovioDir}. Build it with native\\build-verovio.ps1.");
+            Show(InfoBarSeverity.Error, Strings.Get("NVerovioMissing"), Strings.Format("NVerovioMissingBody", verovioDir, VerovioLibrary, VerovioBuildScript));
             return;
         }
         var dir = Path.Combine(AppContext.BaseDirectory, "Scores");
@@ -282,7 +286,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            Show(InfoBarSeverity.Error, "The song library could not be read", e.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NLibraryReadFailed"), e.Message);
         }
 
         // Test mode first lists the bundled fixture scores that are not library pieces (the scale the UI test starts on).
@@ -327,7 +331,7 @@ public sealed partial class MainWindow : Window
         {
             while (true)
             {
-                ProgressText.Text = "Saving your practice…";
+                ProgressText.Text = Strings.Get("SavingPractice");
                 var unsaved = await _pendingSaves.TryAllAsync(CloseSaveLimit);
                 ProgressText.Text = "";
                 if (unsaved.Count == 0)
@@ -346,21 +350,15 @@ public sealed partial class MainWindow : Window
                 var dialog = new ContentDialog
                 {
                     XamlRoot = Root.XamlRoot,
-                    Title = "Practice not saved",
+                    Title = Strings.Get("PracticeNotSaved"),
                     Content = new TextBlock
                     {
-                        Text = (unsaved.Count > 1 ? $"{unsaved.Count} practices and drill sets"
-                                : unsaved[0] is PendingDrillSave d ? $"This {TrackOf(d.Store)?.What ?? "drill"} set"
-                                : unsaved[0] is PendingEarSave ? "This Play it back set"
-                                : unsaved[0] is PendingIntervalSave ? "This Intervals and chords set"
-                                : unsaved[0] is PendingSightSave ? "This sight-reading excerpt"
-                                : unsaved[0] is PendingTakeSave ? "This take" : "This practice")
-                            + $" could not be saved to {string.Join(" and ", unsaved.Select(OwnerOf).Distinct())}'s history. "
-                            + string.Join(" ", unsaved.Select(u => u.Error).Distinct()),
+                        Text = Strings.Format("CouldNotSaveTo", UnsavedWhat(unsaved), string.Join(Strings.Get("AndJoin"), unsaved.Select(OwnerOf).Distinct()))
+                            + string.Join(" ", unsaved.Select(u => Strings.Message(u.Error)).Distinct()),
                         TextWrapping = TextWrapping.Wrap,
                     },
-                    PrimaryButtonText = "Retry",
-                    CloseButtonText = "Close anyway",
+                    PrimaryButtonText = Strings.Get("Retry"),
+                    CloseButtonText = Strings.Get("CloseAnyway"),
                     DefaultButton = ContentDialogButton.Primary,
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dialog, "PracticeNotSaved");
@@ -405,7 +403,7 @@ public sealed partial class MainWindow : Window
         public string Both => !Imported && Piece.Title.Zh is { Length: > 0 } zh && zh != Title ? $"{Title} · {zh}" : Title;
 
         /// <summary>An imported score shows its titles as given on import, Chinese first ("小星星 · Twinkle (imported)").</summary>
-        public override string ToString() => Imported ? $"{Title} (imported)" : Both;
+        public override string ToString() => Imported ? Strings.Format("NImportedTitle", Title) : Both;
     }
 
     /// <summary>
@@ -427,7 +425,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Show(InfoBarSeverity.Warning, "Your private scores were not added", $"{root}: {e.Message}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NPrivateScoresNotAdded"), $"{root}: {e.Message}");
             return [];
         }
     }
@@ -465,7 +463,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Warning, "Could not list your imported scores", e.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NCouldNotListImported"), e.Message);
         }
     }
 
@@ -522,16 +520,16 @@ public sealed partial class MainWindow : Window
             var facts = await Task.Run(() => ScoreFacts.Read(text));
             var form = new ImportForm(facts.Title.Length > 0 ? facts.Title : Path.GetFileNameWithoutExtension(file.Name), facts.Composer);
             var panel = new StackPanel { Spacing = 10, Width = 520 };
-            panel.Children.Add(new TextBlock { Text = ImportFactsText(facts), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
+            panel.Children.Add(new TextBlock { Text = ImportFactsText(facts), TextWrapping = TextWrapping.Wrap, Style = ThemeTokens.Style("PcSecondaryText") });
             form.AddTo(panel);
             var add = new ContentDialog
             {
                 XamlRoot = Content.XamlRoot,
                 RequestedTheme = Root.RequestedTheme,
-                Title = "Add score",
+                Title = Strings.Get("AddScoreTitle"),
                 Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
-                PrimaryButtonText = "Add to my scores",
-                CloseButtonText = "Cancel",
+                PrimaryButtonText = Strings.Get("AddToMyScores"),
+                CloseButtonText = Strings.Get("Cancel"),
                 DefaultButton = ContentDialogButton.Primary,
             };
             if (await add.ShowAsync() != ContentDialogResult.Primary)
@@ -547,11 +545,11 @@ public sealed partial class MainWindow : Window
             var entry = ScoreEntry.Import(path, meta, facts);
             AddImported(entry);
             ScoreBox.SelectedItem = entry;
-            Show(InfoBarSeverity.Success, "Score imported", $"\"{file.Name}\" is now in the score list.");
+            Show(InfoBarSeverity.Success, Strings.Get("NScoreImported"), Strings.Format("NScoreImportedBody", file.Name));
         }
         catch (Exception ex) when (IsScoreFailure(ex))
         {
-            Show(InfoBarSeverity.Error, $"Could not import \"{file.Name}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotImportName", file.Name), ex.Message);
         }
         finally
         {
@@ -573,10 +571,10 @@ public sealed partial class MainWindow : Window
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = $"Delete \"{entry.Title}\"?",
-            Content = "This removes your imported copy and its practice history from Piano Coach. The original file is not touched.",
-            PrimaryButtonText = "Delete",
-            CloseButtonText = "Cancel",
+            Title = Strings.Format("DeleteScoreTitle", entry.Title),
+            Content = Strings.Get("DeleteScoreText"),
+            PrimaryButtonText = Strings.Get("Delete"),
+            CloseButtonText = Strings.Get("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await confirm.ShowAsync() != ContentDialogResult.Primary)
@@ -594,7 +592,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, $"Could not delete \"{entry.Title}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotDeleteName", entry.Title), ex.Message);
             return false;
         }
 
@@ -602,7 +600,7 @@ public sealed partial class MainWindow : Window
         ForgetFingering(entry.Piece.Id);
         foreach (var p in _profileList)
         {
-            _ = ChangeHistoryAsync(Store(p), list => PracticeHistory.RemoveScore(list, ScoreIdOf(entry)), $"Could not remove the history of \"{entry.Title}\"");
+            _ = ChangeHistoryAsync(Store(p), list => PracticeHistory.RemoveScore(list, ScoreIdOf(entry)), Strings.Format("NCouldNotRemoveHistoryOf", entry.Title));
         }
 
         if (ScoreBox.SelectedItem is null && ScoreBox.Items.Count > 0)
@@ -778,7 +776,7 @@ public sealed partial class MainWindow : Window
         SyncDetailPerform();
         if (loading)
         {
-            ProgressText.Text = $"Loading {(_selection.PendingKey as ScoreEntry)?.Title}…";
+            ProgressText.Text = Strings.Format("LoadingName", (_selection.PendingKey as ScoreEntry)?.Title);
             SyncFakeGate();
         }
         else
@@ -857,7 +855,7 @@ public sealed partial class MainWindow : Window
         _session is { PassStarted: true }
         || _tempo is { Started: true, Finished: false };
 
-    private const string NothingToPractice = "Nothing to practice";
+    private static string NothingToPractice => Strings.Get("NNothingToPractice");
 
     /// <summary>The section chosen in the settings, or null for the whole piece.</summary>
     private Section? ChosenSection() =>
@@ -869,10 +867,7 @@ public sealed partial class MainWindow : Window
         new(ev.Measure, ev.Beat, ev.Pitches, ev.Quarter, ev.Occurrence, ev.Graces, ev.Ornaments, ev.Arpeggio);
 
     /// <summary>"measure 5", or "measure 5 (2nd time)" when repeats play it again (R8).</summary>
-    internal static string MeasureLabel(PracticeEvent e) =>
-        e.Occurrence <= 1 ? $"measure {e.Measure}" : $"measure {e.Measure} ({Ordinal(e.Occurrence)} time)";
-
-    private static string Ordinal(int n) => n + ((n % 100) is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+    internal static string MeasureLabel(PracticeEvent e) => Reports.MeasureLabel(e.Measure, e.Occurrence);
 
     private bool TempoMode => ModeBox.SelectedIndex == 1;
 
@@ -1020,7 +1015,7 @@ public sealed partial class MainWindow : Window
         _nextClick = 0;
         _metronome.ResetCount();
         PauseButton.IsChecked = false;
-        LastResultText.Text = _tempo is null ? "" : "Press Start, then play along after the count-in.";
+        LastResultText.Text = _tempo is null ? "" : Strings.Get("PressStartCountIn");
         _reportDismissed = false;
         _pausedForLoss = false;
         ReportStars.Visibility = Visibility.Collapsed;
@@ -1153,8 +1148,8 @@ public sealed partial class MainWindow : Window
         if (note.IsPlayedNote)
         {
             _receivedNotes++;
-            MidiActivity.Text = $"Receiving: {_receivedNotes} note{(_receivedNotes == 1 ? "" : "s")}, last {NoteName(note.Pitch)} (velocity {note.Velocity})"
-                + (_input.ConnectedKeyboard is not null ? $" · sounded on this PC: {_echo.Sounded}" : "");
+            MidiActivity.Text = Strings.Format(_receivedNotes == 1 ? "ReceivingOne" : "ReceivingMany", _receivedNotes, NoteName(note.Pitch), note.Velocity)
+                + (_input.ConnectedKeyboard is not null ? Strings.Format("SoundedOnPc", _echo.Sounded) : "");
             OnPlayed(note.Pitch, time);
         }
     }
@@ -1207,27 +1202,27 @@ public sealed partial class MainWindow : Window
         _lastWrong = result == GradeResult.Wrong ? pitch : null;
         LastResultText.Text = result switch
         {
-            GradeResult.Wrong => $"Wrong note: {NoteName(pitch)}",
+            GradeResult.Wrong => Strings.Format("WrongNote", NoteName(pitch)),
             // R12.7: moving on to the next chunk step is quiet: no banner, no sound.
-            GradeResult.PassCompleted when _session.Step is { } s => s.Step != step ? $"Pass done. Next: {ChunkMeasures(s)}." : "Pass done. Back to the start of the chunk.",
+            GradeResult.PassCompleted when _session.Step is { } s => s.Step != step ? Strings.Format("PassDoneNext", ChunkMeasures(s)) : Strings.Get("PassDoneChunk"),
             // R13.6: moving on to the next hands stage is quiet too.
-            GradeResult.PassCompleted when _session.Stage is { } s && s.Stage != stage => $"Pass done. Next: {StageName(s).ToLowerInvariant()}.",
-            GradeResult.PassCompleted => "Pass done. Back to the start of the section.",
-            GradeResult.GoalReached => $"Goal reached: {_session.Goal} clean passes in a row!",
-            GradeResult.PassLimitReached => $"Stopped after {PracticeSession.PassLimit} passes.",
-            GradeResult.Ignored => _session.Paused ? "Paused." : LastResultText.Text,
+            GradeResult.PassCompleted when _session.Stage is { } s && s.Stage != stage => Strings.Format("PassDoneNext", StageName(s).ToLowerInvariant()),
+            GradeResult.PassCompleted => Strings.Get("PassDoneSection"),
+            GradeResult.GoalReached => Strings.Format("GoalReachedPasses", _session.Goal),
+            GradeResult.PassLimitReached => Strings.Format("StoppedAfterPasses", PracticeSession.PassLimit),
+            GradeResult.Ignored => _session.Paused ? Strings.Get("PausedDot") : LastResultText.Text,
             _ => "",
         };
         if (result is GradeResult.PassCompleted && _pendingSetup)
         {
             NewSession();
-            LastResultText.Text = "Pass done. The new settings start now.";
+            LastResultText.Text = Strings.Get("PassDoneNewSettings");
             return;
         }
 
         if (result is GradeResult.GoalReached)
         {
-            Show(InfoBarSeverity.Success, "Goal reached", LastResultText.Text);
+            Show(InfoBarSeverity.Success, Strings.Get("NGoalReached"), LastResultText.Text);
         }
 
         if (_session.Finished)
@@ -1265,9 +1260,9 @@ public sealed partial class MainWindow : Window
         {
             ProgressText.Text = _score is null ? "" : PieceReadState switch
             {
-                ReadState.Failed when SettingsReadFailed => "The practice settings for this piece could not be read. Restart tries again.",
-                ReadState.Failed => "Your practice history could not be read. Restart tries again.",
-                ReadState.Loading => "Reading your practice history…",
+                ReadState.Failed when SettingsReadFailed => Strings.Get("PracticeSettingsReadFailed"),
+                ReadState.Failed => Strings.Get("HistoryReadFailedRestart"),
+                ReadState.Loading => Strings.Get("ReadingHistory"),
                 _ => "",
             };
             ReportText.Text = "";
@@ -1276,17 +1271,17 @@ public sealed partial class MainWindow : Window
 
         RefreshWaitClicks();
         var cur = _session.Finished ? null : _session.CurrentEvent;
-        ProgressText.Text = (_session.Step is { } step ? $"Chunk {step.Step} of {_session.ChunkSteps!.Count} · {ChunkMeasures(step)} · " : "") +
-            (_session is { Stage: { } stage, HandStages.Count: > 1 } ? $"{StageName(stage)} · {stage.Stage} of {_session.HandStages!.Count} · " : "") +
-            (cur is null ? $"Finished · clean streak {_session.Streak}/{_session.Needed}" : $"Pass {_session.StepPass} in progress · clean streak {_session.Streak}/{_session.Needed}") +
-            (cur is null ? "" : $" · {MeasureLabel(cur)}, beat {cur.Beat:0.##}: {string.Join(" ", cur.Pitches.Select(NoteName))}") +
-            (_session.Paused ? " · paused" : "");
-        ReportText.Text = FormatReport(_session.Report(Now));
+        ProgressText.Text = (_session.Step is { } step ? Strings.Format("ChunkProgress", step.Step, _session.ChunkSteps!.Count, ChunkMeasures(step)) : "") +
+            (_session is { Stage: { } stage, HandStages.Count: > 1 } ? Strings.Format("StageProgress", StageName(stage), stage.Stage, _session.HandStages!.Count) : "") +
+            (cur is null ? Strings.Format("FinishedStreak", _session.Streak, _session.Needed) : Strings.Format("PassInProgress", _session.StepPass, _session.Streak, _session.Needed)) +
+            (cur is null ? "" : Strings.Format("AtBeat", MeasureLabel(cur), cur.Beat, string.Join(" ", cur.Pitches.Select(NoteName)))) +
+            (_session.Paused ? Strings.Get("PausedSuffix") : "");
+        ReportText.Text = Reports.PracticeReportText(_session.Report(Now));
     }
 
     /// <summary>R13.6: "Right hand", "Left hand" or "Both hands".</summary>
     private static string StageName(HandStage stage) =>
-        stage.Hands switch { HandsInTurn.Right => "Right hand", HandsInTurn.Left => "Left hand", _ => "Both hands" };
+        stage.Hands switch { HandsInTurn.Right => Strings.Get("RightHand"), HandsInTurn.Left => Strings.Get("LeftHand"), _ => Strings.Get("BothHands") };
 
     /// <summary>The expected events of one hand, drawn like the practised ones (R13.1).</summary>
     private List<PracticeEvent> HandEvents(Hands hands)
@@ -1303,8 +1298,8 @@ public sealed partial class MainWindow : Window
         return events;
     }
 
-    /// <summary>R12.7: "m. 1–4", the written measures of the step's first and last event.</summary>
-    private static string ChunkMeasures(ChunkStep step) => step.From == step.To ? $"m. {step.From}" : $"m. {step.From}–{step.To}";
+    /// <summary>R12.7: "m. 1–4" (or "第 1–4 小节"), the written measures of the step's first and last event.</summary>
+    private static string ChunkMeasures(ChunkStep step) => step.From == step.To ? Strings.Format("MeasureOne", step.From) : Strings.Format("MeasureRange", step.From, step.To);
 
     private void UpdateHighlights()
     {
@@ -1326,7 +1321,7 @@ public sealed partial class MainWindow : Window
 
             foreach (var p in _demoPitches)
             {
-                keys[p] = DemoColor;
+                keys[p] = DemoKeyColor;
             }
 
             follow = _demoFollowId;
@@ -1371,45 +1366,6 @@ public sealed partial class MainWindow : Window
         return ev.NoteIds.Count > 0 ? ev.NoteIds[0] : null;
     }
 
-    private static string FormatReport(PracticeReport r)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Events     {r.CompletedEvents} done, {r.FirstTryEvents} first try (of {r.TotalEvents} per pass)");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Accuracy   {r.Accuracy:P0}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Wrong      {r.WrongNoteCount}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Time       {Durations.Clock(r.ElapsedMs)}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Streak     {r.Streak}{(r.GoalReached ? " (goal reached)" : "")}");
-        if (r.Passes.Count > 0)
-        {
-            sb.AppendLine(CultureInfo.CurrentCulture, $"Passes     {r.Passes.Count} finished, {r.Passes.Count(p => p.Clean)} clean");
-            var shown = r.Passes.Select((p, i) => (Number: i + 1, Pass: p)).TakeLast(10);
-            foreach (var (number, p) in shown)
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  pass {number}: {(p.Clean ? "clean" : $"{p.WrongNotes} wrong note{(p.WrongNotes == 1 ? "" : "s")}")}");
-            }
-        }
-
-        if (r.MeasureErrors.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Errors by measure");
-            foreach (var m in r.MeasureErrors.OrderByDescending(m => m.Errors).ThenBy(m => m.Measure))
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  m{m.Measure,-4} {new string('■', Math.Min(m.Errors, 20))} {m.Errors}");
-            }
-        }
-        if (r.WrongNotes.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Last wrong notes");
-            foreach (var w in r.WrongNotes.TakeLast(15).Reverse())
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  pass {w.Pass} m{w.Measure} b{w.Beat:0.##}: played {NoteName(w.Played)}, wanted {string.Join(" ", w.Expected.Select(NoteName))}");
-            }
-        }
-        return sb.ToString();
-    }
-
-    private static readonly string[] Names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-
     // ---- Tempo mode (R6) ----
 
     private async void OnStart(object sender, RoutedEventArgs e)
@@ -1422,7 +1378,7 @@ public sealed partial class MainWindow : Window
         StartButton.IsEnabled = false;
         if (await _metronome.OpenAsync() is { } problem)
         {
-            Show(InfoBarSeverity.Warning, "Metronome", problem);
+            Show(InfoBarSeverity.Warning, Strings.Get("Metronome"), problem);
         }
 
         if (ReferenceEquals(tempo, _tempo) && !_demo.Active && !_selection.Loading)
@@ -1442,7 +1398,7 @@ public sealed partial class MainWindow : Window
         Interlocked.Exchange(ref _lastTempoStart, tempo.StartedAt!.Value);
         StartTempoTake(tempo);
         StartButton.IsEnabled = false;
-        LastResultText.Text = "Count-in…";
+        LastResultText.Text = Strings.Get("CountInEllipsis");
         _tempoTimer.Start();
         OnTempoTick();
     }
@@ -1466,7 +1422,7 @@ public sealed partial class MainWindow : Window
         if (updated && tempo.LastGrade is { Grade: TempoGrade.Missed } missed)
         {
             _lastWrong = null;
-            LastResultText.Text = $"Missed: measure {missed.Measure}, beat {missed.Beat:0.##}";
+            LastResultText.Text = Strings.Format("MissedAt", missed.Measure, missed.Beat);
             changed = true;
         }
 
@@ -1487,12 +1443,12 @@ public sealed partial class MainWindow : Window
         _lastWrong = result == TempoResult.Wrong && !_rhythmRun && _perf is null ? pitch : null; // a performance shows no marks
         LastResultText.Text = result switch
         {
-            TempoResult.Wrong when _rhythmRun => "Extra tap",
-            TempoResult.Wrong => $"Wrong note: {NoteName(pitch)}",
+            TempoResult.Wrong when _rhythmRun => Strings.Get("ExtraTap"),
+            TempoResult.Wrong => Strings.Format("WrongNote", NoteName(pitch)),
             TempoResult.OnTime or TempoResult.Early or TempoResult.Late when tempo.LastGrade is { } g =>
-                $"{GradeName(g.Grade)} ({g.OffsetMs:+0;-0;0} ms) · measure {g.Measure}, beat {g.Beat:0.##}",
-            TempoResult.Ignored when !tempo.Started => "Press Start first.",
-            TempoResult.Ignored when tempo.Paused => "Paused.",
+                Strings.Format("GradeAt", GradeName(g.Grade), g.OffsetMs, g.Measure, g.Beat),
+            TempoResult.Ignored when !tempo.Started => Strings.Get("PressStartFirst"),
+            TempoResult.Ignored when tempo.Paused => Strings.Get("PausedDot"),
             _ => LastResultText.Text,
         };
         if (tempo.Finished)
@@ -1527,7 +1483,7 @@ public sealed partial class MainWindow : Window
         else
         {
             var t = tempo.Report(_played.Watermark).Timing;
-            LastResultText.Text = $"Finished: {t.OnTime} on time, {t.Early} early, {t.Late} late, {t.Missed} missed.";
+            LastResultText.Text = Strings.Format("FinishedTiming", t.OnTime, t.Early, t.Late, t.Missed);
         }
 
         SaveFinishedSession();
@@ -1540,74 +1496,30 @@ public sealed partial class MainWindow : Window
         var now = _played.Watermark;
         var song = tempo.SongTime(now);
         var countIn = tempo.CountInBeats * tempo.BeatMs;
-        var state = !tempo.Started ? $"ready, press Start for a {tempo.CountInBeats}-beat count-in"
-            : tempo.Finished ? "finished"
-            : song < countIn ? $"count-in {Math.Max(CountInGiven, 1)}/{tempo.CountInBeats}"
-            : "playing";
+        var state = !tempo.Started ? Strings.Format("TempoReady", tempo.CountInBeats)
+            : tempo.Finished ? Strings.Get("TempoFinished")
+            : song < countIn ? Strings.Format("TempoCountIn", Math.Max(CountInGiven, 1), tempo.CountInBeats)
+            : Strings.Get("TempoPlaying");
         var next = tempo.Finished ? -1 : tempo.NextEvent;
-        ProgressText.Text = LadderProgress() + $"Tempo ♩ = {tempo.StartBpm * tempo.TempoPercent / 100:0.#} ({tempo.TempoPercent}% of {tempo.StartBpm:0.#}{(tempo.FollowsTempoMap ? ", follows the score's tempo changes" : "")}) · {state}" +
-            (next < 0 ? "" : $" · next: {MeasureLabel(tempo.Events[next])}, beat {tempo.Events[next].Beat:0.##}: " +
-                (_rhythmRun ? "tap" : string.Join(" ", tempo.Events[next].Pitches.Select(NoteName)))) +
-            (tempo.Paused ? " · paused" : "");
-        TempoInfo.Text = $"Count-in {tempo.CountInBeats} beats · metronome {(TempoClicksOn ? "on" : "off")} · " +
-            $"{_metronome.Clicks} click{(_metronome.Clicks == 1 ? "" : "s")}{(MidiInputService.FakePianoEnabled ? " (silent in test mode)" : "")}";
+        ProgressText.Text = LadderProgress() + Strings.Format("TempoProgress", tempo.StartBpm * tempo.TempoPercent / 100, tempo.TempoPercent, tempo.StartBpm,
+                tempo.FollowsTempoMap ? Strings.Get("FollowsTempoChanges") : "", state) +
+            (next < 0 ? "" : Strings.Format("NextAt", MeasureLabel(tempo.Events[next]), tempo.Events[next].Beat) +
+                (_rhythmRun ? Strings.Get("TapWord") : string.Join(" ", tempo.Events[next].Pitches.Select(NoteName)))) +
+            (tempo.Paused ? Strings.Get("PausedSuffix") : "");
+        TempoInfo.Text = TempoInfoText(tempo.CountInBeats, false, TempoClicksOn);
         var report = tempo.Report(now);
-        ReportText.Text = _perf?.Sight is not null ? SightReportText(report)
-            : _ladder is { Finished: true } ladder ? FormatLadderReport(ladder)
-            : _rhythmRun ? FormatRhythmReport(report) : FormatTempoReport(report);
+        ReportText.Text = _perf?.Sight is not null ? Reports.SightReportText(report)
+            : _ladder is { Finished: true } ladder ? Reports.LadderReportText(ladder, _ladderPasses)
+            : _rhythmRun ? Reports.RhythmReportText(report) : Reports.TempoReportText(report);
         RefreshEvenness(tempo, report);
     }
 
-    private static string GradeName(TempoGrade grade) => grade switch
-    {
-        TempoGrade.OnTime => "On time",
-        TempoGrade.Early => "Early",
-        TempoGrade.Late => "Late",
-        _ => "Missed",
-    };
+    /// <summary>The composed reports and summaries in the app language.</summary>
+    private static ReportWriter Reports => ReportWriter.Current;
 
-    private static string FormatTempoReport(TempoReport r)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Events     {r.CompletedEvents} played, {r.FirstTryEvents} first try (of {r.TotalEvents})");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Accuracy   {r.Accuracy:P0}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Wrong      {r.WrongNoteCount}");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Time       {Durations.Clock(r.ElapsedMs)}");
-        var t = r.Timing;
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Timing     {t.OnTime} on time, {t.Early} early, {t.Late} late, {t.Missed} missed");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Offset     mean {t.MeanOffsetMs:+0;-0;0} ms, mean size {t.MeanAbsOffsetMs:0} ms");
-        var off = r.Grades.Where(g => g.Grade != TempoGrade.OnTime).ToList();
-        if (off.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Not on time");
-            foreach (var g in off.TakeLast(15))
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  m{g.Measure} b{g.Beat:0.##}: {GradeName(g.Grade).ToLowerInvariant()}{(g.OffsetMs is { } o ? $" {o:+0;-0;0} ms" : "")}");
-            }
-        }
+    private static string NoteName(int pitch) => ReportWriter.NoteName(pitch);
 
-        if (r.MeasureErrors.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Errors by measure");
-            foreach (var m in r.MeasureErrors.OrderByDescending(m => m.Errors).ThenBy(m => m.Measure))
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  m{m.Measure,-4} {new string('■', Math.Min(m.Errors, 20))} {m.Errors}");
-            }
-        }
-
-        if (r.WrongNotes.Count > 0)
-        {
-            sb.AppendLine().AppendLine("Last wrong notes");
-            foreach (var w in r.WrongNotes.TakeLast(15).Reverse())
-            {
-                sb.AppendLine(CultureInfo.CurrentCulture, $"  m{w.Measure} b{w.Beat:0.##}: played {NoteName(w.Played)}, wanted {string.Join(" ", w.Expected.Select(NoteName))}");
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    private static string NoteName(int pitch) => Names[pitch % 12] + (pitch / 12 - 1);
+    private static string GradeName(TempoGrade grade) => Reports.GradeName(grade);
 
     // ---- Demo playback ----
 
@@ -1642,7 +1554,7 @@ public sealed partial class MainWindow : Window
             span = events.Count == 0 ? null : _score.Timeline.PlayedSpanMs((events[0].Measure, events[0].Occurrence), (events[^1].Measure, events[^1].Occurrence));
             if (span is null)
             {
-                Show(InfoBarSeverity.Warning, "Nothing to listen to", "The selected hands play no notes in this section.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NNothingToListen"), Strings.Get("NNothingToListenBody"));
                 return;
             }
         }
@@ -1662,7 +1574,7 @@ public sealed partial class MainWindow : Window
         }
 
         _demoTake = null;
-        await PlayDemoAsync(plan, DemoSource(sender) + (span is { } s ? $", {s.FromMs:0}–{s.ToMs:0} ms" : ""), span is null ? "the piece" : "the section");
+        await PlayDemoAsync(plan, DemoSource(sender) + (span is { } s ? $", {s.FromMs:0}–{s.ToMs:0} ms" : ""), Strings.Get(span is null ? "ThePiece" : "TheSection"));
     }
 
     /// <summary>
@@ -1676,8 +1588,8 @@ public sealed partial class MainWindow : Window
         var pianoOut = _input.ConnectedOut is { } o && o == _connectedOut ? o : null;
         if (pianoOut is null && _input.Connected is { } connected && (_input.ConnectedOutProblem ?? _connectedOutFault) is { } problem)
         {
-            Show(InfoBarSeverity.Warning, "Demo plays on this PC",
-                $"{connected} is connected, but {problem}. The demo plays on this PC instead; reconnect the piano to try again.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NDemoOnPc"),
+                Strings.Format("NDemoOnPcBody", connected, Strings.Message(problem)));
         }
 
         _demoStoppedBy = "end";
@@ -1687,30 +1599,30 @@ public sealed partial class MainWindow : Window
         if (_input.ConnectedFakePiano is { } piano)
         {
             _demoOutBefore = piano.Received.Count;
-            MidiActivity.Text = "Demo-out: playing…";
+            MidiActivity.Text = Strings.Get("DemoOutPlaying");
         }
         _demoPiano = pianoOut is null ? null : _input.Connected;
-        var where = _demoPiano is { } p ? $"on {p.Name}" : MidiInputService.FakePianoEnabled ? "on this PC (silent in test mode)" : "on this PC";
+        var where = _demoPiano is { } p ? Strings.Format("OnDevice", p.Name) : Strings.Get(MidiInputService.FakePianoEnabled ? "OnThisPcSilent" : "OnThisPc");
         // A demo pauses the practice; the log says what started it (an unasked-for demo looks like a stall).
         _log.Info($"Demo started: {source}");
         var start = _demo.StartAsync(plan, pianoOut is null ? null : new PianoDemoOutput(pianoOut));
-        SetDemoLabel("Cancel listening", stop: true);
+        SetDemoLabel(Strings.Get("CancelListening"), stop: true);
         // A demo closes the report; a take played from it comes back to it (Keep is decided after listening).
         _reportDismissed |= _demoTake is null;
-        LastResultText.Text = "Starting to play… Practice waits until it stops.";
+        LastResultText.Text = Strings.Get("StartingToPlay");
         HoldForDemo();
         Refresh();
         try
         {
             if (await start && _demo.Active)
             {
-                SetDemoLabel("Stop listening", stop: true);
-                LastResultText.Text = DemoLabel() is { } label ? label : $"Playing {what} {where}. Practice waits until it stops.";
+                SetDemoLabel(Strings.Get("StopListening"), stop: true);
+                LastResultText.Text = DemoLabel() is { } label ? label : Strings.Format("PlayingWhatWhere", what, where);
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
-            Show(InfoBarSeverity.Error, "Demo unavailable", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NDemoUnavailable"), ex.Message);
         }
         catch (Exception ex)
         {
@@ -1758,15 +1670,15 @@ public sealed partial class MainWindow : Window
         _demoFollowId = null;
         _demoNotes.Clear();
         _demoPitches.Clear();
-        SetDemoLabel("Listen", stop: false);
+        SetDemoLabel(Strings.Get("Listen"), stop: false);
         LastResultText.Text = "";
         ReleaseFromDemo();
         Refresh();
         _demoPiano = null;
         if (_input.ConnectedFakePiano is { } fake)
         {
-            MidiActivity.Text = $"Demo-out: the fake piano received {DescribeOut(fake.Received.Skip(_demoOutBefore))}. " +
-                $"Stopped by: {_demoStoppedBy}, {_demoPlayed} note-on/off shown, after {Environment.TickCount64 - _demoStartedAt} of {_demoLengthMs} ms.";
+            MidiActivity.Text = Strings.Format("DemoOutReceived", DescribeOut(fake.Received.Skip(_demoOutBefore)), _demoStoppedBy, _demoPlayed,
+                Environment.TickCount64 - _demoStartedAt, _demoLengthMs);
         }
     }
 
@@ -1909,12 +1821,11 @@ public sealed partial class MainWindow : Window
         if (MidiInputService.FakePianoEnabled)
         {
             DeviceBox.ItemsSource = new[] { MidiInputService.ComputerKeyboardDevice }.Concat(MidiInputService.FakeDevices()).ToList();
-            DeviceStatus.Text = "Test mode: fake pianos and the computer keyboard only (no USB/Bluetooth scan; the demo is silent). Pick one and press Connect."
-                + (_connectedDevice is { } current ? $" Still connected: {current}." : "");
+            DeviceStatus.Text = Strings.Get("TestModeDevices") + (_connectedDevice is { } current ? Strings.Format("StillConnected", current) : "");
             RefreshButton.IsEnabled = true;
             return;
         }
-        DeviceStatus.Text = "Looking for USB and Bluetooth MIDI devices…";
+        DeviceStatus.Text = Strings.Get("LookingForDevices");
         try
         {
             var usb = MidiInputService.FindUsbAsync();
@@ -1924,17 +1835,17 @@ public sealed partial class MainWindow : Window
             try { found.AddRange(await ble); }
             catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
             {
-                DeviceStatus.Text = "Bluetooth scan failed: " + ex.Message;
+                DeviceStatus.Text = Strings.Format("BluetoothScanFailed", ex.Message);
             }
             DeviceBox.ItemsSource = found;
             if (found.Count == 1)
             {
-                DeviceStatus.Text = "No MIDI devices found. Check the cable or turn on Bluetooth on the piano, or play with the computer keyboard.";
+                DeviceStatus.Text = Strings.Get("NoMidiDevices");
             }
             else if (_input.Connected is null)
             {
-                DeviceStatus.Text = $"{found.Count - 1} MIDI device(s) found. Pick one and press Connect."
-                    + (_connectingDevice is { } waiting ? $" Still connecting to {waiting}; Disconnect stops that." : "");
+                DeviceStatus.Text = Strings.Format("DevicesFound", found.Count - 1)
+                    + (_connectingDevice is { } waiting ? Strings.Format("StillConnecting", waiting) : "");
             }
         }
         finally
@@ -1953,11 +1864,11 @@ public sealed partial class MainWindow : Window
         var picked = DeviceBox.SelectedItem as MidiDeviceEntry;
         var isConnected = picked is not null && picked == _connectedDevice;
         var isConnecting = picked is not null && picked == _connectingDevice;
-        ConnectButton.Content = isConnected ? "Connected ✓" : isConnecting ? "Connecting…" : "Connect";
+        ConnectButton.Content = isConnected ? Strings.Get("Connected") : isConnecting ? Strings.Get("Connecting") : Strings.Get("Connect");
         ConnectButton.IsEnabled = picked is not null && !isConnected && !isConnecting;
-        var name = _connectedDevice is { } d ? $"Connected to {d}" : "Not connected";
+        var name = _connectedDevice is { } d ? Strings.Format("ConnectedTo", d) : Strings.Get("NotConnected");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(ConnectButton, name);
-        ToolTipService.SetToolTip(ConnectButton, isConnected ? name : _connectedDevice is null ? "Connect to the picked device" : $"{name}; Connect switches to the picked device");
+        ToolTipService.SetToolTip(ConnectButton, isConnected ? name : _connectedDevice is null ? Strings.Get("NConnectPicked") : Strings.Format("NConnectSwitches", name));
         DisconnectButton.IsEnabled = _connectedDevice is not null || _connectingDevice is not null;
         UpdateDevicePill();
     }
@@ -1966,13 +1877,13 @@ public sealed partial class MainWindow : Window
     {
         if (DeviceBox.SelectedItem is not MidiDeviceEntry device)
         {
-            DeviceStatus.Text = "Pick a device first.";
+            DeviceStatus.Text = Strings.Get("PickDeviceFirst");
             return;
         }
         var attempt = ++_connectAttempt;
         _connectingDevice = device;
         UpdateConnectButton();
-        DeviceStatus.Text = $"Connecting to {device}…";
+        DeviceStatus.Text = Strings.Format("ConnectingTo", device);
         StopDemoOnPiano("switching device");
         _echo.ReleaseAll();
         var previousOut = _connectedOut;
@@ -1995,10 +1906,9 @@ public sealed partial class MainWindow : Window
             }
             _connectedOut = _input.ConnectedOut;
             _connectedOutFault = null;
-            DeviceStatus.Text = $"Connected: {device}. " + (_connectedOut is not null ? "The demo plays on the piano."
-                : _input.ConnectedOutProblem is { } problem ? $"The demo plays on this PC: {problem}."
-                : device.Kind == MidiDeviceKind.ComputerKeyboard ? "Play with the letter keys; the demo plays on this PC."
-                : "It has no MIDI in, so the demo plays on this PC.");
+            DeviceStatus.Text = Strings.Format("ConnectedDevice", device) + (_connectedOut is not null ? Strings.Get("DemoOnPiano")
+                : _input.ConnectedOutProblem is { } problem ? Strings.Format("DemoOnPcProblem", Strings.Message(problem))
+                : Strings.Get(device.Kind == MidiDeviceKind.ComputerKeyboard ? "PlayLetterKeys" : "NoMidiIn"));
             if (_input.ConnectedKeyboard is { } keys)
             {
                 keys.OctaveChanged += () => OnUi("Keyboard octave", UpdateKeyMap);
@@ -2010,7 +1920,7 @@ public sealed partial class MainWindow : Window
             }
             _connectedFake = _input.ConnectedFakePiano;
             _receivedNotes = 0;
-            MidiActivity.Text = device.Kind == MidiDeviceKind.ComputerKeyboard ? "Waiting for notes… press a letter key." : "Waiting for notes… play a key on the piano.";
+            MidiActivity.Text = Strings.Get(device.Kind == MidiDeviceKind.ComputerKeyboard ? "WaitingLetterKey" : "WaitingPianoKey");
             Notice.IsOpen = false;
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or TimeoutException)
@@ -2024,10 +1934,10 @@ public sealed partial class MainWindow : Window
             ForgetClosedOut(previousOut);
             _connectedDevice = null;
             var why = ex is TimeoutException
-                ? $"{device} did not answer within {MidiInputService.OpenTimeout(device)?.TotalSeconds:0} seconds. Check that the piano is on and near this PC, turn its Bluetooth off and on, then press Find devices and try again."
+                ? Strings.Format("DeviceNoAnswer", device, MidiInputService.OpenTimeout(device)?.TotalSeconds)
                 : ex.Message;
-            DeviceStatus.Text = $"Could not connect to {device}: {why}";
-            Show(InfoBarSeverity.Error, $"Could not connect to {device}", why);
+            DeviceStatus.Text = Strings.Format("CouldNotConnect", device, why);
+            Show(InfoBarSeverity.Error, Strings.Format("CouldNotConnectTitle", device), why);
         }
         finally
         {
@@ -2051,8 +1961,8 @@ public sealed partial class MainWindow : Window
         _connectedOut = null;
         _connectedDevice = null;
         UpdateConnectButton();
-        MidiActivity.Text = fake is null ? "" : $"Disconnected: on closing the fake piano received {DescribeOut(fake.Received.Skip(before))}.";
-        DeviceStatus.Text = "Not connected. The on-screen keyboard works without a device; the demo plays on this PC.";
+        MidiActivity.Text = fake is null ? "" : Strings.Format("DisconnectedFake", DescribeOut(fake.Received.Skip(before)));
+        DeviceStatus.Text = Strings.Get("NotConnectedHelp");
     }
 
     /// <summary>
@@ -2169,7 +2079,7 @@ public sealed partial class MainWindow : Window
         var keys = _input.ConnectedKeyboard;
         Keyboard.SetLabels(keys?.Labels ?? new Dictionary<int, char>());
         DrillKeyboard.SetLabels(keys?.Labels ?? new Dictionary<int, char>());
-        var map = keys is null ? "" : $"Keys: {keys.Describe()}";
+        var map = keys is null ? "" : Reports.KeyMap(keys.Base);
         KeyMapText.Text = map;
         KeyMapText.Visibility = keys is null ? Visibility.Collapsed : Visibility.Visible;
         UpdateIme();
@@ -2183,12 +2093,12 @@ public sealed partial class MainWindow : Window
         StopDemoOnPiano("piano lost");
         _connectedDevice = null;
         UpdateConnectButton();
-        MidiActivity.Text = _connectedFake?.Received is [.., [0xB0, 123, 0]] ? "Lost: the fake piano's last message was All Notes Off." : "";
-        DeviceStatus.Text = $"Lost connection to {device}.";
+        MidiActivity.Text = _connectedFake?.Received is [.., [0xB0, 123, 0]] ? Strings.Get("LostAllNotesOff") : "";
+        DeviceStatus.Text = Strings.Format("LostConnection", device);
         // The link closed its output before this runs; its release error is reported whether or not a demo was playing.
         var closed = _connectedOut;
         _connectedOut = null;
-        Show(InfoBarSeverity.Warning, "Piano disconnected", PianoOut.LossNotice(device.ToString(), demoStopped, closed));
+        Show(InfoBarSeverity.Warning, Strings.Get("NPianoDisconnected"), PianoOut.LossNotice(device.ToString(), demoStopped, closed, Strings.LossNotice));
         OnPianoLost(device, lostAt);
     }
 
@@ -2201,9 +2111,9 @@ public sealed partial class MainWindow : Window
         }
         StopDemoOnPiano("piano MIDI out failed");
         _connectedOut = null;
-        _connectedOutFault = $"it stopped accepting MIDI ({error.Message})";
-        Show(InfoBarSeverity.Error, "Piano MIDI out failed",
-            $"{device} stopped accepting MIDI: {error.Message}. The demo stopped; press Listen again to play it on this PC. Reconnect the piano to play the demo on it again.");
+        _connectedOutFault = Strings.Format("NStoppedAcceptingMidi", error.Message);
+        Show(InfoBarSeverity.Error, Strings.Get("NPianoOutFailed"),
+            Strings.Format("NPianoOutFailedBody", device, error.Message));
     }
 
     /// <summary>After a connect closed the previous link: report its release and stop treating it as the current out.</summary>
@@ -2221,8 +2131,8 @@ public sealed partial class MainWindow : Window
     {
         if (closed is { CloseError: { } error } && _input.ConnectedOut != closed)
         {
-            Show(InfoBarSeverity.Warning, "Notes may still sound",
-                $"{error.Message} If a note keeps sounding on the piano, switch it off and on.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NNotesMaySound"),
+                Strings.Format("NNotesMaySoundBody", error.Message));
         }
     }
 
@@ -2230,7 +2140,7 @@ public sealed partial class MainWindow : Window
     {
         Notice.Severity = severity;
         Notice.Title = title;
-        Notice.Message = message;
+        Notice.Message = Strings.Message(message);
         Notice.ActionButton = null;
         Notice.Content = null;
         Notice.IsOpen = true;
@@ -2246,15 +2156,15 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void ShowOpenFailed(ScoreEntry entry, string cause)
     {
-        Show(InfoBarSeverity.Error, "这首曲子打不开 · This piece can't be opened", $"{entry.Title}: {cause}");
-        var again = new Button { Content = "重试 · Try again" };
+        Show(InfoBarSeverity.Error, Strings.Get("CantOpenPiece"), $"{entry.Title}: {Strings.Message(cause)}");
+        var again = new Button { Content = Strings.Get("TryAgain") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
         again.Click += (_, _) =>
         {
             Notice.IsOpen = false;
             ScoreBox.SelectedItem = entry;
         };
-        var back = new Button { Content = "返回 · Back" };
+        var back = new Button { Content = Strings.Get("Back") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(back, "NoticeBack");
         back.Click += (_, _) =>
         {
@@ -2269,17 +2179,18 @@ public sealed partial class MainWindow : Window
     /// A file of sets could not be read: the notice offers Try again (reads it again) and Back (closes the notice; the Home
     /// card keeps Try again). A failed read is never taken for no sets, so nothing starts below the level reached.
     /// </summary>
-    private void ShowReadFailed(string title, string why, Action retry, string kept = "Your sets are kept; try again in a moment.")
+    private void ShowReadFailed(string title, string why, Action retry, string? kept = null)
     {
+        kept ??= Strings.Get("NSetsKeptRetry");
         Show(InfoBarSeverity.Warning, title, $"{why} {kept}");
-        var again = new Button { Content = "Try again" };
+        var again = new Button { Content = Strings.Get("TryAgain") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
         again.Click += (_, _) =>
         {
             Notice.IsOpen = false;
             retry();
         };
-        var back = new Button { Content = "Back" };
+        var back = new Button { Content = Strings.Get("Back") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(back, "NoticeBack");
         back.Click += (_, _) => Notice.IsOpen = false;
         Notice.ActionButton = again;
@@ -2306,38 +2217,38 @@ public sealed partial class MainWindow : Window
         }
 
         var (verovioSource, verovioNotices) = await Task.Run(() => (
-            ReadOrNull(Path.Combine(verovioDir, "verovio-source.txt")),
+            ReadOrNull(Path.Combine(verovioDir, ThirdPartyNotices.VerovioSourceFile)),
             ReadOrNull(Path.Combine(verovioDir, ThirdPartyNotices.VerovioNoticesFile))));
 
         var panel = new StackPanel { Spacing = 4, MaxWidth = 560 };
         var version = typeof(MainWindow).Assembly.GetName().Version;
         panel.Children.Add(new TextBlock
         {
-            Text = $"Piano Coach for Windows {version?.ToString(3)}",
+            Text = Strings.Format("AboutVersion", version?.ToString(3)),
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
         });
         panel.Children.Add(new TextBlock { Text = Copyright });
-        panel.Children.Add(new TextBlock { Text = "It uses these components:", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = Strings.Get("UsesComponents"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
         foreach (var c in ThirdPartyNotices.Components)
         {
             panel.Children.Add(new TextBlock
             {
-                Text = $"{c.Name} {c.Version}".TrimEnd() + " · " + c.License,
+                Text = $"{ThirdPartyNotices.NameText(c, Strings.Chinese)} {c.Version}".TrimEnd() + " · " + ThirdPartyNotices.LicenseText(c, Strings.Chinese),
                 Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 12, 0, 0),
             });
-            panel.Children.Add(new TextBlock { Text = c.Use, TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = ThirdPartyNotices.UseText(c, Strings.Chinese), TextWrapping = TextWrapping.Wrap });
             var links = new StackPanel { Orientation = Orientation.Horizontal };
-            links.Children.Add(new HyperlinkButton { Content = "Source", NavigateUri = new Uri(c.SourceUrl) });
+            links.Children.Add(new HyperlinkButton { Content = Strings.Get("Source"), NavigateUri = new Uri(c.SourceUrl) });
             if (c.LicenseUrl is not null)
             {
-                links.Children.Add(new HyperlinkButton { Content = "License", NavigateUri = new Uri(c.LicenseUrl) });
+                links.Children.Add(new HyperlinkButton { Content = Strings.Get("License"), NavigateUri = new Uri(c.LicenseUrl) });
             }
 
             if (c.Name == "Verovio")
             {
-                var open = new HyperlinkButton { Content = "License files in this app" };
+                var open = new HyperlinkButton { Content = Strings.Get("LicenseFiles") };
                 open.Click += (_, _) => Process.Start(new ProcessStartInfo("explorer.exe", $"\"{verovioDir}\"") { UseShellExecute = true });
                 links.Children.Add(open);
             }
@@ -2348,23 +2259,23 @@ public sealed partial class MainWindow : Window
                 panel.Children.Add(new TextBlock
                 {
                     Text = verovioSource is null
-                        ? "The Verovio source note (verovio-source.txt) is missing from this copy of the app."
-                        : "This copy: " + verovioSource,
+                        ? Strings.Format("VerovioSourceMissing", ThirdPartyNotices.VerovioSourceFile)
+                        : Strings.Format("ThisCopy", verovioSource),
                     TextWrapping = TextWrapping.Wrap,
                     IsTextSelectionEnabled = true,
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    Style = ThemeTokens.Style("PcSecondaryText"),
                 });
 
                 var notices = new Expander
                 {
-                    Header = "Notices of the components inside Verovio",
+                    Header = Strings.Get("VerovioNoticesHeader"),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Margin = new Thickness(0, 4, 0, 0),
                     Content = new TextBlock
                     {
                         Text = verovioNotices
-                            ?? $"The notices file ({ThirdPartyNotices.VerovioNoticesFile}) is missing from this copy of the app.",
+                            ?? Strings.Format("NoticesMissing", ThirdPartyNotices.VerovioNoticesFile),
                         TextWrapping = TextWrapping.Wrap,
                         IsTextSelectionEnabled = true,
                         FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
@@ -2382,7 +2293,7 @@ public sealed partial class MainWindow : Window
             var privates = Scores.Select(s => s.Piece).Where(p => p.Source == "private").ToList();
             var credits = new Expander
             {
-                Header = $"The {catalog.Pieces.Count} pieces of the song library" + (privates.Count > 0 ? $" and {privates.Count} private ones" : ""),
+                Header = Strings.Format("LibraryPiecesHeader", catalog.Pieces.Count) + (privates.Count > 0 ? Strings.Format("AndPrivate", privates.Count) : ""),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Margin = new Thickness(0, 12, 0, 0),
@@ -2402,10 +2313,18 @@ public sealed partial class MainWindow : Window
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = "About and open-source licenses",
+            Title = Strings.Get("AboutLicenses"),
             Content = new ScrollViewer { Content = panel, MaxHeight = 480 },
-            CloseButtonText = "Close",
+            CloseButtonText = Strings.Get("Close"),
             DefaultButton = ContentDialogButton.Close,
         }.ShowAsync();
     }
+
+    /// <summary>What could not be saved, for the close dialog: "This take", "This Play it back set" or "3 practices and drill sets".</summary>
+    private string UnsavedWhat(IReadOnlyList<PendingWrite> unsaved) => unsaved.Count > 1 ? Strings.Format("UnsavedMany", unsaved.Count)
+        : unsaved[0] is PendingDrillSave d ? Strings.Format("ThisSet", TrackOf(d.Store) is { } track ? Strings.Pick(track.Title, track.What) : Strings.Get("DrillWord"))
+        : unsaved[0] is PendingEarSave ? Strings.Format("ThisSet", Strings.Get("PlayItBack"))
+        : unsaved[0] is PendingIntervalSave ? Strings.Format("ThisSet", Strings.Get("IntervalsAndChords"))
+        : unsaved[0] is PendingSightSave ? Strings.Get("ThisSightExcerpt")
+        : unsaved[0] is PendingTakeSave ? Strings.Get("ThisTake") : Strings.Get("ThisPractice");
 }

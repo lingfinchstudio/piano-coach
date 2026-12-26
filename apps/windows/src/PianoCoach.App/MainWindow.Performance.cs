@@ -14,7 +14,7 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private const string PerformanceStopped = "The performance stopped. Nothing was saved.";
+    private static string PerformanceStopped => Strings.Get("NPerformanceStopped");
 
     private enum PerformStage
     {
@@ -221,7 +221,7 @@ public sealed partial class MainWindow
         PerformBegin.IsEnabled = false;
         if (await _metronome.OpenAsync() is { } problem)
         {
-            Show(InfoBarSeverity.Warning, "Metronome", problem);
+            Show(InfoBarSeverity.Warning, Strings.Get("Metronome"), problem);
         }
 
         if (!ReferenceEquals(_perf, perf) || perf.Stage != PerformStage.Ready || !ReferenceEquals(_tempo, tempo) || tempo.Started || _demo.Active || _selection.Loading)
@@ -324,10 +324,10 @@ public sealed partial class MainWindow
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = perf.Sight is null ? "End the performance?" : "End the excerpt?",
-            Content = "It will not be saved.",
-            PrimaryButtonText = "End",
-            CloseButtonText = "Keep playing",
+            Title = Strings.Get(perf.Sight is null ? "EndPerformanceTitle" : "EndExcerptTitle"),
+            Content = Strings.Get("WillNotBeSaved"),
+            PrimaryButtonText = Strings.Get("End"),
+            CloseButtonText = Strings.Get("KeepPlaying"),
             DefaultButton = ContentDialogButton.Close,
         };
         _perfDialog = dialog;
@@ -451,7 +451,7 @@ public sealed partial class MainWindow
             PracticeBack.Visibility = Shown(!running);
         }
 
-        ReportAgain.Content = !performing ? "再来一次 · Again" : _perf!.Sight is null ? "Perform again" : "Next excerpt";
+        ReportAgain.Content = !performing ? Strings.Get("Again") : _perf!.Sight is null ? Strings.Get("PerformAgain") : Strings.Get("NextExcerpt");
         var sight = performing && _perf!.Sight is not null;
         ReportListen.Visibility = Shown(sight && stage == PerformStage.Finished);
         SightMetronome.Visibility = Shown(sight && stage == PerformStage.Ready);
@@ -473,8 +473,8 @@ public sealed partial class MainWindow
         PerformLine.Text = sight ? SightLine(stage)
             : stage switch
             {
-                PerformStage.Reading => "Reading your settings for this piece…",
-                PerformStage.ReadFailed => "Your settings for this piece could not be read.",
+                PerformStage.Reading => Strings.Get("ReadingPieceSettings"),
+                PerformStage.ReadFailed => Strings.Get("PieceSettingsReadFailed"),
                 _ => PerformSetupText(),
             };
         PerformBegin.Visibility = Shown(stage is PerformStage.Reading or PerformStage.Ready);
@@ -485,18 +485,12 @@ public sealed partial class MainWindow
 
     /// <summary>"Level 2 · ♩ = 66 · look it over, then Begin", or why it cannot begin.</summary>
     private string SightLine(PerformStage? stage) =>
-        _sightReads.Failed ? "Your sight-reading could not be read."
-        : stage == PerformStage.Reading || _perf?.Sight is not { } excerpt ? "Making a new excerpt…"
-        : $"Level {excerpt.Level} · ♩ = {excerpt.TempoBpm} · look it over, then Begin";
+        _sightReads.Failed ? Strings.Get("NSightUnreadable")
+        : stage == PerformStage.Reading || _perf?.Sight is not { } excerpt ? Strings.Get("NMakingExcerpt")
+        : Strings.Format("NExcerptReady", excerpt.Level, excerpt.TempoBpm);
 
     /// <summary>"Whole piece · both hands · 90 % (♩ = 108)".</summary>
-    private string PerformSetupText()
-    {
-        var percent = _perf?.TempoPercent ?? 100;
-        return _tempo is { } tempo
-            ? $"Whole piece · both hands · {percent} % (♩ = {tempo.Bpm:0})"
-            : $"Whole piece · both hands · {percent} %";
-    }
+    private string PerformSetupText() => Reports.PerformSetup(_perf?.TempoPercent ?? 100, _tempo?.Bpm);
 
     /// <summary>Perform shows for library pieces, not scales, and works once the piece has loaded.</summary>
     private void SyncDetailPerform()
@@ -549,7 +543,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            Show(InfoBarSeverity.Error, "Could not read the takes of this piece", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NCouldNotReadPieceTakes"), ex.Message);
             return;
         }
 
@@ -561,13 +555,13 @@ public sealed partial class MainWindow
         if (take is null)
         {
             HistoryPlayTake.IsEnabled = false;
-            Show(InfoBarSeverity.Informational, "This take is no longer kept", "Its History entry stays.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NTakeNoLongerKept"), Strings.Get("NTakeNoLongerKeptBody"));
             return;
         }
 
         if (Scores.FirstOrDefault(s => ScoreIdOf(s) == entry.ScoreId) is not { } piece)
         {
-            Show(InfoBarSeverity.Informational, "The piece is no longer in the library", "Its take cannot be played without its score.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NPieceNotInLibrary"), Strings.Get("NPieceNotInLibraryBody"));
             return;
         }
 

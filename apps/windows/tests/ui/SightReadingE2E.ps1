@@ -155,11 +155,12 @@ $profiles = [ordered]@{
 }
 [IO.File]::WriteAllText((Join-Path $historyDir 'profiles.json'), ($profiles | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
 $env:PIANOCOACH_FAKE_PIANO = '1'
+$env:PIANOCOACH_LANG = 'en'  # the label checks below are English, whatever the machine's language
 $env:PIANOCOACH_DRILL_SEED = '1'
 $env:PIANOCOACH_SIGHT_FAIL_DRAW = '2' # the first Next excerpt cannot be drawn
 $env:PIANOCOACH_SIGHT_POOL = '2' # each level has only 2 excerpts, so step 6 runs out of unseen ones
 $env:PIANOCOACH_HISTORY_DIR = $historyDir
-$exhaustedText = "你已读完这一级的所有片段 · You've read every excerpt at this level."
+$exhaustedText = "You've read every excerpt at this level."
 $env:PIANOCOACH_SCORES_DIR = Join-Path $work 'scores'
 
 $proc = Start-Process -FilePath $App -PassThru

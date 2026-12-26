@@ -7,7 +7,7 @@ using PianoCoach.Score;
 
 namespace PianoCoach.App;
 
-/// <summary>设置 › Display (docs/ux.md): the app's theme (saved for the app) and this profile's score zoom.</summary>
+/// <summary>Settings › Display (docs/ux.md): the app's theme (saved for the app) and this profile's score zoom.</summary>
 public sealed partial class MainWindow
 {
     private static readonly ElementTheme[] Themes = [ElementTheme.Default, ElementTheme.Light, ElementTheme.Dark];
@@ -19,13 +19,13 @@ public sealed partial class MainWindow
     private void InitDisplay()
     {
         _syncingDisplay = true;
-        ThemeBox.ItemsSource = new[] { "跟随系统 · System", "浅色 · Light", "深色 · Dark" };
+        ThemeBox.ItemsSource = new[] { Strings.Get("ThemeSystem"), Strings.Get("ThemeLight"), Strings.Get("ThemeDark") };
         ZoomDefaultBox.ItemsSource = ScoreZoom.Steps.Select(s => $"{s}%").ToList();
         var (saved, problem) = LoadTheme(DisplayFile);
         if (problem is not null)
         {
-            Show(InfoBarSeverity.Warning, "Display settings could not be read",
-                $"The system theme is used ({problem}). Choosing a theme in Settings saves it again.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NDisplayReadFailed"),
+                Strings.Format("NDisplayReadFailedBody", problem));
         }
 
         var theme = TestTheme() ?? saved;
@@ -51,11 +51,11 @@ public sealed partial class MainWindow
             if (doc.RootElement.ValueKind != JsonValueKind.Object
                 || !doc.RootElement.TryGetProperty("theme", out var t) || t.ValueKind != JsonValueKind.String)
             {
-                return (ElementTheme.Default, "it has no theme");
+                return (ElementTheme.Default, Strings.Get("NThemeMissing"));
             }
 
             var i = Array.IndexOf(ThemeNames, t.GetString());
-            return i >= 0 ? (Themes[i], null) : (ElementTheme.Default, $"unknown theme \"{t.GetString()}\"");
+            return i >= 0 ? (Themes[i], null) : (ElementTheme.Default, Strings.Format("NThemeUnknown", t.GetString()));
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -103,7 +103,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Warning, "Display settings not saved", $"They apply now but could not be remembered: {ex.Message}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NDisplayNotSaved"), Strings.Format("NAppliedNotRemembered", ex.Message));
         }
     }
 

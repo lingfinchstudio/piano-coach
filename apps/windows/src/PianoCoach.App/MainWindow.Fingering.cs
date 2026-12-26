@@ -42,8 +42,8 @@ public sealed partial class MainWindow
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
                     _fingerMarks = FingerMarks.Empty();
-                    Show(InfoBarSeverity.Warning, "Your fingering could not be read",
-                        $"Suggested and printed fingering is shown ({ex.Message}). Setting a finger saves your fingering again.");
+                    Show(InfoBarSeverity.Warning, Strings.Get("NFingeringReadFailed"),
+                        Strings.Format("NFingeringReadFailedBody", ex.Message));
                 }
             }
 
@@ -56,7 +56,7 @@ public sealed partial class MainWindow
     private void InitFingering()
     {
         _fingering = LoadFingering(DisplayFile);
-        FingeringBox.ItemsSource = new[] { "关 · Off", "关键音 · Key notes", "全部 · All" };
+        FingeringBox.ItemsSource = new[] { Strings.Get("FingeringOff"), Strings.Get("FingeringKeyNotes"), Strings.Get("FingeringAll") };
         ShowFingeringChoice();
         FingeringBox.SelectionChanged += (_, _) => SetFingering((FingeringDisplay)Math.Max(0, FingeringBox.SelectedIndex));
         foreach (var (item, i) in FingeringItems.Select((item, i) => (item, i)))
@@ -256,7 +256,7 @@ public sealed partial class MainWindow
 
         var marked = Marks.Of(piece).TryGetValue(note.Index, out var mark) && mark.Pitch == note.Pitch;
         var menu = new MenuFlyout();
-        menu.Items.Add(new MenuFlyoutItem { Text = $"Finger for {note.Pitch}", IsEnabled = false });
+        menu.Items.Add(new MenuFlyoutItem { Text = Strings.Format("FingerFor", note.Pitch), IsEnabled = false });
         for (var f = 1; f <= 5; f++)
         {
             var finger = f;
@@ -267,10 +267,10 @@ public sealed partial class MainWindow
         }
 
         menu.Items.Add(new MenuFlyoutSeparator());
-        var none = new MenuFlyoutItem { Text = "No finger", IsEnabled = note.Shown is not null };
+        var none = new MenuFlyoutItem { Text = Strings.Get("NoFinger"), IsEnabled = note.Shown is not null };
         none.Click += (_, _) => SetFinger(piece, note.Index, note.Pitch, 0);
         menu.Items.Add(none);
-        var reset = new MenuFlyoutItem { Text = "Use the score's or suggested finger", IsEnabled = marked };
+        var reset = new MenuFlyoutItem { Text = Strings.Get("UseSuggestedFinger"), IsEnabled = marked };
         reset.Click += (_, _) => SetFinger(piece, note.Index, note.Pitch, null);
         menu.Items.Add(reset);
         menu.ShowAt(Score, new FlyoutShowOptions { Position = Score.PickedAt });
@@ -285,7 +285,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Warning, "Fingering not saved", $"It is shown now but could not be remembered: {ex.Message}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NFingeringNotSaved"), Strings.Format("NShownNotRemembered", ex.Message));
         }
 
         _ = RedrawFingeringAsync();

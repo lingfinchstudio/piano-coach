@@ -22,10 +22,14 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private const string ProofReadTitle = "Check the score against the original";
-    private const string ProofReadText =
-        "Recognition from an image (OMR) makes mistakes: wrong pitches or rhythms, missed accidentals, ties, voices or repeats. " +
-        "Proof-read it before practising. Fix mistakes from the arrow of Import…: Edit in MuseScore, or Fix recognition in Audiveris.";
+    private static string ProofReadTitle => Strings.Get("ProofReadTitle");
+
+    private static string ProofReadText => Strings.Get("ProofReadText");
+
+    // The editors' own (English) menu paths, named in the notices that send the user there.
+    private const string MuseScoreExportMenu = "File ▸ Export ▸ MusicXML";
+    private const string AudiverisExportMenu = "Book ▸ Export book";
+    private const string AudiverisSaveMenu = "Book ▸ Save book";
 
     private static readonly string[] OmrTypes = [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".pdf"];
 
@@ -172,19 +176,18 @@ public sealed partial class MainWindow
     /// <summary>After a recognised score is added: compare it with the original, with the ways to fix it at hand.</summary>
     private void ShowProofReadNotice()
     {
-        Show(InfoBarSeverity.Warning, ProofReadTitle,
-            "Recognition from an image can miss or misread notes. Compare the score with the original before practising.");
+        Show(InfoBarSeverity.Warning, ProofReadTitle, Strings.Get("ProofReadShort"));
         var fix = new MenuFlyout();
-        var edit = new MenuFlyoutItem { Text = "Edit in MuseScore" };
+        var edit = new MenuFlyoutItem { Text = Strings.Get("EditInMuseScore") };
         edit.Click += OnEditInMuseScore;
-        var audiveris = new MenuFlyoutItem { Text = "Fix recognition in Audiveris" };
+        var audiveris = new MenuFlyoutItem { Text = Strings.Get("FixInAudiveris") };
         audiveris.Click += OnFixInAudiveris;
-        var again = new MenuFlyoutItem { Text = "Import again from image/PDF…" };
+        var again = new MenuFlyoutItem { Text = Strings.Get("ImportAgainImage") };
         again.Click += OnOmrImport;
         fix.Items.Add(edit);
         fix.Items.Add(audiveris);
         fix.Items.Add(again);
-        Notice.ActionButton = new DropDownButton { Content = "Fix", Flyout = fix };
+        Notice.ActionButton = new DropDownButton { Content = Strings.Get("FixWord"), Flyout = fix };
     }
 
     /// <summary>
@@ -195,13 +198,13 @@ public sealed partial class MainWindow
     /// </summary>
     private async Task<Recognition> RecogniseAsync(ScoreLoader loader, string source, string name, string work)
     {
-        var status = new TextBlock { Text = "Starting Audiveris…", TextWrapping = TextWrapping.Wrap };
+        var status = new TextBlock { Text = Strings.Get("StartingAudiveris"), TextWrapping = TextWrapping.Wrap };
         var bar = new ProgressBar { Minimum = 0, Maximum = 1, IsIndeterminate = true };
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = $"Reading \"{name}\"",
+            Title = Strings.Format("ReadingName", name),
             Content = new StackPanel
             {
                 Spacing = 12,
@@ -210,18 +213,18 @@ public sealed partial class MainWindow
                 {
                     status,
                     bar,
-                    new TextBlock { Text = "Audiveris takes about 40 seconds per page.", Opacity = 0.7, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = Strings.Get("AudiverisTime"), Style = ThemeTokens.Style("PcSecondaryText"), TextWrapping = TextWrapping.Wrap },
                 },
             },
-            CloseButtonText = "Cancel",
+            CloseButtonText = Strings.Get("Cancel"),
         };
         using var cancel = new CancellationTokenSource();
         var progress = new Progress<OmrProgress>(p =>
         {
             bar.IsIndeterminate = p.Fraction <= 0;
             bar.Value = p.Fraction;
-            var page = p.Sheets > 1 ? $"page {p.Sheet} of {p.Sheets}, " : "";
-            status.Text = $"Recognising: {page}{StepName(p.Step)} ({p.Fraction:P0})";
+            var page = p.Sheets > 1 ? Strings.Format("OmrPage", p.Sheet, p.Sheets) : "";
+            status.Text = Strings.Format("Recognising", page, StepName(p.Step), p.Fraction);
         });
         var run = RunAsync();
         var shown = dialog.ShowAsync().AsTask();
@@ -280,7 +283,7 @@ public sealed partial class MainWindow
                 // A step that ran out of time often finishes on a second run (a warm Java, a less busy computer); give it longer, once.
                 limit = OmrResolution.LongerStepTimeout(limit);
                 bar.IsIndeterminate = true;
-                status.Text = $"Audiveris ran out of time at step {result.TimedOut?.Step ?? "?"}: reading again, allowing {limit / 60.0:0.#} minutes per step…";
+                status.Text = Strings.Format("OmrTimedOut", result.TimedOut?.Step ?? "?", limit / 60.0);
                 ClearOutputs(work);
                 result = await OmrRunner.RunAsync(OmrScript, image, work, progress, cancel: cancel.Token, stepTimeout: limit);
             }
@@ -293,11 +296,11 @@ public sealed partial class MainWindow
             var (scores, problems, repairs) = await ReadOutputsAsync(NewScoreLoad(loader), result);
             if (scores.Count == 0)
             {
-                return new Recognition(result with { Ok = false, Code = "no-output", Message = "Audiveris produced no score with notes to practise.", Errors = [.. result.Errors, .. problems] }, enlarged, [], [], []);
+                return new Recognition(result with { Ok = false, Code = "no-output", Message = Strings.Get("OmrNoScore"), Errors = [.. result.Errors, .. problems] }, enlarged, [], [], []);
             }
 
             // A poor image can be read "successfully" into a fragment of the piece; that is not added as the piece.
-            status.Text = "Checking the recognised score against the page…";
+            status.Text = Strings.Get("CheckingRecognised");
             var staves = await CountStavesAsync(image, cancel.Token);
             var systems = OmrCompleteness.AudiverisSystems(ReadLog(result.Log));
             return OmrCompleteness.Incomplete(staves, systems, scores.Select(s => s.Text)) is { } why
@@ -323,8 +326,8 @@ public sealed partial class MainWindow
     private static bool IsPdf(string path) => string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase);
 
     private static string IncompleteMessage(Enlarged? enlarged) => enlarged is not null
-        ? "This image's resolution is too low to recognise reliably, so it was not added. Please use a clearer image (a scan or PDF at 300 dpi)."
-        : "Audiveris recognised only part of the score, so it was not added. Please use a clearer image (a scan or PDF at 300 dpi).";
+        ? Strings.Get("NOmrLowResolutionBody")
+        : Strings.Get("NOmrIncompleteBody");
 
     private static string ReadLog(string? log)
     {
@@ -467,7 +470,7 @@ public sealed partial class MainWindow
         var path = Path.Combine(dir, Path.GetFileNameWithoutExtension(source) + ".tif");
         try
         {
-            report("Preparing the PDF pages…");
+            report(Strings.Get("NPreparingPdf"));
             var pdf = await PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(source));
             if (pdf.PageCount == 0)
             {
@@ -483,7 +486,7 @@ public sealed partial class MainWindow
                 for (uint i = 0; i < pdf.PageCount; i++)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    report(pdf.PageCount > 1 ? $"Preparing page {i + 1} of {pdf.PageCount}…" : "Preparing the page…");
+                    report(pdf.PageCount > 1 ? Strings.Format("NPreparingPageOf", i + 1, pdf.PageCount) : Strings.Get("NPreparingPage"));
                     using var page = pdf.GetPage(i);
 
                     // Size is in device-independent pixels, 96 per inch.
@@ -580,7 +583,7 @@ public sealed partial class MainWindow
             double? interline = reported;
             if (interline is null)
             {
-                report("Checking the image resolution…");
+                report(Strings.Get("NCheckingResolution"));
                 var pixels = await Pixels(decoder, new BitmapTransform());
                 interline = await Task.Run(() => OmrResolution.EstimateInterline(Gray(pixels), width, height), cancel);
             }
@@ -593,8 +596,8 @@ public sealed partial class MainWindow
 
             var (toWidth, toHeight) = OmrResolution.Scaled(width, height, factor);
             report(darken
-                ? "Audiveris could not find the staves: darkening the faint staff lines and reading the image again…"
-                : $"The staff lines are about {interline:0} pixels apart: enlarging the image to {toWidth} × {toHeight} pixels so Audiveris can read it…");
+                ? Strings.Get("NDarkening")
+                : Strings.Format("NEnlarging", interline, toWidth, toHeight));
             var scaled = await Pixels(decoder, new BitmapTransform
             {
                 ScaledWidth = (uint)toWidth,
@@ -666,15 +669,15 @@ public sealed partial class MainWindow
 
     private static string StepName(string step) => step switch
     {
-        "START" or "LOAD" => "loading",
-        "BINARY" or "SCALE" or "GRID" => "finding staves",
-        "HEADERS" => "reading clefs and keys",
-        "STEM_SEEDS" or "BEAMS" or "LEDGERS" or "HEADS" or "STEMS" or "REDUCTION" or "CUE_BEAMS" => "finding notes",
-        "TEXTS" => "reading text",
-        "MEASURES" or "CHORDS" or "CURVES" or "SYMBOLS" or "LINKS" => "reading measures and symbols",
-        "RHYTHMS" => "checking rhythms",
-        "PAGE" => "finishing the page",
-        "EXPORT" => "writing MusicXML",
+        "START" or "LOAD" => Strings.Get("OmrStepLoading"),
+        "BINARY" or "SCALE" or "GRID" => Strings.Get("OmrStepStaves"),
+        "HEADERS" => Strings.Get("OmrStepClefs"),
+        "STEM_SEEDS" or "BEAMS" or "LEDGERS" or "HEADS" or "STEMS" or "REDUCTION" or "CUE_BEAMS" => Strings.Get("OmrStepNotes"),
+        "TEXTS" => Strings.Get("OmrStepText"),
+        "MEASURES" or "CHORDS" or "CURVES" or "SYMBOLS" or "LINKS" => Strings.Get("OmrStepMeasures"),
+        "RHYTHMS" => Strings.Get("OmrStepRhythms"),
+        "PAGE" => Strings.Get("OmrStepPage"),
+        "EXPORT" => Strings.Get("OmrStepExport"),
         _ => step.ToLowerInvariant(),
     };
 
@@ -689,7 +692,7 @@ public sealed partial class MainWindow
         var repairs = new List<string>();
         foreach (var output in result.Outputs)
         {
-            var label = output.Movement > 0 ? $"Movement {output.Movement}" : "The score";
+            var label = Reports.OmrPart(output.Movement);
             try
             {
                 var text = await Task.Run(() => ScoreImport.MusicXml(File.ReadAllBytes(output.Path)));
@@ -704,7 +707,7 @@ public sealed partial class MainWindow
                     }
                     catch (UnsupportedScoreException ex) when (ex.OrphanVolta is { } v && left.Count < OmrRepair.MaxRepairs)
                     {
-                        left.Add(ex.Message.Split(':')[0]);
+                        left.Add(ex.Message.Split(':')[0].Replace("Measure ", "", StringComparison.Ordinal));
                         var (first, last) = v;
                         var from = text;
                         text = await Task.Run(() => OmrRepair.WithoutEndings(from, first, last));
@@ -716,18 +719,18 @@ public sealed partial class MainWindow
                     scores.Add((output, text));
                     if (left.Count > 0)
                     {
-                        var where = string.Join(", ", left).ToLowerInvariant();
-                        repairs.Add($"{label}: a 1st/2nd-ending bracket was read at {where} without a repeat sign; it was left out, so those measures play once.");
+                        var where = Reports.Measures(left);
+                        repairs.Add(Strings.Format("NEndingLeftOut", label, where));
                     }
                 }
                 else
                 {
-                    problems.Add($"{label} has no notes to practise.");
+                    problems.Add(Strings.Format("NNoNotesToPractise", label));
                 }
             }
             catch (Exception ex) when (ex is ScoreImportException or FormatException or IOException or UnauthorizedAccessException)
             {
-                problems.Add($"{label} could not be read: {ex.Message}");
+                problems.Add(Strings.Format("NLabelNotRead", label, ex.Message));
             }
         }
 
@@ -738,52 +741,53 @@ public sealed partial class MainWindow
     {
         var title = result.Code switch
         {
-            "audiveris-missing" => "Install Audiveris to read images",
-            OmrResult.PythonMissing => "Install Python to read images",
-            OmrResult.LowResolution => "The image resolution is too low",
-            OmrResult.Incomplete when enlarged is not null => "The image resolution is too low",
-            OmrResult.Incomplete => "Only part of the score was recognised",
-            OmrResult.StepTimeout => "Audiveris ran out of time",
-            _ => $"Could not read \"{name}\"",
+            "audiveris-missing" => Strings.Get("NOmrInstallAudiveris"),
+            OmrResult.PythonMissing => Strings.Get("NOmrInstallPython"),
+            OmrResult.LowResolution => Strings.Get("NOmrLowResolution"),
+            OmrResult.Incomplete when enlarged is not null => Strings.Get("NOmrLowResolution"),
+            OmrResult.Incomplete => Strings.Get("NOmrIncomplete"),
+            OmrResult.StepTimeout => Strings.Get("NOmrTimeout"),
+            _ => Strings.Format("NCouldNotReadName", name),
         };
         var panel = new StackPanel { Spacing = 8, MaxWidth = 520 };
-        panel.Children.Add(new TextBlock { Text = result.Message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        panel.Children.Add(new TextBlock { Text = Strings.Message(result.Message), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
         if (result is { Code: OmrResult.StepTimeout, TimedOut: { } late })
         {
             panel.Children.Add(new TextBlock
             {
-                Text = $"It was read twice, the second time allowing {late.Seconds / 60.0:0.#} minutes per step. Try again when the computer is less busy, or import fewer pages at a time.",
+                Text = Strings.Format("ReadTwice", late.Seconds / 60.0),
                 TextWrapping = TextWrapping.Wrap,
             });
         }
         if (enlarged is not null)
         {
-            var still = result.Code == OmrResult.LowResolution ? " Even so, the staff lines are too close together." : "";
+            var still = result.Code == OmrResult.LowResolution ? Strings.Get("StaffTooClose") : "";
             panel.Children.Add(new TextBlock
             {
-                Text = $"\"{name}\" is {enlarged.Width} × {enlarged.Height} pixels; it was enlarged to {enlarged.ToWidth} × {enlarged.ToHeight}{(enlarged.Darkened ? ", with its faint lines darkened," : "")} before reading.{still}",
+                Text = Strings.Format("Enlarged", name, enlarged.Width, enlarged.Height, enlarged.ToWidth, enlarged.ToHeight,
+                    enlarged.Darkened ? Strings.Get("FaintDarkened") : "", still),
                 TextWrapping = TextWrapping.Wrap,
             });
         }
 
         foreach (var error in result.Errors.Where(er => !result.Message.Contains(er, StringComparison.Ordinal)).Take(8))
         {
-            panel.Children.Add(new TextBlock { Text = "• " + error, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+            panel.Children.Add(new TextBlock { Text = "• " + Strings.Message(error), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
         }
 
         if (result.Code is "failed" or "no-output" or OmrResult.LowResolution or OmrResult.Incomplete)
         {
             panel.Children.Add(new TextBlock
             {
-                Text = "Audiveris reads printed sheet music (not handwriting). Use a sharp, straight scan or PDF at 300 dpi, under 20 megapixels per page.",
+                Text = Strings.Get("OmrAdvice"),
                 TextWrapping = TextWrapping.Wrap,
-                Opacity = 0.8,
+                Style = ThemeTokens.Style("PcSecondaryText"),
             });
         }
 
         if (result.Log is { } log)
         {
-            panel.Children.Add(new TextBlock { Text = $"Audiveris log (kept with the last {OmrLogs.Keep} failed recognitions): {log}", TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Opacity = 0.7 });
+            panel.Children.Add(new TextBlock { Text = Strings.Format("OmrLog", OmrLogs.Keep, log), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Style = ThemeTokens.Style("PcSecondaryText") });
         }
 
         await new ContentDialog
@@ -792,7 +796,7 @@ public sealed partial class MainWindow
             RequestedTheme = Root.RequestedTheme,
             Title = title,
             Content = new ScrollViewer { Content = panel, MaxHeight = 420 },
-            CloseButtonText = "OK",
+            CloseButtonText = Strings.Get("OkButton"),
         }.ShowAsync();
     }
 
@@ -802,9 +806,9 @@ public sealed partial class MainWindow
         var stem = Path.GetFileNameWithoutExtension(original.Name);
         var panel = new StackPanel { Spacing = 10, Width = 520 };
         panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Title = ProofReadTitle, Message = ProofReadText });
-        var pages = result.Sheets > 0 ? $"{result.Sheets} page(s)" : "the file";
-        var movements = scores.Count == 1 ? "one score" : $"{scores.Count} scores (one per movement)";
-        panel.Children.Add(new TextBlock { Text = $"Audiveris read {pages} into {movements}.", TextWrapping = TextWrapping.Wrap });
+        var pages = result.Sheets > 0 ? Strings.Format("PagesCount", result.Sheets) : Strings.Get("TheFile");
+        var movements = scores.Count == 1 ? Strings.Get("OneScore") : Strings.Format("ScoresPerMovement", scores.Count);
+        panel.Children.Add(new TextBlock { Text = Strings.Format("AudiverisRead", pages, movements), TextWrapping = TextWrapping.Wrap });
         if (problems.Count > 0)
         {
             panel.Children.Add(new InfoBar
@@ -812,8 +816,8 @@ public sealed partial class MainWindow
                 IsOpen = true,
                 IsClosable = false,
                 Severity = InfoBarSeverity.Error,
-                Title = "Some of it could not be read",
-                Message = string.Join("\n", problems.Take(6)),
+                Title = Strings.Get("SomeNotRead"),
+                Message = string.Join("\n", problems.Take(6).Select(Strings.Message)),
             });
         }
 
@@ -824,20 +828,20 @@ public sealed partial class MainWindow
                 IsOpen = true,
                 IsClosable = false,
                 Severity = InfoBarSeverity.Warning,
-                Title = "Changed after reading",
+                Title = Strings.Get("ChangedAfterReading"),
                 Message = string.Join("\n", repairs.Take(6)),
             });
         }
 
         if (result.Warnings.Count > 0)
         {
-            panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational, Message = string.Join("\n", result.Warnings.Take(4)) });
+            panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational, Message = string.Join("\n", result.Warnings.Take(4).Select(Strings.Message)) });
         }
 
         var form = new ImportForm(stem, ScoreFacts.Read(scores[0].Text).Composer);
         form.AddTo(panel);
 
-        var saveAs = new Button { Content = "Save MusicXML as…" };
+        var saveAs = new Button { Content = Strings.Get("SaveMusicXmlAs") };
         saveAs.Click += async (_, _) =>
         {
             foreach (var (output, text) in scores)
@@ -852,8 +856,8 @@ public sealed partial class MainWindow
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { saveAs } };
         if (result.Book is { } book)
         {
-            var fix = new Button { Content = "Open in Audiveris…" };
-            ToolTipService.SetToolTip(fix, "Fix the recognition in the Audiveris editor first. After you add the score, Piano Coach re-imports it whenever you export from Audiveris again.");
+            var fix = new Button { Content = Strings.Get("OpenInAudiveris") };
+            ToolTipService.SetToolTip(fix, Strings.Get("OpenInAudiverisTip"));
             fix.Click += (_, _) => LaunchAudiveris(book, result.Audiveris);
             row.Children.Add(fix);
         }
@@ -863,10 +867,10 @@ public sealed partial class MainWindow
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = "Recognised score",
+            Title = Strings.Get("RecognisedScore"),
             Content = new ScrollViewer { Content = panel, MaxHeight = 560 },
-            PrimaryButtonText = "Add to my scores",
-            CloseButtonText = "Discard",
+            PrimaryButtonText = Strings.Get("AddToMyScores"),
+            CloseButtonText = Strings.Get("Discard"),
             DefaultButton = ContentDialogButton.Primary,
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
@@ -903,7 +907,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, "Could not add the score", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NCouldNotAddScore"), ex.Message);
         }
 
         return first;
@@ -923,12 +927,12 @@ public sealed partial class MainWindow
         try
         {
             await FileIO.WriteTextAsync(target, text, Windows.Storage.Streams.UnicodeEncoding.Utf8);
-            Show(InfoBarSeverity.Success, "Saved", target.Path);
+            Show(InfoBarSeverity.Success, Strings.Get("NSaved"), target.Path);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, $"Could not save \"{target.Name}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotSaveName", target.Name), ex.Message);
             return false;
         }
     }
@@ -947,7 +951,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, $"Could not read \"{entry.Title}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotReadName", entry.Title), ex.Message);
         }
     }
 
@@ -960,14 +964,14 @@ public sealed partial class MainWindow
 
         if (ExternalEditors.FindMuseScore() is not { } museScore)
         {
-            Show(InfoBarSeverity.Warning, "MuseScore is not installed", ExternalEditors.MuseScoreHint);
+            Show(InfoBarSeverity.Warning, Strings.Get("NMuseScoreMissing"), ExternalEditors.MuseScoreHint);
             return;
         }
 
         if (Launch(museScore, entry.Path))
         {
-            Show(InfoBarSeverity.Informational, "Editing in MuseScore",
-                $"When you are done, use File ▸ Export ▸ MusicXML (uncompressed .musicxml) and replace {entry.Path}. Piano Coach reloads it and keeps your place.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NEditingInMuseScore"),
+                Strings.Format("NEditingInMuseScoreBody", entry.Path, MuseScoreExportMenu));
         }
     }
 
@@ -981,8 +985,8 @@ public sealed partial class MainWindow
         var meta = ScoreMeta.Load(entry.Path);
         if (meta?.Book is not { } book || !File.Exists(book))
         {
-            Show(InfoBarSeverity.Warning, "No Audiveris project for this score",
-                "Only scores imported from an image or PDF (with From image/PDF…) can be fixed in Audiveris. Use Edit in MuseScore instead.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NNoAudiverisProject"),
+                Strings.Get("NNoAudiverisProjectBody"));
             return;
         }
 
@@ -993,14 +997,14 @@ public sealed partial class MainWindow
     {
         if (ExternalEditors.FindAudiveris(known) is not { } audiveris)
         {
-            Show(InfoBarSeverity.Warning, "Audiveris is not installed", ExternalEditors.AudiverisHint);
+            Show(InfoBarSeverity.Warning, Strings.Get("NAudiverisMissing"), ExternalEditors.AudiverisHint);
             return;
         }
 
         if (Launch(audiveris, book))
         {
-            Show(InfoBarSeverity.Informational, "Fixing in Audiveris",
-                "Correct the wrong symbols, then Book ▸ Export book to write the MusicXML again (same folder and name) and Book ▸ Save book. Piano Coach re-imports it and keeps your place.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NFixingInAudiveris"),
+                Strings.Format("NFixingInAudiverisBody", AudiverisExportMenu, AudiverisSaveMenu));
         }
     }
 
@@ -1015,7 +1019,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
-            Show(InfoBarSeverity.Error, $"Could not start {Path.GetFileNameWithoutExtension(program)}", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotStart", Path.GetFileNameWithoutExtension(program)), ex.Message);
             return false;
         }
     }
@@ -1043,7 +1047,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Warning, "Changes made in other programs will not reload automatically", ex.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NNoAutoReload"), ex.Message);
         }
     }
 
@@ -1063,7 +1067,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is ScoreImportException or IOException or UnauthorizedAccessException)
         {
-            OnUi("Re-import", () => Show(InfoBarSeverity.Warning, "Could not re-import from Audiveris", ex.Message));
+            OnUi("Re-import", () => Show(InfoBarSeverity.Warning, Strings.Get("NCouldNotReimport"), ex.Message));
         }
     }
 
@@ -1092,7 +1096,7 @@ public sealed partial class MainWindow
 
             if (quick.Dirty)
             {
-                Show(InfoBarSeverity.Warning, $"\"{entry.Title}\" changed in another program", "Your unsaved quick fixes are kept; saving them replaces that change.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NChangedElsewhere", entry.Title), Strings.Get("NChangedElsewhereBody"));
                 return;
             }
 
@@ -1112,7 +1116,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is ScoreImportException or FormatException or ObjectDisposedException)
         {
-            Show(InfoBarSeverity.Warning, $"\"{entry.Title}\" changed but could not be read", $"{ex.Message} The previous version stays loaded.");
+            Show(InfoBarSeverity.Warning, Strings.Format("NChangedUnreadable", entry.Title), Strings.Format("NChangedUnreadableBody", ex.Message));
             return;
         }
 
@@ -1128,7 +1132,7 @@ public sealed partial class MainWindow
         }
 
         CommitScore(doc, place);
-        Show(InfoBarSeverity.Success, $"Reloaded \"{entry.Title}\"", "The score changed on disk. Your section and place are kept.");
+        Show(InfoBarSeverity.Success, Strings.Format("NReloadedName", entry.Title), Strings.Get("NReloadedBody"));
     }
 
     private static void TryDeleteDirectory(string dir)
@@ -1147,22 +1151,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>What the file says, above the import form: "4/4 · C major · 16 measures · 1:04 at 60 BPM".</summary>
-    private static string ImportFactsText(ScoreFacts facts)
-    {
-        var parts = new List<string> { facts.Metre };
-        if (facts.Key.Length > 0)
-        {
-            parts.Add(facts.Key);
-        }
-
-        if (facts.Measures > 0)
-        {
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{facts.Measures} measures"));
-            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{facts.DurationSeconds / 60}:{facts.DurationSeconds % 60:00} at {facts.Tempo:0.#} BPM"));
-        }
-
-        return string.Join(" · ", parts);
-    }
+    private static string ImportFactsText(ScoreFacts facts) =>
+        Reports.ImportFacts(facts.Metre, facts.Key, facts.Measures, facts.DurationSeconds, facts.Tempo);
 
     /// <summary>
     /// The library details asked for on import (docs/ux.md): both titles, composer, level and tags. A prefilled title or
@@ -1170,18 +1160,18 @@ public sealed partial class MainWindow
     /// </summary>
     private sealed class ImportForm
     {
-        private readonly TextBox _zh = new() { Header = "中文标题 · Chinese title", PlaceholderText = "小星星" };
-        private readonly TextBox _en = new() { Header = "English title" };
-        private readonly TextBox _composerZh = new() { Header = "作曲 · Composer (Chinese)" };
-        private readonly TextBox _composerEn = new() { Header = "Composer", PlaceholderText = "Traditional" };
-        private readonly ComboBox _level = new() { Header = "Level", MinWidth = 160 };
-        private readonly TextBox _tags = new() { Header = "Tags", PlaceholderText = "folk, hands-together", MinWidth = 340 };
+        private readonly TextBox _zh = new() { Header = Strings.Get("ChineseTitle"), PlaceholderText = "小星星" };
+        private readonly TextBox _en = new() { Header = Strings.Get("EnglishTitle") };
+        private readonly TextBox _composerZh = new() { Header = Strings.Get("ComposerChinese") };
+        private readonly TextBox _composerEn = new() { Header = Strings.Get("Composer"), PlaceholderText = "Traditional" };
+        private readonly ComboBox _level = new() { Header = Strings.Get("Level"), MinWidth = 160 };
+        private readonly TextBox _tags = new() { Header = Strings.Get("Tags"), PlaceholderText = "folk, hands-together", MinWidth = 340 };
 
         public ImportForm(string title, string composer)
         {
             Fill(_zh, _en, title);
             Fill(_composerZh, _composerEn, composer);
-            _level.Items.Add("未分级 · Unrated");
+            _level.Items.Add(Strings.Get("Unrated"));
             for (var l = 1; l <= 6; l++)
             {
                 _level.Items.Add(string.Create(CultureInfo.InvariantCulture, $"{l}"));

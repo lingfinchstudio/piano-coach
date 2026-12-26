@@ -18,10 +18,10 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private const string SightStopped = "The excerpt stopped. Nothing was saved.";
+    private static string SightStopped => Strings.Get("NSightStopped");
 
-    private static readonly Color SightWrongColor = Color.FromArgb(255, 0xC4, 0x2B, 0x1C);
-    private static readonly Color SightMissedColor = Color.FromArgb(255, 0xE0, 0x6C, 0x00);
+    private static Color SightWrongColor => ThemeTokens.Fixed("PcScoreErrInkColor");
+    private static Color SightMissedColor => ThemeTokens.Fixed("PcScoreTimingColor");
 
     private readonly Dictionary<string, SightStore> _sightStores = [];
     private readonly SightReads _sightReads = new();
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
 
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "Your sight-reading could not be read", $"It was kept as {aside} in {HistoryDir}.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NSightReadFailed"), Strings.Format("NItKeptAs", aside, HistoryDir));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
             }
 
             _log.Info($"Sight-reading could not be read: {ex.Message}");
-            ShowReadFailed("Your sight-reading could not be read", ex.Message, () => RetrySightRead(p), "Your excerpts are kept; try again in a moment.");
+            ShowReadFailed(Strings.Get("NSightReadFailed"), ex.Message, () => RetrySightRead(p), Strings.Get("NExcerptsKeptRetry"));
             if (_perf is { Sight: not null, Stage: not PerformStage.Running } open)
             {
                 open.Stage = PerformStage.ReadFailed; // the screen shows the notice with Try again and Back
@@ -147,12 +147,13 @@ public sealed partial class MainWindow
     {
         var records = SightSaved;
         var card = _sightReads.Card(records);
-        SightHome.Text = card.Text;
+        SightHome.Text = Reports.SightCard(_sightReads, records);
         SightStart.IsEnabled = card.StartEnabled && _loader is not null;
         SightRetry.Visibility = Shown(card.RetryShown);
         SightRetry.IsEnabled = card.RetryEnabled;
-        SightRecords.Text = records.Count == 0 ? "No excerpts yet."
-            : string.Join("\n", records.OrderByDescending(r => r.FinishedAt).Take(20).Select(SightLevels.Line));
+        SightRecords.Text = records.Count == 0 ? Strings.Get("NoExcerptsYet")
+            : string.Join("\n", records.OrderByDescending(r => r.FinishedAt).Take(20)
+                .Select(r => Strings.Format("SightRecordLine", r.FinishedAt.ToLocalTime(), r.Level, Stars.Text(r.Stars), r.Percent)));
     }
 
     // ---- The screen ----
@@ -213,7 +214,7 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is FormatException or ObjectDisposedException or InvalidOperationException)
         {
             _log.Info($"Sight-reading excerpt could not be drawn: {ex.Message}");
-            Show(InfoBarSeverity.Warning, "The excerpt cannot be drawn", ex.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NExcerptNotDrawn"), ex.Message);
             RestoreAfterDraw(perf, before, draw);
             return;
         }
@@ -357,7 +358,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            Show(InfoBarSeverity.Warning, "The metronome setting was not saved", ex.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NMetronomeNotSaved"), ex.Message);
         }
     }
 
@@ -367,17 +368,17 @@ public sealed partial class MainWindow
     /// </summary>
     private void ShowSightExhausted(PerformState? perf, Profile p)
     {
-        Show(InfoBarSeverity.Informational, "你已读完这一级的所有片段 · You've read every excerpt at this level.", "");
-        var over = new Button { Content = "重新开始 · Start over" };
+        Show(InfoBarSeverity.Informational, Strings.Get("SightExhausted"), "");
+        var over = new Button { Content = Strings.Get("StartOver") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(over, "SightStartOver");
         over.Click += (_, _) => _ = SightStartOverAsync(perf, p);
-        var change = new Button { Content = "换一级 · Change level" };
+        var change = new Button { Content = Strings.Get("ChangeLevel") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(change, "SightChangeLevel");
         var levels = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Visibility = Visibility.Collapsed };
         for (var n = 1; n <= 6; n++)
         {
             var level = n;
-            var pick = new Button { Content = string.Create(CultureInfo.InvariantCulture, $"第 {level} 级 · Level {level}") };
+            var pick = new Button { Content = Strings.Format("LevelNumber", level) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(pick, string.Create(CultureInfo.InvariantCulture, $"SightLevel-{level}"));
             pick.Click += (_, _) => _ = SightChooseLevelAsync(perf, p, level);
             levels.Children.Add(pick);
@@ -389,10 +390,10 @@ public sealed partial class MainWindow
     }
 
     private Task SightStartOverAsync(PerformState? perf, Profile p) =>
-        SightExhaustedChoiceAsync(perf, p, store => store.StartOverAsync(SightLevelNow(SightSaved), DateTimeOffset.Now), "Start over was not saved");
+        SightExhaustedChoiceAsync(perf, p, store => store.StartOverAsync(SightLevelNow(SightSaved), DateTimeOffset.Now), Strings.Get("NStartOverNotSaved"));
 
     private Task SightChooseLevelAsync(PerformState? perf, Profile p, int level) =>
-        SightExhaustedChoiceAsync(perf, p, store => store.ChooseLevelAsync(level, DateTimeOffset.Now), "The level was not saved");
+        SightExhaustedChoiceAsync(perf, p, store => store.ChooseLevelAsync(level, DateTimeOffset.Now), Strings.Get("NLevelNotSaved"));
 
     /// <summary>Saves Start over or Change level for <paramref name="p"/>, then draws the next excerpt if still current.</summary>
     private async Task SightExhaustedChoiceAsync(PerformState? perf, Profile p, Func<SightStore, Task<SightState>> save, string failed)
@@ -472,12 +473,12 @@ public sealed partial class MainWindow
             _sightReads.Saved(state.Data);
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "Your sight-reading could not be read", $"It was kept as {aside} in {HistoryDir}; this excerpt starts a new list.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NSightReadFailed"), Strings.Format("NItKeptAsNewExcerptList", aside, HistoryDir));
             }
         }
         else if (outcome != SaveOutcome.Saved)
         {
-            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? "The excerpt was not saved" : $"{p.Name}: the excerpt was not saved", save.Error ?? "");
+            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? Strings.Get("NExcerptNotSaved") : Strings.Format("NOwnerExcerptNotSaved", p.Name), save.Error ?? "");
         }
 
         RefreshSight();
@@ -513,7 +514,7 @@ public sealed partial class MainWindow
         }
 
         _demoTake = null;
-        await PlayDemoAsync(plan, "Listen (sight-reading report)", "the excerpt");
+        await PlayDemoAsync(plan, "Listen (sight-reading report)", Strings.Get("TheExcerpt"));
         _reportDismissed = false; // it shows again once the demo stops
         Refresh();
     }
@@ -536,19 +537,6 @@ public sealed partial class MainWindow
                 }
             }
         }
-    }
-
-    /// <summary>The report: accuracy, the timing line and what is marked on the excerpt.</summary>
-    private static string SightReportText(TempoReport r)
-    {
-        var t = r.Timing;
-        var wrongEvents = r.WrongPerEvent.Count(w => w > 0);
-        var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Accuracy   {r.Accuracy:P0} · {r.FirstTryEvents} of {r.TotalEvents} right the first time");
-        sb.AppendLine(CultureInfo.CurrentCulture, $"Timing     {t.OnTime} on time, {t.Early} early, {t.Late} late, {t.Missed} missed");
-        sb.Append(CultureInfo.CurrentCulture,
-            $"Marked     {wrongEvents} with a wrong note (red), {t.Missed} missed (orange)");
-        return sb.ToString();
     }
 
     // ---- Test mode ----

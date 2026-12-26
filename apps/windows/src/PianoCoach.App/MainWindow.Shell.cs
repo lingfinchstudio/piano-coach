@@ -27,7 +27,8 @@ public sealed partial class MainWindow
         {
             if (Nav.SettingsItem is NavigationViewItem settings)
             {
-                settings.Content = "设置";
+                settings.Content = Strings.Get("Settings");
+                AutomationProperties.SetName(settings, Strings.Get("Settings"));
                 AutomationProperties.SetAutomationId(settings, "NavSettings");
             }
         };
@@ -136,13 +137,13 @@ public sealed partial class MainWindow
         ResumePracticeButton.Visibility = Shown(screen is not (Screen.Practice or Screen.Drill) && _practiceOpened);
         PageTitle.Text = screen switch
         {
-            Screen.Library => "曲库",
-            Screen.Records => "记录",
-            Screen.Settings => "设置",
+            Screen.Library => Strings.Get("Library"),
+            Screen.Records => Strings.Get("History"),
+            Screen.Settings => Strings.Get("Settings"),
             Screen.Practice or Screen.Detail => PracticeTitle(),
             Screen.Drill => DrillTitle,
-            Screen.Scales => "Scales",
-            _ => "首页",
+            Screen.Scales => Strings.Get("Scales"),
+            _ => Strings.Get("Home"),
         };
         if (screen != Screen.Practice)
         {
@@ -182,7 +183,7 @@ public sealed partial class MainWindow
 
     private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
-    private string PracticeTitle() => _perf?.Sight is not null ? "Sight-reading" : ScoreBox.SelectedItem is ScoreEntry e ? e.Both : "练习";
+    private string PracticeTitle() => _perf?.Sight is not null ? Strings.Get("SightReading") : ScoreBox.SelectedItem is ScoreEntry e ? e.Both : Strings.Get("Practice");
 
     /// <summary>Opens the practice screen on <paramref name="entry"/> (the current piece if null).</summary>
     private void OpenPractice(ScoreEntry? entry = null)
@@ -219,15 +220,17 @@ public sealed partial class MainWindow
     private void UpdateDevicePill()
     {
         var connected = _connectedDevice is not null;
-        DevicePillText.Text = _connectedDevice is { } d ? d.ToString() : "未连接钢琴";
-        DeviceDot.Fill = (Brush)Application.Current.Resources[connected ? "SystemFillColorSuccessBrush" : "SystemFillColorCautionBrush"];
-        AutomationProperties.SetName(DevicePill, connected ? $"Piano: {_connectedDevice}" : "Piano: not connected");
+        DevicePillText.Text = _connectedDevice is { } d ? d.ToString() : Strings.Get("NoPianoConnected");
+        DeviceDot.Style = ThemeTokens.Style(connected ? "PcOkDot" : "PcTimingDot");
+        AutomationProperties.SetName(DevicePill, connected ? Strings.Format("PianoName", _connectedDevice) : Strings.Get("PianoNotConnected"));
         SyncKeyboardToPiano();
     }
 
-    // ---- 首页 ----
+    // ---- Home ----
 
-    private static string HandsName(string? hands) => hands switch { "Right" => "右手", "Left" => "左手", _ => "双手" };
+    private static string HandsName(int index) => index switch { 1 => Strings.Get("RightHand"), 2 => Strings.Get("LeftHand"), _ => Strings.Get("BothHands") };
+
+    private static string Days(int days) => days == 1 ? Strings.Get("DayOne") : Strings.Format("DaysMany", days);
 
     /// <summary>The pieces of <see cref="Scores"/> this profile practised, most recent first.</summary>
     private List<ScoreEntry> RecentPieces()
@@ -242,17 +245,17 @@ public sealed partial class MainWindow
         RefreshScalesHome();
         var entry = ContinuePiece();
         HomeContinue.IsEnabled = entry is not null;
-        HomePieceTitle.Text = entry?.Both ?? "曲库还没有曲子";
+        HomePieceTitle.Text = entry?.Both ?? Strings.Get("LibraryEmpty");
         HomePieceDetails.Text = entry is null ? "" : string.Join(" · ", new[]
         {
             entry.Piece.Composer.Zh.Length > 0 ? entry.Piece.Composer.Zh : entry.Piece.Composer.En,
             entry.Imported && entry.Piece.Level is null ? "" : LevelName(entry.Piece.Level),
-            entry.Piece.Key, entry.Piece.Metre,
+            Reports.KeyName(entry.Piece.Key), entry.Piece.Metre,
         }.Where(p => p.Length > 0));
         if (entry is not null)
         {
             var best = Stars.Best(_entries, ScoreIdOf(entry));
-            HomePieceSetup.Text = SetupText() + (best > 0 ? $" · 最佳 {Stars.Text(best)}" : "");
+            HomePieceSetup.Text = SetupText() + (best > 0 ? " · " + Strings.Format("BestStars", Stars.Text(best)) : "");
         }
         else
         {
@@ -281,7 +284,6 @@ public sealed partial class MainWindow
     /// <summary>A row that opens a piece's detail page: title, composer and level, and its best stars.</summary>
     private Button PieceButton(ScoreEntry entry)
     {
-        var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
         var best = Stars.Best(_entries, ScoreIdOf(entry));
         var details = string.Join(" · ", new[] { entry.Piece.Composer.Zh.Length > 0 ? entry.Piece.Composer.Zh : entry.Piece.Composer.En, LevelName(entry.Piece.Level) }
             .Where(p => p.Length > 0));
@@ -295,13 +297,13 @@ public sealed partial class MainWindow
             Children =
             {
                 new TextBlock { Text = entry.Both, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = details, FontSize = 12, Foreground = secondary, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = details, FontSize = 12, Style = ThemeTokens.Style("PcSecondaryText"), TextTrimming = TextTrimming.CharacterEllipsis },
             },
         });
-        var stars = new TextBlock { Text = best > 0 ? Stars.Text(best) : "", VerticalAlignment = VerticalAlignment.Center, Foreground = secondary };
+        var stars = new TextBlock { Text = best > 0 ? Stars.Text(best) : "", VerticalAlignment = VerticalAlignment.Center, Style = ThemeTokens.Style("PcSecondaryText") };
         Grid.SetColumn(stars, 1);
         grid.Children.Add(stars);
-        var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = secondary };
+        var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Style = ThemeTokens.Style("PcSecondaryIcon") };
         Grid.SetColumn(chevron, 2);
         grid.Children.Add(chevron);
         var button = new Button
@@ -318,14 +320,16 @@ public sealed partial class MainWindow
         return button;
     }
 
-    // ---- 记录 ----
+    // ---- History ----
+
+    private static string Sessions(int sessions) => sessions == 1 ? Strings.Get("SessionOne") : Strings.Format("SessionsMany", sessions);
 
     private void RefreshRecords(ProgressSummary s)
     {
         var total = s.Total;
-        RecordsSummary.Text = s.Sessions == 0 ? "还没有完成的练习。"
-            : $"共 {s.Sessions} 次 · {(int)total.TotalHours}:{total.Minutes:00} 小时 · 本周 {s.DaysThisWeek} 天 · 连续 {s.Streak} 天 · ★ {s.Stars}";
-        RecordsSongs.Text = string.Join("\n", s.Scores.Select(x => $"{x.Title}    {Stars.Text(x.BestStars)}    {x.Sessions} 次 · 最近 {x.LastPlayed.ToLocalTime():yyyy-MM-dd}"));
+        RecordsSummary.Text = s.Sessions == 0 ? Strings.Get("RecordsEmpty")
+            : Strings.Format("RecordsSummary", Sessions(s.Sessions), (int)total.TotalHours, total.Minutes, Days(s.DaysThisWeek), s.Streak, s.Stars);
+        RecordsSongs.Text = string.Join("\n", s.Scores.Select(x => Strings.Format("RecordsSong", x.Title, Stars.Text(x.BestStars), Sessions(x.Sessions), x.LastPlayed.ToLocalTime())));
         RecordsSongs.Visibility = Shown(s.Scores.Count > 0);
         RefreshDrillSets();
         RefreshEarSets();

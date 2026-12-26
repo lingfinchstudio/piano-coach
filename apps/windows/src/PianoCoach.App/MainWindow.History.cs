@@ -38,32 +38,14 @@ public sealed partial class MainWindow
     /// <summary>A row of the history list; its text is also its UI Automation name.</summary>
     private sealed record HistoryRow(HistoryEntry Entry)
     {
-        public override string ToString()
-        {
-            var e = Entry;
-            var time = TimeSpan.FromMilliseconds(e.DurationMs);
-            var result = e.Ladder is { } l
-                ? (l.Reached is { } r ? $"reached {r}% of {l.Target}%" : "not yet reached the first step") + $" in {e.Passes} passes{(l.Complete ? ", complete" : "")}"
-                : e.Mode == PracticeMode.Tempo && e.Timing is { } t
-                ? $"{t.OnTime} on time, {t.Early} early, {t.Late} late, {t.Missed} missed"
-                : e.Chunks is { Completed: false } c
-                ? $"stopped at step {c.Steps.Count} after {e.Passes} passes, {e.CleanPasses} clean"
-                : e.HandsInTurn is { Completed: false, Stages: [.., var last] }
-                ? $"stopped at the {(last.Hands == HandsInTurn.Both ? "both hands" : $"{last.Hands} hand")} stage after {e.Passes} passes, {e.CleanPasses} clean"
-                : e.GoalReached ? $"goal reached ({e.CleanPasses} of {e.Passes} passes clean)" : $"stopped after {e.Passes} passes, {e.CleanPasses} clean";
-            var mode = e.Performance ? $"Performance {e.TempoPercent}%" : e.Ladder is not null ? $"Tempo ladder {e.TempoPercent}%" : e.Rhythm ? $"Rhythm {e.TempoPercent}%" : e.Mode == PracticeMode.Tempo ? $"Tempo {e.TempoPercent}%" : e.Chunks is not null ? "Wait, in chunks" : e.HandsInTurn is not null ? "Wait, hands in turn" : "Wait";
-            var part = (e.Section is { } s ? $"m{s.From}–{s.To}" : "whole score") + (e.Hands == "Both" ? "" : $", {e.Hands.ToLowerInvariant()} hand");
-            var evenness = e.EvennessMs is { } ms ? $" · evenness ±{ms} ms" : "";
-            return $"{e.FinishedAt.ToLocalTime():yyyy-MM-dd HH:mm} · {e.ScoreTitle} ({part}) · {mode} · {result}{evenness} · " +
-                $"{e.Accuracy:P0}, {e.WrongNotes} {(e.Rhythm ? "extra" : "wrong")}, {Durations.Clock(time)}" + (e.Rhythm ? "" : $" · {Stars.Text(Stars.For(e))}");
-        }
+        public override string ToString() => Reports.HistoryRowText(Entry);
     }
 
     private void RememberSetup(Section? section, int goal)
     {
         _historySaved = false;
         _setup = _selection.CurrentKey is ScoreEntry entry
-            ? new SessionSetup(CurrentStore, ScoreIdOf(entry), entry.Title, HandsInTurnOn ? "Both" : HandsBox.SelectedItem as string ?? "Both", section, goal,
+            ? new SessionSetup(CurrentStore, ScoreIdOf(entry), entry.Title, HandsInTurnOn ? "Both" : HandsBox.SelectedIndex switch { 1 => "Right", 2 => "Left", _ => "Both" }, section, goal,
                 double.IsNaN(TempoBox.Value) ? 100 : (int)Math.Round(TempoBox.Value))
             : null;
     }
@@ -129,7 +111,7 @@ public sealed partial class MainWindow
     /// </summary>
     private async Task LeaveSaveAsync(PendingSave save)
     {
-        const string failure = "Could not save this session to the history";
+        var failure = Strings.Get("NSessionNotSaved");
         var outcome = await save.TryAsync(Timeout.InfiniteTimeSpan);
         if (_closed)
         {
@@ -161,7 +143,7 @@ public sealed partial class MainWindow
         else
         {
             // A profile the player just left (its stopped practice is saved after the switch): say whose it was.
-            Show(InfoBarSeverity.Warning, $"{OwnerOf(save.Store)}: {failure}", save.Error ?? "");
+            Show(InfoBarSeverity.Warning, Strings.Format("NOwnerFailure", OwnerOf(save.Store), failure), save.Error ?? "");
         }
     }
 
@@ -199,7 +181,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Task LoadHistoryAsync() => _historyRead = ChangeHistoryAsync(CurrentStore, null, "Could not read the practice history");
+    private Task LoadHistoryAsync() => _historyRead = ChangeHistoryAsync(CurrentStore, null, Strings.Get("NCouldNotReadHistory"));
 
     /// <summary>Applies a change on a worker (the store runs one at a time and always on the saved history), then shows the result.</summary>
     private async Task ChangeHistoryAsync(HistoryStore? store, Func<IReadOnlyList<HistoryEntry>, IReadOnlyList<HistoryEntry>>? change, string failure)
@@ -238,7 +220,7 @@ public sealed partial class MainWindow
             RefreshLadderStart();
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The practice history could not be read", $"It was kept as {aside} in {HistoryDir} and a new history was started.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NHistoryReadFailed"), Strings.Format("NItKeptAsNewHistory", aside, HistoryDir));
             }
 
             if (becameReady)
@@ -260,8 +242,8 @@ public sealed partial class MainWindow
                     // Never read: the open piece's read state is Failed until Try again reads it (no practice, nothing kept).
                     _historyReadFailed = true;
                     _log.Info($"Practice history could not be read: {ex.Message}");
-                    ShowReadFailed(failure, ex.Message, RetryReads, "Your history is kept; try again in a moment.");
-                    HistoryStatus.Text = "The history could not be read.";
+                    ShowReadFailed(failure, ex.Message, RetryReads, Strings.Get("NHistoryKeptRetry"));
+                    HistoryStatus.Text = Strings.Get("HistoryReadFailed");
                     RefreshReadState();
                 }
                 else
@@ -271,7 +253,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                Show(InfoBarSeverity.Warning, $"{OwnerOf(store)}: {failure}", ex.Message);
+                Show(InfoBarSeverity.Warning, Strings.Format("NOwnerFailure", OwnerOf(store), failure), ex.Message);
             }
         }
     }
@@ -280,8 +262,8 @@ public sealed partial class MainWindow
     {
         HistoryList.ItemsSource = entries.Select(e => new HistoryRow(e)).ToList();
         HistoryStatus.Text = entries.Count == 0
-            ? "No finished sessions yet. They are kept on this PC only."
-            : $"{entries.Count} finished session{(entries.Count == 1 ? "" : "s")}, kept on this PC only.";
+            ? Strings.Get("HistoryEmpty")
+            : Strings.Format(entries.Count == 1 ? "HistoryCountOne" : "HistoryCountMany", entries.Count);
         ClearHistoryButton.IsEnabled = entries.Count > 0;
         DeleteHistoryButton.IsEnabled = false;
         HistoryPlayTake.IsEnabled = false;
@@ -301,7 +283,7 @@ public sealed partial class MainWindow
         }
 
         DeleteHistoryButton.IsEnabled = false;
-        await ChangeHistoryAsync(CurrentStore, list => PracticeHistory.Remove(list, row.Entry.Id), "Could not delete the session");
+        await ChangeHistoryAsync(CurrentStore, list => PracticeHistory.Remove(list, row.Entry.Id), Strings.Get("NCouldNotDeleteSession"));
     }
 
     private async void OnClearHistory(object sender, RoutedEventArgs e)
@@ -310,10 +292,10 @@ public sealed partial class MainWindow
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = "Clear the practice history?",
-            Content = $"This deletes every saved session of {_profile?.Name ?? "this profile"} from this PC. Other profiles and your scores are not touched.",
-            PrimaryButtonText = "Clear all",
-            CloseButtonText = "Cancel",
+            Title = Strings.Get("ClearHistoryTitle"),
+            Content = Strings.Format("ClearHistoryText", _profile?.Name ?? Strings.Get("ThisProfile")),
+            PrimaryButtonText = Strings.Get("ClearAllConfirm"),
+            CloseButtonText = Strings.Get("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await confirm.ShowAsync() != ContentDialogResult.Primary)
@@ -321,6 +303,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        await ChangeHistoryAsync(CurrentStore, _ => [], "Could not clear the history");
+        await ChangeHistoryAsync(CurrentStore, _ => [], Strings.Get("NCouldNotClearHistory"));
     }
 }

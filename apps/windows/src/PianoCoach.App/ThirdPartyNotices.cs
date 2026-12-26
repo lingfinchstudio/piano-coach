@@ -21,8 +21,11 @@ public static class ThirdPartyNotices
 {
     public const string VerovioTag = "version-6.4.1";
 
+    /// <summary>Where this Verovio build's source came from, shown in About.</summary>
+    public const string VerovioSourceFile = "verovio-source.txt";
+
     /// <summary>License texts shipped next to verovio.dll in the app's <c>verovio</c> folder, copied by native\build-verovio.ps1.</summary>
-    public static readonly string[] VerovioLicenseFiles = ["verovio-COPYING.LESSER", "verovio-COPYING", "verovio-source.txt"];
+    public static readonly string[] VerovioLicenseFiles = ["verovio-COPYING.LESSER", "verovio-COPYING", VerovioSourceFile];
 
     /// <summary>
     /// Notices of the third-party code compiled into this Verovio build and of its font data
@@ -108,4 +111,27 @@ public static class ThirdPartyNotices
             s.Work + ", from PDMX (public-domain MusicXML from MuseScore.com), unedited.",
             "https://github.com/lingfinchstudio/piano-coach/blob/main/fixtures/complex/SOURCES.md", s.LicenseUrl)),
     ];
+
+    /// <summary>What <paramref name="c"/> is used for, in the UI language; the English text above is the source.</summary>
+    public static string UseText(ThirdPartyComponent c, bool chinese) =>
+        BundledScores.FirstOrDefault(s => s.Title == c.Name) is { } score
+            ? Strings.Format(chinese, "UseBundledScore", score.Work)
+            : Strings.Get(UseKey(c.Name), chinese);
+
+    /// <summary>"UseNAudio": the string key of a component's use, from its name.</summary>
+    public static string UseKey(string name) => "Use" + string.Concat(name.Where(char.IsLetterOrDigit));
+
+    /// <summary>The component's name in the UI language: only the app's own description is translated.</summary>
+    public static string NameText(ThirdPartyComponent c, bool chinese) =>
+        c.Name == "Bundled example scores" ? Strings.Get("NameBundledExamples", chinese) : c.Name;
+
+    /// <summary>The licence in the UI language: descriptive terms are translated, licence identifiers (MIT, CC0 1.0) are not.</summary>
+    public static string LicenseText(ThirdPartyComponent c, bool chinese) => c.License switch
+    {
+        "Microsoft Software License Terms" => Strings.Get("LicenseMicrosoft", chinese),
+        "Microsoft Software License Terms (NuGet package)" => Strings.Get("LicenseMicrosoftNuget", chinese),
+        "Part of Windows" => Strings.Get("LicensePartOfWindows", chinese),
+        "Public domain" => Strings.Get("LicensePublicDomain", chinese),
+        _ => c.License,
+    };
 }

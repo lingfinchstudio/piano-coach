@@ -57,7 +57,7 @@ $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path $App).Path)
 $start.UseShellExecute = $false
 $start.WorkingDirectory = Split-Path $start.FileName
 $start.Environment['PIANOCOACH_DATA_DIR'] = $data
-foreach ($key in @('PIANOCOACH_FAKE_PIANO', 'PIANOCOACH_HISTORY_DIR', 'PIANOCOACH_SCORES_DIR', 'PIANOCOACH_SLOW_LOAD', 'PIANOCOACH_THEME')) {
+foreach ($key in @('PIANOCOACH_FAKE_PIANO', 'PIANOCOACH_HISTORY_DIR', 'PIANOCOACH_SCORES_DIR', 'PIANOCOACH_SLOW_LOAD', 'PIANOCOACH_THEME', 'PIANOCOACH_LANG')) {
     [void]$start.Environment.Remove($key)
 }
 $proc = [Diagnostics.Process]::Start($start)

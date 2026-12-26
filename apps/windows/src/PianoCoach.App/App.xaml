@@ -7,15 +7,9 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- The visual tokens (docs/ux.md Visual style). -->
+                <ResourceDictionary Source="ms-appx:///Theme.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- A card on the page (docs/ux.md redesign): standard Fluent card fill, stroke and corner radius. -->
-            <Style x:Key="PcCard" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="8" />
-                <Setter Property="Padding" Value="20" />
-            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
