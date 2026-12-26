@@ -195,7 +195,9 @@ foreach ($id in 'RefreshButton', 'DeviceBox', 'ConnectButton', 'DisconnectButton
 foreach ($id in 'HistoryList', 'HistoryPlayTake', 'DeleteHistoryButton', 'ClearHistoryButton', 'HistoryStatus', 'RecordsSummary') { $PageOf[$id] = 'Records' }
 foreach ($id in 'TodayText', 'HomeContinue', 'DrillHome', 'DrillStart', 'KeysHome', 'KeysStart', 'EarHome', 'EarStart', 'DrillRetry', 'KeysRetry', 'EarRetry', 'IntervalsHome', 'IntervalsStart', 'IntervalsRetry', 'ScalesHome', 'ScalesChoose') { $PageOf[$id] = 'Home' }
 foreach ($id in 'DrillRecords', 'KeysRecords', 'EarRecords', 'IntervalsRecords', 'IntervalsAccuracy') { $PageOf[$id] = 'Records' }
-foreach ($id in 'LibrarySearch', 'LibraryList', 'LibraryCount', 'LibraryOpen', 'LibraryLevel', 'LibrarySort', 'LibraryAdd') { $PageOf[$id] = 'Library' }
+foreach ($id in 'LibrarySearch', 'LibraryList', 'LibraryCount', 'LibraryOpen', 'LibraryLevel', 'LibrarySort', 'LibraryAdd', 'LibraryFilters') { $PageOf[$id] = 'Library' }
+# docs/ux.md "Library (layout)": the facet and length chips are in the Filters popover; the level picker and active chips on the page.
+$PageOf['LibraryFiltersClear'] = 'LibraryFilters'
 foreach ($id in 'SettingsImport', 'SettingsOmrImport', 'ThemeBox', 'ZoomDefaultBox', 'FingeringBox') { $PageOf[$id] = 'Settings' }
 foreach ($id in 'NavHome', 'NavLibrary', 'NavRecords', 'NavSettings', 'ProfileButton', 'DevicePill') { $PageOf[$id] = 'Shell' }
 foreach ($id in 'RestartButton', 'DemoButton', 'ProgressText', 'ReportText', 'LastResultText', 'KeyMapText', 'FollowButton', 'ScoreScroller',
@@ -205,7 +207,7 @@ foreach ($id in 'ScoreBox', 'HandsBox', 'GoalBox', 'SpeedBox', 'ModeBox', 'Tempo
     'SettingsDone', 'PendingNote') { $PageOf[$id] = 'PracticeSettings' }
 foreach ($id in 'ImportItem', 'OmrImportItem', 'QuickFixItem', 'DeleteScoreItem', 'FingeringOffItem', 'FingeringKeyItem', 'FingeringAllItem') { $PageOf[$id] = 'PracticeMenu' }
 foreach ($id in 'ZoomResetButton', 'ZoomInButton', 'ZoomOutButton') { $PageOf[$id] = 'PracticeView' }
-function Page-Of([string]$Id) { if ($Id -like 'Tag-*' -or $Id -like 'Length-*') { 'Library' } elseif ($Id -like 'ScaleKey-*' -or $Id -eq 'ScalesOctaves') { 'Scales' } else { $PageOf[$Id] } }
+function Page-Of([string]$Id) { if ($Id -like 'Tag-*' -or $Id -like 'Length-*') { 'LibraryFilters' } elseif ($Id -like 'Level-*' -or $Id -like 'Chip-*') { 'Library' } elseif ($Id -like 'ScaleKey-*' -or $Id -eq 'ScalesOctaves') { 'Scales' } else { $PageOf[$Id] } }
 function Invoke-Element($e) {
     try { $e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
     catch { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
@@ -230,6 +232,16 @@ function Check-LostPause([string]$When, [int]$Seen) {
     Check ($paused -and $null -ne $ms -and $ms -lt 200) "a piano lost $When pauses the practice within 200 ms of the loss: $ms ms"
 }
 function Lost-Count { @([regex]::Matches(((Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n"), 'ms after the piano was lost')).Count }
+# Closes the Library's Filters popover with Esc when it is open.
+function Close-Filters {
+    if (-not (Find-Once 'LibraryFiltersClear')) { return }
+    [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle)
+    [PcWin]::Tap([char]0x1B, 60)
+    Wait-Until { -not (Find-Once 'LibraryFiltersClear') } 5 'the Filters popover to close' | Out-Null
+}
+function Toggle([string]$Id) { (Wait-Until { Find $Id } 10 "toggle $Id").GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
+# The library rows' English titles (the text before " · " or " — "), in the order shown.
+function Library-Titles { @(Library-Rows | ForEach-Object { ($_.Current.Name -split ' · | — ')[0] }) }
 # Closes the settings flyout (Done), which resumes a practice it paused.
 function Close-Settings {
     $done = Find-Once 'SettingsDone'
@@ -239,6 +251,11 @@ function Go-Page([string]$Page) {
     if ($Page -in 'PracticeSettings', 'PracticeMenu', 'PracticeView') {
         if (-not (Find-Once 'PracticeChip')) { Go-Page 'Practice' }
         Open-Flyout @{ PracticeSettings = 'PracticeChip'; PracticeMenu = 'PracticeMore'; PracticeView = 'ViewMore' }[$Page]
+        return
+    }
+    if ($Page -eq 'LibraryFilters') {
+        if (-not (Find-Once 'LibraryFilters')) { Go-Page 'Library' }
+        Open-Flyout 'LibraryFilters'
         return
     }
     if ($Page -eq 'Scales') {
@@ -1404,12 +1421,40 @@ try {
     }
     Set-Text 'LibrarySearch' 'srq'
     Set-Text 'LibrarySearch' ''
-    (Wait-Until { Find 'Tag-japan' } 10 'the Japan tag').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    # UX-6 (docs/ux.md "Library (layout)"): the facet chips are only in the Filters popover; filter by period and level,
+    # the active filters show as chips (and a count on Filters), a chip's x removes that filter only; sort; search.
+    Check (-not (Find-Once 'Tag-japan')) 'the facet chips are not on the page until Filters opens'
+    Toggle 'Tag-japan'
     $japan = Wait-Until { $t = Text 'LibraryCount'; if ($t -match '^(\d+) of') { if ([int]$Matches[1] -lt $all -and [int]$Matches[1] -gt 0) { $t } } } 10 'the Japan tag to narrow the list'
     Check ([bool]$japan) "a tag filter narrows the library: $japan"
+    Toggle 'Tag-japan'
+    Toggle 'Tag-baroque'
+    Toggle 'Tag-romantic'
+    Shot '7b-library-filters' 800
+    Close-Filters
+    Toggle 'Level-2'
+    $period = Wait-Until { $t = @(Library-Titles); if ($t.Count -eq 5) { , $t } } 10 'baroque or romantic at level 2 to leave five pieces'
+    Check ((Text 'LibraryCount') -like "5 of $all pieces" -and $period -contains 'Minuet in G (easy)' -and $period -contains 'Silent Night') "period and level filter the library: $($period -join '; ')"
+    $chips = Wait-Until { if ((Find-Once 'Chip-Tag-baroque') -and (Find-Once 'Chip-Tag-romantic')) { $true } } 10 'the baroque and romantic chips'
+    Check ([bool]$chips -and (Text 'LibraryFilters') -eq 'Filters · 2' -and (Find-Once 'Chip-Tag-baroque').Current.Name -eq 'Remove filter: Baroque') "the active filters show as removable chips and on Filters: $(Text 'LibraryFilters')"
     Check ([bool](Find-Once 'LibraryAdd')) 'the library has the + import menu'
     Shot '7b-library' 800
-    (Find 'Tag-japan').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Click 'Chip-Tag-baroque'
+    $romantic = Wait-Until { $t = @(Library-Titles); if ($t.Count -eq 3 -and -not (Find-Once 'Chip-Tag-baroque')) { , $t } } 10 'the baroque chip removed'
+    Check (-not ($romantic -contains 'Minuet in G (easy)') -and $romantic -contains 'Silent Night' -and (Find-Once 'Chip-Tag-romantic') -and (Text 'LibraryFilters') -eq 'Filters · 1') "removing one chip keeps the other filters: $($romantic -join '; ')"
+    Toggle 'Level-All'
+    $byLevel = Wait-Until { $t = @(Library-Titles); if ($t.Count -gt 5) { , $t } } 10 'every romantic piece'
+    Select-Item 'LibrarySort' 'By title'
+    $byTitle = Wait-Until { $t = @(Library-Titles); if ($t.Count -gt 5 -and $t[0] -ne $byLevel[0]) { , $t } } 10 'the romantic pieces by title'
+    $sorted = @($byTitle | Sort-Object { $_ } -Culture ([Globalization.CultureInfo]::InvariantCulture))
+    Check (($byTitle -join '|') -eq ($sorted -join '|') -and $byLevel[0] -like 'Farewell*') "sort by title orders the list (by level first $($byLevel[0]), by title first $($byTitle[0]))"
+    Select-Item 'LibrarySort' 'By level'
+    Click 'LibraryFiltersClear'
+    Wait-Until { (Text 'LibraryFilters') -eq 'Filters' -and -not (Find-Once 'Chip-Tag-romantic') } 10 'Clear to turn every filter off' | Out-Null
+    Close-Filters
+    Set-Text 'LibrarySearch' 'mlh'
+    $rows = Wait-Until { $r = @(Library-Rows); if ($r.Count -eq 1) { , $r } } 10 "the pinyin initials 'mlh' to leave one piece after filtering"
+    Check ($rows[0].Current.Name -like 'Jasmine Flower · 茉莉花 — *') "search 'mlh' still finds 茉莉花 after the filters: $($rows[0].Current.Name)"
     Set-Text 'LibrarySearch' 'satie'
     $row = Wait-Until { $r = @(Library-Rows); if ($r.Count -eq 1) { $r[0] } } 10 "'satie' to leave one piece"
     $row.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
