@@ -1258,15 +1258,20 @@ try {
     $hw = [IntPtr]$script:Window.Current.NativeWindowHandle
     $dpi = [PcWin]::GetDpiForWindow($hw) / 96.0
     Start-Sleep -Milliseconds 1000 # the scroll back to the pickup settles
+    # The import notice lies over the top of the score: close it so the drag starts on the score.
+    $notice = Find-Once 'Notice'
+    $noticeClose = if ($notice) { $notice.FindFirst('Descendants', (New-Object $PC ($AE::AutomationIdProperty, 'CloseButton'))) }
+    if ($noticeClose) { $noticeClose.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 800 }
     $spots = Wait-Until {
         $h = (Find 'ScoreScroller').Current.HelpText
         if ($h -match '\b9@(-?\d+),(-?\d+)') { $from = @([int]$Matches[1], [int]$Matches[2]) } else { $from = $null }
         if ($from -and $h -match '\b12@(-?\d+),(-?\d+)') { , @($from[0], $from[1], [int]$Matches[1], [int]$Matches[2]) }
     } 15 'measures 9 and 12 in view'
     $view = (Find 'ScoreScroller').Current.BoundingRectangle
+    Write-Host "drag m. 9 at $($spots[0]),$($spots[1]) to m. 12 at $($spots[2]),$($spots[3]) in the score view at $($view.X),$($view.Y) (scale $dpi)"
     [void][PcWin]::SetForegroundWindow($hw); Start-Sleep -Milliseconds 300
     [PcWin]::DragFromTo([int]($view.X + ($spots[0] * $dpi)), [int]($view.Y + ($spots[1] * $dpi)), [int]($view.X + ($spots[2] * $dpi)), [int]($view.Y + ($spots[3] * $dpi)))
-    $picked = Wait-Until { if ((Find 'SectionButton').Current.Name -eq 'Section: m. 9–12' -and (Text 'ProgressText') -like '*measure 9, beat 1*') { Text 'ScoreSectionChip' } } 15 'the dragged section m. 9–12 to apply'
+    $picked = Wait-Until { if ((Find 'SectionButton').Current.Name -eq 'Section: m. 9–12' -and (Text 'ProgressText') -like '*measure 9, beat 1*') { Text 'ScoreSectionChip' } } 15 "the dragged section m. 9–12 to apply (section: $((Find 'SectionButton').Current.Name); score: $((Find 'ScoreScroller').Current.HelpText))"
     Check ($picked -eq 'm. 9–12') "a drag on the score from m. 9 to m. 12 practises m. 9–12 from its start; the chip reads '$picked'"
     Shot 'ux2-section-dragged' 800
     Click 'ScoreSectionClear'

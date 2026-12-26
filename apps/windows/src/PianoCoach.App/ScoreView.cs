@@ -653,8 +653,8 @@ public sealed partial class ScoreView : UserControl
         return shown.Count > 0 ? text + "; measures " + string.Join(' ', shown) : text;
     }
 
-    // The point in a measure farthest from its page's note heads (a press there selects the measure rather than offering
-    // a note's finger), for the E2E's measure positions.
+    // A point in a measure's middle rows farthest from its page's note heads (a press there selects the measure rather
+    // than offering a note's finger), for the E2E's measure positions.
     private Windows.Foundation.Point ClearSpot(int page, Rect r)
     {
         var w = _pages[page].Width * _draw;
@@ -665,7 +665,7 @@ public sealed partial class ScoreView : UserControl
         var bestDistance = -1.0;
         for (var i = 1; i < 8; i++)
         {
-            for (var j = 1; j < 8; j++)
+            for (var j = 3; j < 6; j++) // the middle rows: away from anything drawn over the score's edges
             {
                 var spot = new Windows.Foundation.Point(r.X + (r.Width * i / 8), r.Y + (r.Height * j / 8));
                 var distance = heads.Count == 0 ? 0 : heads.Min(n => Math.Sqrt(Math.Pow(n.X - spot.X, 2) + Math.Pow(n.Y - spot.Y, 2)));
@@ -809,10 +809,11 @@ public sealed partial class ScoreView : UserControl
             if (point.Y < top + h || i == _pages.Count - 1)
             {
                 var w = _pages[i].Width * _draw;
-                // Nearest head within about two staff spaces (3% of the page width).
+                // Nearest head within about one staff space (1.5% of the page width): on the note, so a click elsewhere in the
+                // measure selects the section (UX-2).
                 var nearest = (_pages[i].Heads ?? [])
                     .Select(n => (n.Id, Distance: Math.Sqrt(Math.Pow(_left + (n.X * w) - point.X, 2) + Math.Pow(top + (n.Y * h) - point.Y, 2))))
-                    .Where(n => n.Distance <= Math.Max(12, 0.03 * w))
+                    .Where(n => n.Distance <= Math.Max(10, 0.015 * w))
                     .OrderBy(n => n.Distance)
                     .FirstOrDefault();
                 if (nearest.Id is { } id)
