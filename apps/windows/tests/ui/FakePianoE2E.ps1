@@ -1528,7 +1528,42 @@ try {
     Select-Item 'LibrarySort' 'By level'
     Click 'LibraryFiltersClear'
     Wait-Until { (Text 'LibraryFilters') -eq 'Filters' -and -not (Find-Once 'Chip-Tag-romantic') } 10 'Clear to turn every filter off' | Out-Null
+    # The length chips read Short/Medium/Long; the range is in the tooltip and the accessible name.
+    Toggle 'Length-Short'
+    $short = Wait-Until { $c = Find-Once 'Chip-Length-Short'; if ($c) { $c } } 10 'the Short length chip'
+    Check ((Find-Once 'Length-Short').Current.Name -eq 'Short (< 1 min)' -and $short -and $short.Current.Name -eq 'Remove filter: Short (< 1 min)') "the length chip names its range: $((Find-Once 'Length-Short').Current.Name)"
+    Click 'LibraryFiltersClear'
+    Wait-Until { (Text 'LibraryFilters') -eq 'Filters' -and -not (Find-Once 'Chip-Length-Short') } 10 'Clear to turn the length filter off' | Out-Null
     Close-Filters
+    # #477 R1: in a narrow window the named level buttons wrap and the bar's controls move under the search box; every
+    # level and every bar control is inside the window, unclipped, and each level can be picked.
+    $lh = [IntPtr]$script:Window.Current.NativeWindowHandle
+    $lscale = [PcWin]::GetDpiForWindow($lh) / 96.0
+    $lr = New-Object PcWin+RECT; [void][PcWin]::GetWindowRect($lh, [ref]$lr)
+    [void][PcWin]::SetWindowPos($lh, [IntPtr]::Zero, 0, 0, [int](640 * $lscale), [int](780 * $lscale), 0x0016)
+    $levelIds = @('Level-All') + (1..6 | ForEach-Object { "Level-$_" })
+    if (Find-Once 'Level-Unrated') { $levelIds += 'Level-Unrated' }
+    $barIds = 'LibrarySearch', 'LibraryFilters', 'LibrarySort', 'LibraryAdd', 'LibraryOpen'
+    function Outside-Window([string[]]$Ids) {
+        $win = $script:Window.Current.BoundingRectangle
+        @($Ids | Where-Object {
+            $e = Find-Once $_
+            if (-not $e -or $e.Current.IsOffscreen) { $true } else {
+                $b = $e.Current.BoundingRectangle
+                $b.Width -le 0 -or $b.Left -lt $win.Left -or $b.Right -gt $win.Right + 1 -or $b.Top -lt $win.Top -or $b.Bottom -gt $win.Bottom + 1
+            }
+        })
+    }
+    $wrapped = try { Wait-Until { $top = @($levelIds | ForEach-Object { (Find-Once $_).Current.BoundingRectangle.Top } | Sort-Object -Unique); if ($top.Count -gt 1 -and (Outside-Window ($levelIds + $barIds)).Count -eq 0) { $top.Count } } 15 'the level picker to wrap inside a 640 px window' } catch { $null }
+    Check ([bool]$wrapped) "narrow window: the levels wrap onto $wrapped lines and nothing is clipped (outside: $((Outside-Window ($levelIds + $barIds)) -join ', '))"
+    Shot '7b-library-narrow' 500
+    $unpicked = @($levelIds | Select-Object -Skip 1) + 'Level-All' | Where-Object {
+        Toggle $_
+        $id = $_
+        -not (try { Wait-Until { if ((Find-Once $id).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On') { $true } } 10 "$id picked in the narrow window" } catch { $false })
+    }
+    Check (@($unpicked).Count -eq 0) "narrow window: every level can be picked ($($levelIds -join ', ')); not picked: $($unpicked -join ', ')"
+    [void][PcWin]::SetWindowPos($lh, [IntPtr]::Zero, 0, 0, $lr.R - $lr.L, $lr.B - $lr.T, 0x0016)
     Set-Text 'LibrarySearch' 'mlh'
     $rows = Wait-Until { $r = @(Library-Rows); if ($r.Count -eq 1) { , $r } } 10 "the pinyin initials 'mlh' to leave one piece after filtering"
     Check ($rows[0].Current.Name -like 'Jasmine Flower · 茉莉花 — *') "search 'mlh' still finds 茉莉花 after the filters: $($rows[0].Current.Name)"

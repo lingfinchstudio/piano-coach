@@ -174,6 +174,7 @@ All per [ux.md](ux.md); each platform is one PR per row (suffix W, AN, AP, e.g. 
 | UX-6 | Library filters popover | ux.md Library (layout) | Filter by period and level, see chips, remove one, sort; search "mlh" still finds 茉莉花 | UX-6W in review |
 | UX-7 | First run and connection test | ux.md First run; once per device; from Settings again | Fake piano: pick, play C4, "收到了：中央 C"; skip path to the screen keyboard | todo |
 | UX-8 | Piece page trouble spots, History and Settings layouts | ux.md Piece page, History (layout), Settings (layout); one **练这几小节** per piece using the R10.7 range with the piece's current hands; no count-in or follow switch in Settings | Chart shows the goal line; **练这几小节** sets the R10.7 range of the cumulative hotspots and keeps the current hands; Settings sections reachable in one tap | todo |
+| UX-9 | Library cards (thumbnails and stars) | ux.md Library (layout) and Library "Titles": the pieces as a card grid, each card with a score thumbnail, both titles (app language large, the other under it), composer, level and key tags and the best stars; same filters, chips, sort and search as UX-6 | Grid shows every filtered piece as a card with its thumbnail, both titles, composer, level, key and best stars; a piece without stars shows none; search "mlh" still finds 茉莉花; light, dark and high contrast; narrow window wraps the cards | todo |
 
 Contract and spec follow-ups (documents only, before any code that needs them):
 

@@ -30,7 +30,7 @@ top right, a piano status pill ("FP-10", tap: reconnect popover) and the profile
 | Screen | Contents |
 | --- | --- |
 | Home | **Continue** card with the next-step suggestion and **Start**; Today (goal ring, streak, week); recent pieces; a compact row of drill tiles (see Home) |
-| Library | Search, level picker, **Filters** button with the facet popover, active filter chips, sort, card grid; **Import** in the top bar (see Library) |
+| Library | Search, level picker, **Filters** button with the facet popover, active filter chips, sort, list of pieces; **+** (import) in the Library header (see Library (layout)) |
 | Piece page | Titles, tags, best stars, the score with a draggable section, the practice card (hands, section, mode, tempo, **More**), **Start**, **Listen**, ⋯, trouble spots (see Piece page) |
 | Practice | Focused practice screen (below) |
 | Report | Stars and a one-line headline, metric tiles, a measure strip with the **Most mistakes** list, the score with coloured notes, take actions, and the **Next** column with exactly the three actions of [report-completion.md](report-completion.md) (**Again**, **Practise these measures** when offered, **Back**); no Close and no swipe-away (see Report) |
@@ -165,11 +165,21 @@ are global (A32/W33/AN31).
 
 The catalog rules are in Library below; this is the layout.
 
-- Search box, the level picker (全部, 1–6) and a **筛选** (Filters) button with a count badge. The button opens a popover
-  with the facet chips (period, type, origin, skill, length); active filters appear as removable chips under the bar.
-  Facet chips are not all shown on the page.
-- Sort menu (level, title, recently practised). Card grid: score thumbnail, both titles, composer, level and key tags,
-  best stars. **导入** (Import) is in the top bar.
+- Search box with the placeholder "搜索曲名、作曲家或拼音（mlh = 茉莉花）" ("Search a title, composer or pinyin (mlh =
+  Jasmine Flower)"), the level picker and a **筛选** (Filters) button with a count badge. The level picker's segments
+  are 全部 (All) and the levels 1–6 with their names ("1 启蒙" / "1 Starter"); a **未分级** (Unrated) segment appears
+  only while an imported piece has no level. The Filters button opens a popover with the facet chips (period, type,
+  origin, skill, length); facet chips are not all shown on the page. The length chips read 短/中/长 (Short/Medium/Long),
+  with the range ("短（< 1 分钟）" / "Short (< 1 min)") in their tooltip and accessible name.
+- The level picker is on its own line under the bar; under it, the active filters appear as removable chips (×
+  removes that one), left-aligned, followed by the count. In a narrow window the level segments wrap onto more lines
+  and the bar's buttons move under the search box, so nothing is clipped. The selected level, the selected chips in the
+  popover and the active chips are the standard control's selected or accent style: an accent fill with text on accent
+  in light and dark (the fill ≥ 3:1 on every background, its text ≥ 4.5:1 on the fill), the system highlight in high
+  contrast, so selection never rests on a text colour alone.
+- Sort menu (level, title, recently practised). The pieces are a list of rows (see Library below); the mockup's card
+  grid (score thumbnail, both titles, composer, level and key tags, best stars) is deferred to backlog UX-9. Import is
+  the **+** menu in the Library header (MusicXML, or a photo or PDF), not a top-bar **导入** button.
 
 ## Piece page
 

@@ -13,8 +13,13 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static readonly (PieceLength Length, string Label)[] LengthChips =
-        [(PieceLength.Short, Strings.Get("LengthShort")), (PieceLength.Medium, Strings.Get("LengthMedium")), (PieceLength.Long, Strings.Get("LengthLong"))];
+    /// <summary>The length chips (docs/ux.md "Library (layout)"): 短/中/长 on the chip, the range in its tooltip and name.</summary>
+    private static readonly (PieceLength Length, string Label, string Range)[] LengthChips =
+    [
+        (PieceLength.Short, Strings.Get("LengthChipShort"), Strings.Get("LengthShort")),
+        (PieceLength.Medium, Strings.Get("LengthChipMedium"), Strings.Get("LengthMedium")),
+        (PieceLength.Long, Strings.Get("LengthChipLong"), Strings.Get("LengthLong")),
+    ];
 
     /// <summary>A level in the app language (docs/ux.md Language): "1 Starter", or "Unrated" for none.</summary>
     private string LevelName(int? level) =>
@@ -62,7 +67,8 @@ public sealed partial class MainWindow
         // The controls' events refresh through this, set once every control below exists.
         Action refresh = () => { };
 
-        var search = new TextBox { PlaceholderText = Strings.Get("SearchPlaceholder"), MinWidth = 220 };
+        const double SearchMinWidth = 220;
+        var search = new TextBox { PlaceholderText = Strings.Get("SearchPlaceholder"), MinWidth = SearchMinWidth };
         AutomationProperties.SetAutomationId(search, "LibrarySearch");
         AutomationProperties.SetName(search, Strings.Get("Search"));
         var sort = new ComboBox
@@ -74,9 +80,10 @@ public sealed partial class MainWindow
         AutomationProperties.SetAutomationId(sort, "LibrarySort");
         AutomationProperties.SetName(sort, Strings.Get("Sort"));
 
-        // The level picker: All, 1–6 and, only while an imported piece has no level, Unrated; one is always on.
+        // The level picker: All, 1–6 and, only while an imported piece has no level, Unrated; one is always on. The
+        // selected one takes the standard accent fill. The named levels wrap in a narrow window, never clipped.
         var levels = new List<(int? Level, ToggleButton Button)>();
-        var levelBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        var levelBar = new WrapPanel { HorizontalSpacing = 2, VerticalSpacing = 2 };
         void AddLevel(int? level, string text, string id)
         {
             var button = new ToggleButton { Content = text, Padding = new Thickness(12, 4, 12, 5), BorderThickness = new Thickness(0) };
@@ -107,7 +114,14 @@ public sealed partial class MainWindow
         }
 
         AddLevel(0, LevelName(null), "Level-Unrated");
-        var levelPicker = new Border { Child = levelBar, Padding = new Thickness(3), Style = (Style)Application.Current.Resources["PcCard"], CornerRadius = new CornerRadius(10) };
+        var levelPicker = new Border
+        {
+            Child = levelBar,
+            Padding = new Thickness(3),
+            Style = (Style)Application.Current.Resources["PcCard"],
+            CornerRadius = new CornerRadius(10),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
         AutomationProperties.SetAutomationId(levelPicker, "LibraryLevel");
         AutomationProperties.SetName(levelPicker, Strings.Get("Level"));
 
@@ -138,14 +152,21 @@ public sealed partial class MainWindow
             }
         }
 
-        void AddFacet(string label, IEnumerable<(FilterChip Chip, string Text)> values)
+        // A filter chip in the popover; a checked one takes the standard accent fill, like the selected level.
+        void AddFacet(string label, IEnumerable<(FilterChip Chip, string Text, string Name)> values)
         {
             popover.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 6, 0, 0), Style = ThemeTokens.Style("PcSecondaryText") });
             var row = new WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 6 };
-            foreach (var (chip, text) in values)
+            foreach (var (chip, text, name) in values)
             {
                 var button = new ToggleButton { Content = text, CornerRadius = new CornerRadius(14), Padding = new Thickness(10, 3, 10, 4) };
                 AutomationProperties.SetAutomationId(button, chip.Id);
+                if (name != text)
+                {
+                    AutomationProperties.SetName(button, name);
+                    ToolTipService.SetToolTip(button, name);
+                }
+
                 button.Checked += (_, _) => Toggle(chip, true);
                 button.Unchecked += (_, _) => Toggle(chip, false);
                 toggles.Add((chip, button));
@@ -157,10 +178,14 @@ public sealed partial class MainWindow
 
         foreach (var facet in catalog.Facets)
         {
-            AddFacet(Strings.Pick(facet.Label.Zh, facet.Label.En), facet.Values.Select(v => (FilterChip.ForTag(v.Key), Strings.Pick(v.Value.Zh, v.Value.En))));
+            AddFacet(Strings.Pick(facet.Label.Zh, facet.Label.En), facet.Values.Select(v =>
+            {
+                var text = Strings.Pick(v.Value.Zh, v.Value.En);
+                return (FilterChip.ForTag(v.Key), text, text);
+            }));
         }
 
-        AddFacet(Strings.Get("Length"), LengthChips.Select(c => (FilterChip.ForLength(c.Length), c.Label)));
+        AddFacet(Strings.Get("Length"), LengthChips.Select(c => (FilterChip.ForLength(c.Length), c.Label, c.Range)));
         var filtersText = new TextBlock();
         var filters = new Button
         {
@@ -169,13 +194,25 @@ public sealed partial class MainWindow
         };
         AutomationProperties.SetAutomationId(filters, "LibraryFilters");
 
-        // The active filters as chips under the bar; a chip's × removes that filter only.
+        // The active filters as chips under the bar; a chip's × removes that filter only. A chip is a standard accent
+        // button (accent fill, text on accent; the system highlight in high contrast), so it stands out like the
+        // selected level, not by its text colour alone (ThemeTests).
         var active = new WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        string ChipLabel(FilterChip chip) => state.TagLabel(chip) is { } tag ? Strings.Pick(tag.Zh, tag.En)
-            : LengthChips.First(c => c.Length == chip.Length).Label;
+        (string Label, string Name) ChipLabel(FilterChip chip)
+        {
+            if (state.TagLabel(chip) is { } tag)
+            {
+                var text = Strings.Pick(tag.Zh, tag.En);
+                return (text, text);
+            }
+
+            var length = LengthChips.First(c => c.Length == chip.Length);
+            return (length.Label, length.Range);
+        }
+
         Button ActiveChip(FilterChip chip)
         {
-            var label = ChipLabel(chip);
+            var (label, name) = ChipLabel(chip);
             var button = new Button
             {
                 Content = new StackPanel
@@ -184,16 +221,17 @@ public sealed partial class MainWindow
                     Spacing = 6,
                     Children =
                     {
-                        new TextBlock { Text = label, Style = ThemeTokens.Style("PcAccentText") },
-                        new FontIcon { Glyph = "\uE711", FontSize = 10, Style = ThemeTokens.Style("PcSecondaryIcon") },
+                        new TextBlock { Text = label },
+                        new FontIcon { Glyph = "\uE711", FontSize = 10 },
                     },
                 },
+                Style = (Style)Application.Current.Resources["AccentButtonStyle"],
                 CornerRadius = new CornerRadius(14),
                 Padding = new Thickness(10, 3, 8, 4),
             };
             AutomationProperties.SetAutomationId(button, $"Chip-{chip.Id}");
-            AutomationProperties.SetName(button, Strings.Format("RemoveFilter", label));
-            ToolTipService.SetToolTip(button, Strings.Format("RemoveFilter", label));
+            AutomationProperties.SetName(button, Strings.Format("RemoveFilter", name));
+            ToolTipService.SetToolTip(button, Strings.Format("RemoveFilter", name));
             button.Click += (_, _) =>
             {
                 if (state.Remove(chip))
@@ -299,29 +337,48 @@ public sealed partial class MainWindow
             }
         };
 
-        // docs/ux.md "Library (layout)": search, Filters and sort in the bar; the level picker, active chips and count under it.
-        var header = new Grid { ColumnSpacing = 8 };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.Children.Add(search);
+        // docs/ux.md "Library (layout)": search, Filters and sort in the bar; under it the level picker, then the active
+        // chips and count. When the search box and the buttons do not fit side by side, the buttons go under the search
+        // box and wrap, so nothing in the bar is clipped in a narrow window.
+        var buttons = new WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 8 };
         foreach (var control in new FrameworkElement[] { filters, sort, add, open })
         {
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             control.VerticalAlignment = VerticalAlignment.Stretch;
-            Grid.SetColumn(control, header.ColumnDefinitions.Count - 1);
-            header.Children.Add(control);
+            buttons.Children.Add(control);
         }
 
-        var filterBar = new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8, Children = { levelPicker, active, count } };
+        var header = new Grid { ColumnSpacing = 8 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        header.Children.Add(search);
+        Grid.SetColumn(buttons, 1);
+        header.Children.Add(buttons);
+        header.SizeChanged += (_, e) =>
+        {
+            var wanted = buttons.Children.Sum(c => c.DesiredSize.Width) + (buttons.HorizontalSpacing * (buttons.Children.Count - 1));
+            var narrow = e.NewSize.Width < SearchMinWidth + header.ColumnSpacing + wanted;
+            Grid.SetRow(buttons, narrow ? 1 : 0);
+            Grid.SetColumn(buttons, narrow ? 0 : 1);
+            Grid.SetColumnSpan(buttons, narrow ? 2 : 1);
+            Grid.SetColumnSpan(search, narrow ? 2 : 1);
+            header.RowSpacing = narrow ? 8 : 0;
+        };
+
+        var filterBar = new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8, Children = { active, count } };
         var page = new Grid { RowSpacing = 12, Padding = new Thickness(24, 8, 24, 16) };
-        foreach (var height in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) })
+        foreach (var height in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) })
         {
             page.RowDefinitions.Add(new RowDefinition { Height = height });
         }
 
         page.Children.Add(header);
-        Grid.SetRow(filterBar, 1);
+        Grid.SetRow(levelPicker, 1);
+        page.Children.Add(levelPicker);
+        Grid.SetRow(filterBar, 2);
         page.Children.Add(filterBar);
-        Grid.SetRow(list, 2);
+        Grid.SetRow(list, 3);
         page.Children.Add(list);
         LibraryPage.Children.Clear();
         // Narrow windows: the wrapped bar can fill the height, so the page scrolls vertically (never sideways) with the list.
