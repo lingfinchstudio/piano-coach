@@ -14,6 +14,8 @@
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
             <Color x:Key="PcAccentColor">#2F5BD3</Color>
+            <!-- Text and icons on an accent fill (a selected level or filter, an active chip). -->
+            <Color x:Key="PcOnAccentColor">#FFFFFF</Color>
             <Color x:Key="PcBgColor">#F6F7F9</Color>
             <Color x:Key="PcSurfaceColor">#FFFFFF</Color>
             <Color x:Key="PcSurface2Color">#F0F2F5</Color>
@@ -60,6 +62,7 @@
             <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="{StaticResource PcFaintTextColor}" />
             <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{StaticResource PcAccentTextColor}" />
             <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{StaticResource PcAccentColor}" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="{StaticResource PcOnAccentColor}" />
             <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="{StaticResource PcAccentColor}" Opacity="0.9" />
             <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="{StaticResource PcAccentColor}" Opacity="0.8" />
             <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="{StaticResource PcSurfaceColor}" />
@@ -68,6 +71,8 @@
 
         <ResourceDictionary x:Key="Default">
             <Color x:Key="PcAccentColor">#7C9CF5</Color>
+            <!-- Text and icons on an accent fill (a selected level or filter, an active chip). -->
+            <Color x:Key="PcOnAccentColor">#111317</Color>
             <Color x:Key="PcBgColor">#111317</Color>
             <Color x:Key="PcSurfaceColor">#1A1D23</Color>
             <Color x:Key="PcSurface2Color">#22262E</Color>
@@ -113,6 +118,7 @@
             <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="{StaticResource PcFaintTextColor}" />
             <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{StaticResource PcAccentTextColor}" />
             <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{StaticResource PcAccentColor}" />
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="{StaticResource PcOnAccentColor}" />
             <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="{StaticResource PcAccentColor}" Opacity="0.9" />
             <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="{StaticResource PcAccentColor}" Opacity="0.8" />
             <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="{StaticResource PcSurfaceColor}" />
