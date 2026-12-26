@@ -20,8 +20,8 @@ public sealed partial class MainWindow
 {
     private static string SightStopped => Strings.Get("NSightStopped");
 
-    private static Color SightWrongColor => ThemeTokens.Fixed("PcScoreErrInkColor");
-    private static Color SightMissedColor => ThemeTokens.Fixed("PcScoreTimingColor");
+    private static Color SightWrongColor => ScoreTheme.Current.Err.ToColor();
+    private static Color SightMissedColor => ScoreTheme.Current.Timing.ToColor();
 
     private readonly Dictionary<string, SightStore> _sightStores = [];
     private readonly SightReads _sightReads = new();

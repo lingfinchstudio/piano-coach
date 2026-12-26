@@ -45,12 +45,15 @@ public partial class ThemeTests
         Assert.Equal(ThemeColors("Light").Keys.Order(), ThemeColors("Default").Keys.Order());
     }
 
-    [Fact]
-    public void ScoreInkReachesAaContrastOnScorePaper()
+    /// <summary>The score paper follows the theme (white in light, near-black in dark); its ink reads on it in each.</summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Default")]
+    public void ScoreInkReachesAaContrastOnScorePaper(string theme)
     {
-        var colors = Root.Elements(XmlnsDefault + "Color").ToDictionary(e => (string)e.Attribute(X + "Key")!, e => Parse(e.Value));
-        var inks = colors.Keys.Where(k => k.EndsWith("InkColor", StringComparison.Ordinal)).ToList();
-        Assert.NotEmpty(inks);
+        var colors = ThemeColors(theme);
+        var inks = colors.Keys.Where(k => k.StartsWith("PcScore", StringComparison.Ordinal) && k.EndsWith("InkColor", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, inks.Count);
 
         var failures = from ink in inks
                        let ratio = Contrast(colors[ink], colors["PcScoreSurfaceColor"])

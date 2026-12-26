@@ -387,7 +387,7 @@ public sealed partial class MainWindow
         DrillLevelText.Text = Strings.Format("LevelHeading", d.Level, DrillLevelName(EarLevels.Name(d.Level)));
         DrillStats.Text = Strings.Format("NOfM", d.Answered, EarPhrases);
         DrillTime.Value = (double)d.Answered / EarPhrases;
-        EarStatus.Foreground = new SolidColorBrush(ThemeTokens.Fixed("PcScoreInkColor"));
+        EarStatus.Style = ThemeTokens.Style("PcScoreInkText");
         EarStatus.Text = d.Phrase is null ? "" : Strings.Get(_earPlaying ? "ListenEllipsis" : d.Answering ? "YourTurn" : "StoppedReplay");
         EarCount.Text = d.Answering && d.Count > 0 ? Strings.Format("NOfM", d.Count, d.Phrase!.Pitches.Count) : "";
         EarReplay.IsEnabled = d.Phrase is not null && !_earPlaying;
@@ -420,7 +420,7 @@ public sealed partial class MainWindow
                 DrillStaff.SetTint(CurrentColor);
                 UpdateEar();
                 EarStatus.Text = Strings.Get("Correct");
-                EarStatus.Foreground = new SolidColorBrush(CurrentColor);
+                EarStatus.Style = ThemeTokens.Style("PcScoreAccentInkText");
                 var play = ++_earPlay;
                 AfterDrill(EarRightMs, () =>
                 {

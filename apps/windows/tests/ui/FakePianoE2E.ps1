@@ -341,8 +341,8 @@ function Shot([string]$Name, [int]$Settle = 0) {
     Write-Host "  screenshot $path"
 }
 # WCAG contrast of an element's text as drawn: its most common pixel is the background, its text the pixel farthest from it.
-# Returns the ratio and the background's relative luminance.
-function Text-Contrast([string]$Id) {
+# Returns the ratio and the background's relative luminance. A large element (the score) is sampled every $Step pixels.
+function Text-Contrast([string]$Id, [int]$Step = 1) {
     $e = Find $Id
     Start-Sleep -Milliseconds 800
     $h = [IntPtr]$script:Window.Current.NativeWindowHandle
@@ -359,8 +359,8 @@ function Text-Contrast([string]$Id) {
         0.2126 * $l[0] + 0.7152 * $l[1] + 0.0722 * $l[2]
     }
     $counts = @{}
-    $pixels = for ($y = [int]($b.Top - $w.T); $y -lt [int]($b.Bottom - $w.T); $y++) {
-        for ($x = [int]($b.Left - $w.L); $x -lt [int]($b.Right - $w.L); $x++) { $c = $bmp.GetPixel($x, $y); $counts[$c.ToArgb()]++; $c }
+    $pixels = for ($y = [int]($b.Top - $w.T); $y -lt [int]($b.Bottom - $w.T); $y += $Step) {
+        for ($x = [int]($b.Left - $w.L); $x -lt [int]($b.Right - $w.L); $x += $Step) { $c = $bmp.GetPixel($x, $y); $counts[$c.ToArgb()]++; $c }
     }
     $g.Dispose(); $bmp.Dispose()
     $bg = Lum ([System.Drawing.Color]::FromArgb(($counts.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1).Key))
@@ -2237,6 +2237,10 @@ try {
     $pick.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Until { (Text 'ProfileButton') -eq 'Profile: Mia' -and (History-Items).Count -eq 1 } 15 "Mia's history after a restart" | Out-Null
     Shot '17-dark-practice' 1500
+    # UX-0bW (docs/ux.md Visual style): in dark the score is near-black paper with light notes.
+    Wait-Until { (Find 'ScoreScroller').Current.HelpText -match 'first note at' } 15 'the dark score laid out' | Out-Null
+    $paper = Text-Contrast 'ScoreScroller' 3
+    Check ($paper.Background -lt 0.02 -and $paper.Ratio -ge 4.5) "the dark score is near-black paper with light notes (paper luminance $([math]::Round($paper.Background, 4)), notes $($paper.Ratio):1)"
     # docs/ux.md screenshots in the dark theme: home, library, piece detail, settings.
     Go-Page 'Home'
     Wait-Until { Find-Once 'TodayText' } 15 'the dark home page' | Out-Null

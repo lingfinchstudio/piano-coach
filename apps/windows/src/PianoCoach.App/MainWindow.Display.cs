@@ -32,6 +32,7 @@ public sealed partial class MainWindow
         ThemeBox.SelectedIndex = Array.IndexOf(Themes, theme);
         _syncingDisplay = false;
         ApplyTheme(theme);
+        ScoreTheme.Follow(Root);
         ThemeBox.SelectionChanged += (_, _) => OnThemeChanged();
         ZoomDefaultBox.SelectionChanged += (_, _) => OnZoomDefaultChanged();
         InitFingering();

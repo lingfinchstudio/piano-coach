@@ -16,8 +16,8 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static Color SelectedColor => ThemeTokens.Fixed("PcScoreAccentInkColor");
-    private static Color FlaggedColor => ThemeTokens.Fixed("PcScoreTimingColor");
+    private static Color SelectedColor => ScoreTheme.Current.Accent.ToColor();
+    private static Color FlaggedColor => ScoreTheme.Current.Timing.ToColor();
 
     private QuickFixEditor? _quickFix;
     private ScoreEntry? _quickFixEntry;

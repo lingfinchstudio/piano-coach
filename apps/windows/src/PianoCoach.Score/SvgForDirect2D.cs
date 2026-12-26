@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace PianoCoach.Score;
@@ -30,6 +31,48 @@ public static partial class SvgForDirect2D
 
     /// <summary>The id of the page's <paramref name="index"/>th system group (<see cref="SystemBox.Index"/>), so a viewer can draw only some systems.</summary>
     public static string SystemId(int index) => $"pc-system-{index.ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>
+    /// The id of the group holding everything drawn on a page. Its fill and stroke are the score's ink, which every
+    /// element inherits unless it is coloured (a note's state, a suggested fingering); <see cref="WithInk"/> sets it.
+    /// </summary>
+    public const string InkId = "pc-ink";
+
+    /// <summary>The ink a normalized page is drawn in until <see cref="WithInk"/> gives it the theme's.</summary>
+    public const string DefaultInk = "black";
+
+    // Colours Verovio writes for its default ink; an element drawn in one of them follows the page's ink instead.
+    private static readonly HashSet<string> InkValues = new(StringComparer.OrdinalIgnoreCase) { "black", "#000", "#000000", "currentColor" };
+
+    /// <summary>
+    /// <paramref name="normalizedSvg"/> (from <see cref="Normalize"/>) drawn in <paramref name="ink"/> (an SVG colour
+    /// such as "#D9DCE3"): its notes, staff lines, symbols and figures, on the paper the viewer clears to. Coloured notes
+    /// keep their own colour. Only the ink group's opening tag is rewritten, so a long score is not parsed again.
+    /// </summary>
+    public static string WithInk(string normalizedSvg, string ink)
+    {
+        ArgumentNullException.ThrowIfNull(normalizedSvg);
+        if (!InkColor().IsMatch(ink))
+        {
+            throw new ArgumentException($"Not an SVG colour: {ink}", nameof(ink));
+        }
+
+        var tag = InkTag().Match(normalizedSvg);
+        if (!tag.Success)
+        {
+            throw new FormatException($"Not a normalized page: no {InkId} group.");
+        }
+
+        return string.Concat(normalizedSvg.AsSpan(0, tag.Index), InkOpening(ink), normalizedSvg.AsSpan(tag.Index + tag.Length));
+    }
+
+    private static string InkOpening(string ink) => $"<g id=\"{InkId}\" fill=\"{ink}\" stroke=\"{ink}\"";
+
+    [GeneratedRegex(@"<g id=""pc-ink"" fill=""[^""]*"" stroke=""[^""]*""")]
+    private static partial Regex InkTag();
+
+    [GeneratedRegex("^(#[0-9A-Fa-f]{6}|[a-z]+)$")]
+    private static partial Regex InkColor();
 
     /// <param name="fingering">Draws Verovio's finger numbers (text Direct2D cannot draw) with these digit glyphs.</param>
     public static Page Normalize(string verovioSvg, FingerGlyphs? fingering = null)
@@ -68,12 +111,19 @@ public static partial class SvgForDirect2D
         }
 
         var body = new XElement(Svg + "g",
-            new XAttribute("fill", "black"),
-            new XAttribute("stroke", "black"));
+            new XAttribute("id", InkId),
+            new XAttribute("fill", DefaultInk),
+            new XAttribute("stroke", DefaultInk));
         if (inner is not null)
         {
             body.Add(inner.Nodes());
             inner.Remove();
+        }
+
+        // An element Verovio draws in its own black would stay black on the dark theme's near-black paper.
+        foreach (var attribute in body.Descendants().Attributes().Where(a => a.Name.LocalName is "fill" or "stroke" or "color" && InkValues.Contains(a.Value)).ToList())
+        {
+            attribute.Remove();
         }
 
         var defs = root.Elements(Svg + "defs").ToList();

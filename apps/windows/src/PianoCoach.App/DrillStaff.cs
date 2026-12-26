@@ -15,7 +15,7 @@ namespace PianoCoach.App;
 
 /// <summary>
 /// The note reading drill's staff (docs/ux.md "Note reading drill"): one prompt engraved by Verovio, cropped to its
-/// staff and drawn large and centred on white paper; its notes can be tinted.
+/// staff and drawn large and centred on the score paper; its notes can be tinted.
 /// </summary>
 public sealed partial class DrillStaff : UserControl
 {
@@ -23,7 +23,8 @@ public sealed partial class DrillStaff : UserControl
     private const int PageWidth = 500;
     private const double MaxScale = 2.6;
 
-    private readonly CanvasControl _canvas = new() { ClearColor = ThemeTokens.Fixed("PcScoreSurfaceColor") };
+    private readonly CanvasControl _canvas = new() { ClearColor = ScoreTheme.Current.Paper.ToColor() };
+    private ScorePalette _palette = ScoreTheme.Current;
     private SvgForDirect2D.Page? _page;
     private CanvasSvgDocument? _document;
     private Rect _crop;
@@ -40,6 +41,31 @@ public sealed partial class DrillStaff : UserControl
         _canvas.Draw += OnDraw;
         _canvas.CreateResources += (_, _) => _document = null;
         AutomationProperties.SetName(this, Strings.Get("NNoteToPlayNone"));
+        Loaded += (_, _) =>
+        {
+            ScoreTheme.Changed += OnPaletteChanged;
+            FollowPalette();
+        };
+        Unloaded += (_, _) => ScoreTheme.Changed -= OnPaletteChanged;
+    }
+
+    private void OnPaletteChanged(object? sender, ScorePalette previous) => FollowPalette();
+
+    // A live theme switch: the paper, the ink (the prompt is parsed again with it) and the tint in the new palette.
+    private void FollowPalette()
+    {
+        var next = ScoreTheme.Current;
+        if (next == _palette)
+        {
+            return;
+        }
+
+        var previous = _palette;
+        _palette = next;
+        _canvas.ClearColor = next.Paper.ToColor();
+        _tint = _tint is { } tint ? ScoreTheme.Remap(tint, previous, next) : null;
+        _document = null;
+        _canvas.Invalidate();
     }
 
     /// <summary>
@@ -114,7 +140,7 @@ public sealed partial class DrillStaff : UserControl
         return DrillShown.Failed;
     }
 
-    /// <summary>Colours the prompt's notes, or back to black.</summary>
+    /// <summary>Colours the prompt's notes, or back to the ink.</summary>
     public void SetTint(Color? color)
     {
         _tint = color;
@@ -186,7 +212,7 @@ public sealed partial class DrillStaff : UserControl
         {
             if (_document is null)
             {
-                _document = CanvasSvgDocument.LoadFromXml(sender, page.Svg);
+                _document = CanvasSvgDocument.LoadFromXml(sender, SvgForDirect2D.WithInk(page.Svg, _palette.Ink.Hex));
                 ApplyTint(_document);
             }
 

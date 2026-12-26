@@ -194,14 +194,14 @@ public sealed partial class KeyboardView : UserControl
                 }
 
                 var r = KeyRect(pitch);
-                var fill = _colors.TryGetValue(pitch, out var c) ? c : ThemeTokens.Fixed(black ? "PcKeyBlackColor" : "PcScoreSurfaceColor");
+                var fill = _colors.TryGetValue(pitch, out var c) ? c : ThemeTokens.Fixed(black ? "PcKeyBlackColor" : "PcKeyWhiteColor");
                 if (_down.Contains(pitch))
                 {
-                    fill = Mix(fill, ThemeTokens.Fixed("PcScoreSecondaryInkColor"));
+                    fill = Mix(fill, ThemeTokens.Fixed("PcKeyLineColor"));
                 }
 
                 ds.FillRectangle(r, fill);
-                ds.DrawRectangle(r, ThemeTokens.Fixed("PcScoreSecondaryInkColor"));
+                ds.DrawRectangle(r, ThemeTokens.Fixed("PcKeyLineColor"));
                 if (_labels.TryGetValue(pitch, out var letter))
                 {
                     var format = new Microsoft.Graphics.Canvas.Text.CanvasTextFormat
@@ -211,12 +211,12 @@ public sealed partial class KeyboardView : UserControl
                         HorizontalAlignment = Microsoft.Graphics.Canvas.Text.CanvasHorizontalAlignment.Center,
                     };
                     var y = black ? r.Bottom - 22 : r.Bottom - 42;
-                    ds.DrawText(letter.ToString(), new Rect(r.X, y, r.Width, 20), ThemeTokens.Fixed(black ? "PcScoreSurfaceColor" : "PcScoreAccentInkColor"), format);
+                    ds.DrawText(letter.ToString(), new Rect(r.X, y, r.Width, 20), ThemeTokens.Fixed(black ? "PcKeyWhiteColor" : "PcKeyLabelColor"), format);
                 }
 
                 if (_octaveNames && !black && pitch % 12 == 0)
                 {
-                    ds.DrawText($"C{pitch / 12 - 1}", (float)r.X + 3, (float)(r.Bottom - 20), ThemeTokens.Fixed("PcScoreSecondaryInkColor"),
+                    ds.DrawText($"C{pitch / 12 - 1}", (float)r.X + 3, (float)(r.Bottom - 20), ThemeTokens.Fixed("PcKeyLineColor"),
                         new Microsoft.Graphics.Canvas.Text.CanvasTextFormat { FontSize = 11 });
                 }
             }

@@ -3,7 +3,8 @@
     The app's visual tokens (docs/ux.md Visual style): every colour, radius, spacing and type size the app uses.
     XAML refers to the brushes with ThemeResource. Code gives the elements it builds one of the Pc styles at the end,
     whose ThemeResource setters follow a live theme switch and high contrast (ThemeTokens.Style); it reads only the
-    fixed score colours as values.
+    fixed keyboard colours as values. The score's Win2D drawing takes its colours from ScorePalette (ScoreTheme), whose
+    light and dark values are the PcScore colours here (ThemeTests).
     "Default" is the dark theme (it is also the fallback). Keys ending in "TextColor" are text on bg, surface and
     surface-2 and must reach 4.5:1 on each (ThemeTests).
 -->
@@ -26,6 +27,12 @@
             <Color x:Key="PcErrColor">#C92A2A</Color>
             <Color x:Key="PcTimingColor">#D9822B</Color>
             <Color x:Key="PcStarColor">#E3A008</Color>
+            <!-- The score paper (docs/ux.md: white in light, near-black in dark with light notes) and its ink. -->
+            <Color x:Key="PcScoreSurfaceColor">#FFFFFF</Color>
+            <Color x:Key="PcScoreInkColor">#16181D</Color>
+            <Color x:Key="PcScoreSecondaryInkColor">#5B6270</Color>
+            <Color x:Key="PcScoreAccentInkColor">#2F5BD3</Color>
+            <Color x:Key="PcScoreErrInkColor">#C92A2A</Color>
 
             <SolidColorBrush x:Key="PcAccentBrush" Color="{StaticResource PcAccentColor}" />
             <SolidColorBrush x:Key="PcBgBrush" Color="{StaticResource PcBgColor}" />
@@ -41,6 +48,11 @@
             <SolidColorBrush x:Key="PcErrBrush" Color="{StaticResource PcErrColor}" />
             <SolidColorBrush x:Key="PcTimingBrush" Color="{StaticResource PcTimingColor}" />
             <SolidColorBrush x:Key="PcStarBrush" Color="{StaticResource PcStarColor}" />
+            <SolidColorBrush x:Key="PcScoreSurfaceBrush" Color="{StaticResource PcScoreSurfaceColor}" />
+            <SolidColorBrush x:Key="PcScoreInkBrush" Color="{StaticResource PcScoreInkColor}" />
+            <SolidColorBrush x:Key="PcScoreSecondaryInkBrush" Color="{StaticResource PcScoreSecondaryInkColor}" />
+            <SolidColorBrush x:Key="PcScoreAccentInkBrush" Color="{StaticResource PcScoreAccentInkColor}" />
+            <SolidColorBrush x:Key="PcScoreErrInkBrush" Color="{StaticResource PcScoreErrInkColor}" />
 
             <!-- The standard controls take the same palette. -->
             <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="{StaticResource PcTextColor}" />
@@ -69,6 +81,12 @@
             <Color x:Key="PcErrColor">#F07171</Color>
             <Color x:Key="PcTimingColor">#F0A85C</Color>
             <Color x:Key="PcStarColor">#E3A008</Color>
+            <!-- The score paper (docs/ux.md: white in light, near-black in dark with light notes) and its ink. -->
+            <Color x:Key="PcScoreSurfaceColor">#16181D</Color>
+            <Color x:Key="PcScoreInkColor">#D9DCE3</Color>
+            <Color x:Key="PcScoreSecondaryInkColor">#A6ADBA</Color>
+            <Color x:Key="PcScoreAccentInkColor">#7C9CF5</Color>
+            <Color x:Key="PcScoreErrInkColor">#F07171</Color>
 
             <SolidColorBrush x:Key="PcAccentBrush" Color="{StaticResource PcAccentColor}" />
             <SolidColorBrush x:Key="PcBgBrush" Color="{StaticResource PcBgColor}" />
@@ -84,6 +102,11 @@
             <SolidColorBrush x:Key="PcErrBrush" Color="{StaticResource PcErrColor}" />
             <SolidColorBrush x:Key="PcTimingBrush" Color="{StaticResource PcTimingColor}" />
             <SolidColorBrush x:Key="PcStarBrush" Color="{StaticResource PcStarColor}" />
+            <SolidColorBrush x:Key="PcScoreSurfaceBrush" Color="{StaticResource PcScoreSurfaceColor}" />
+            <SolidColorBrush x:Key="PcScoreInkBrush" Color="{StaticResource PcScoreInkColor}" />
+            <SolidColorBrush x:Key="PcScoreSecondaryInkBrush" Color="{StaticResource PcScoreSecondaryInkColor}" />
+            <SolidColorBrush x:Key="PcScoreAccentInkBrush" Color="{StaticResource PcScoreAccentInkColor}" />
+            <SolidColorBrush x:Key="PcScoreErrInkBrush" Color="{StaticResource PcScoreErrInkColor}" />
 
             <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="{StaticResource PcTextColor}" />
             <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="{StaticResource PcSecondaryTextColor}" />
@@ -112,29 +135,26 @@
             <SolidColorBrush x:Key="PcErrBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="PcTimingBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="PcStarBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="PcScoreSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="PcScoreInkBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="PcScoreSecondaryInkBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="PcScoreAccentInkBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="PcScoreErrInkBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
     <!--
-        The score and the drill staff are drawn on a white surface in every theme, so their ink does not change with
-        the theme. The key fills are the accent, ok, err and timing tokens mixed half and half with white, so the key
-        letters stay readable on them.
+        The on-screen keyboard is a piano's white and black keys in every theme. The key fills are the light accent, ok,
+        err and timing tokens mixed half and half with white, so the key letters stay readable on them.
     -->
-    <Color x:Key="PcScoreSurfaceColor">#FFFFFF</Color>
-    <Color x:Key="PcScoreInkColor">#16181D</Color>
-    <Color x:Key="PcScoreSecondaryInkColor">#5B6270</Color>
-    <Color x:Key="PcScoreAccentInkColor">#2F5BD3</Color>
-    <Color x:Key="PcScoreErrInkColor">#C92A2A</Color>
-    <Color x:Key="PcScoreTimingColor">#D9822B</Color>
+    <Color x:Key="PcKeyWhiteColor">#FFFFFF</Color>
+    <Color x:Key="PcKeyLineColor">#5B6270</Color>
+    <Color x:Key="PcKeyLabelColor">#2F5BD3</Color>
     <Color x:Key="PcKeyBlackColor">#16181D</Color>
     <Color x:Key="PcKeyExpectedColor">#97ADE9</Color>
     <Color x:Key="PcKeyMatchedColor">#95C59F</Color>
     <Color x:Key="PcKeyWrongColor">#E49595</Color>
     <Color x:Key="PcKeyDemoColor">#ECC195</Color>
-    <SolidColorBrush x:Key="PcScoreSurfaceBrush" Color="{StaticResource PcScoreSurfaceColor}" />
-    <SolidColorBrush x:Key="PcScoreInkBrush" Color="{StaticResource PcScoreInkColor}" />
-    <SolidColorBrush x:Key="PcScoreSecondaryInkBrush" Color="{StaticResource PcScoreSecondaryInkColor}" />
-    <SolidColorBrush x:Key="PcScoreErrInkBrush" Color="{StaticResource PcScoreErrInkColor}" />
 
     <!-- Radii: chips, buttons and inputs, cards. -->
     <CornerRadius x:Key="PcChipRadius">6</CornerRadius>
@@ -170,6 +190,13 @@
     <!-- Themed parts of rows built in code; a theme switch re-resolves their brushes. -->
     <Style x:Key="PcSecondaryText" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{ThemeResource PcSecondaryTextBrush}" />
+    </Style>
+    <!-- Text on the score paper (the drill card): ink, and the accent for a right answer. -->
+    <Style x:Key="PcScoreInkText" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource PcScoreInkBrush}" />
+    </Style>
+    <Style x:Key="PcScoreAccentInkText" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource PcScoreAccentInkBrush}" />
     </Style>
     <Style x:Key="PcAccentText" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{ThemeResource PcAccentTextBrush}" />

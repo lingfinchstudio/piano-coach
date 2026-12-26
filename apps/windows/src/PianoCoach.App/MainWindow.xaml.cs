@@ -19,8 +19,8 @@ namespace PianoCoach.App;
 public sealed partial class MainWindow : Window
 {
     // The score and keyboard colours (Theme.xaml): the score is on a white surface in every theme.
-    private static Color CurrentColor => ThemeTokens.Fixed("PcScoreAccentInkColor");
-    private static Color DemoColor => ThemeTokens.Fixed("PcScoreTimingColor");
+    private static Color CurrentColor => ScoreTheme.Current.Accent.ToColor();
+    private static Color DemoColor => ScoreTheme.Current.Timing.ToColor();
     private static Color DemoKeyColor => ThemeTokens.Fixed("PcKeyDemoColor");
     private static Color MatchedKey => ThemeTokens.Fixed("PcKeyMatchedColor");
     private static Color ExpectedKey => ThemeTokens.Fixed("PcKeyExpectedColor");
