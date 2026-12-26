@@ -764,10 +764,12 @@ public sealed partial class MainWindow : Window
     private void SetLoading(bool loading)
     {
         foreach (var control in new Control[] { HandsBox, SectionCheck, FromBox, FromPassBox, ToBox, GoalBox, RestartButton, DemoButton, ModeBox, TempoBox,
-            MetronomeCheck, RhythmCheck, LadderCheck, ChunksCheck, HandsInTurnCheck })
+            MetronomeCheck, RhythmCheck, LadderCheck, ChunksCheck, HandsInTurnCheck, TempoButton, SectionButton })
         {
             control.IsEnabled = !loading;
         }
+
+        HandsButton.IsEnabled = !loading && !HandsInTurnOn;
 
         PauseButton.IsEnabled = !loading && !_demo.Active;
         StartButton.IsEnabled = !loading && !_demo.Active && _tempo is { Started: false };
@@ -825,26 +827,32 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // R12.6, R13.5: a chunked or hands-in-turn session keeps its goal; a change waits for the next start like any other setting.
-        if (ReferenceEquals(sender, GoalBox) && _session is { Finished: false, ChunkSteps: null, HandStages: null } && !_pendingSetup)
+        var run = CurrentRun;
+        var applies = ChangeTiming.When(SettingOf(sender), run, MidPass, RunBegun);
+        if (applies == ChangeApplies.Now && (_pending is null || run == RunKind.None))
         {
-            // The goal is checked when a pass ends, so it changes without losing the pass in progress.
-            _session.SetGoal(double.IsNaN(GoalBox.Value) ? PracticeSession.DefaultGoal : (int)GoalBox.Value);
-            if (_setup is not null)
+            if (ReferenceEquals(sender, GoalBox) && _session is { Finished: false, ChunkSteps: null, HandStages: null })
             {
-                _setup = _setup with { Goal = _session.Goal };
-            }
+                // M0 #112 R1: the goal is checked when a pass ends, so it changes without losing the pass in progress.
+                _session.SetGoal(double.IsNaN(GoalBox.Value) ? PracticeSession.DefaultGoal : (int)GoalBox.Value);
+                if (_setup is not null)
+                {
+                    _setup = _setup with { Goal = _session.Goal };
+                }
 
-            Refresh();
-        }
-        else if (MidPass)
-        {
-            _pendingSetup = true; // docs/ux.md: changes apply to the next pass; the current one keeps its place
-            Refresh();
+                Refresh();
+            }
+            else
+            {
+                NewSession();
+            }
         }
         else
         {
-            NewSession();
+            // docs/ux.md "When changes apply": the pass or session in progress keeps its place and its settings; a change
+            // that would apply at once joins the one already waiting.
+            _pending = ChangeTiming.Later(_pending, applies == ChangeApplies.Now ? ChangeApplies.NextPass : applies);
+            Refresh();
         }
     }
 
@@ -970,7 +978,8 @@ public sealed partial class MainWindow : Window
         _session = null;
         _tempo = null;
         ClearLadder();
-        _pendingSetup = false;
+        _pending = null;
+        _metronomeApplies = null;
         _drawn.Clear();
         _takeIndex.Clear();
     }
@@ -989,12 +998,13 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (_tempo is not null || _pendingSetup || PieceReadState != ReadState.Ready)
+        if (_tempo is not null || _pending is not null || PieceReadState != ReadState.Ready)
         {
             NewSession(); // a tempo run is played once; restarting sets up a new one (and reads failed settings again)
             return;
         }
 
+        _metronomeApplies = null; // the restarted session counts in with the metronome as it is set now (R14.7)
         Advance();
         SaveStoppedSession();
         CloseTakes();
@@ -1211,7 +1221,7 @@ public sealed partial class MainWindow : Window
             GradeResult.Ignored => _session.Paused ? Strings.Get("PausedDot") : LastResultText.Text,
             _ => "",
         };
-        if (result is GradeResult.PassCompleted && _pendingSetup)
+        if (result is GradeResult.PassCompleted && _pending is ChangeApplies.NextPass)
         {
             NewSession();
             LastResultText.Text = Strings.Get("PassDoneNewSettings");

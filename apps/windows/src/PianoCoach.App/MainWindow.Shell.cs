@@ -119,19 +119,18 @@ public sealed partial class MainWindow
         DetailPage.Visibility = Shown(screen == Screen.Detail);
         Nav.IsPaneVisible = screen is not (Screen.Practice or Screen.Drill);
         PracticeBack.Visibility = Shown(screen is Screen.Practice or Screen.Detail or Screen.Drill or Screen.Scales);
-        PracticeChip.Visibility = PracticeMore.Visibility = Shown(screen == Screen.Practice);
-        PracticeDot.Visibility = Shown(screen is Screen.Practice or Screen.Drill);
+        // docs/ux.md Practice screen: the top bar has only back, the title and the piano pill; the menu is on the toolbar.
+        PracticeDot.Visibility = Shown(screen == Screen.Drill);
         DrillLevelText.Visibility = Shown(screen == Screen.Drill);
-        DevicePill.Visibility = ProfileButton.Visibility = Shown(screen is not (Screen.Practice or Screen.Drill));
+        DevicePill.Visibility = Shown(screen != Screen.Drill);
+        ProfileButton.Visibility = Shown(screen is not (Screen.Practice or Screen.Drill));
         Grid.SetRow(Notice, screen == Screen.Practice ? 2 : 1);
         UpdateIme();
         if (screen != Screen.Practice)
         {
             _pendingListen = null;
             _pendingTake = null;
-            SettingsFlyout.Hide();
-            PracticeMoreMenu.Hide();
-            ViewFlyout.Hide();
+            HidePracticePopovers();
         }
 
         ResumePracticeButton.Visibility = Shown(screen is not (Screen.Practice or Screen.Drill) && _practiceOpened);

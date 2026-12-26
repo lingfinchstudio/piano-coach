@@ -9,8 +9,8 @@ namespace PianoCoach.App;
 
 /// <summary>
 /// The piece detail page (docs/ux.md Navigation): titles, composer, level and length, best stars and attribution; the
-/// practice settings card; Start, Listen and the score tools. The settings card is the practice chip's own panel, moved
-/// here while the page is shown, so both edit the same settings (changes during a pass apply to the next one).
+/// practice settings card; Start, Listen and the score tools. The settings card is the More settings panel, moved
+/// here while the page is shown, so both edit the same settings (changes during a practice apply as ChangeTiming says).
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         RefreshDetail();
     }
 
-    /// <summary>The chip's flyout takes the settings panel back before it opens.</summary>
+    /// <summary>More settings take the settings panel back before they open.</summary>
     private void OnSettingsOpening(object sender, object e)
     {
         _settingsClosing = false;

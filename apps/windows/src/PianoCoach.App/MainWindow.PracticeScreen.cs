@@ -12,8 +12,8 @@ using Windows.System;
 namespace PianoCoach.App;
 
 /// <summary>
-/// The focused practice screen (docs/ux.md Practice): the settings summary chip and its flyout (opening it pauses), the
-/// transport bar, the report shown when a practice finishes, the keyboard that folds away while a piano is connected,
+/// The focused practice screen (docs/ux.md Practice): the toolbar (MainWindow.Toolbar.cs) and More settings (opening
+/// them pauses), the report shown when a practice finishes, the keyboard that folds away while a piano is connected,
 /// and the keyboard shortcuts.
 /// </summary>
 public sealed partial class MainWindow
@@ -25,7 +25,6 @@ public sealed partial class MainWindow
     private bool _batchSettings;
     private bool _keyboardForPiano;
     private bool _pausedForLoss;
-    private bool _pendingSetup;
 
     private void InitPracticeScreen()
     {
@@ -66,9 +65,7 @@ public sealed partial class MainWindow
 
     private void RefreshPracticeChrome()
     {
-        PracticeChipText.Text = SetupText();
-        PendingNote.Visibility = Shown(_pendingSetup);
-        AutomationProperties.SetName(PracticeChip, Strings.Format("PracticeSettingsName", PracticeChipText.Text));
+        RefreshToolbar();
         var start = _tempo is { Started: false };
         StartButton.Visibility = Shown(start);
         PauseButton.Visibility = Shown(!start);
@@ -193,7 +190,7 @@ public sealed partial class MainWindow
         }
     }
 
-    // ---- Settings chip ----
+    // ---- More settings ----
 
     private void OnSettingsOpened(object sender, object e)
     {
@@ -204,6 +201,7 @@ public sealed partial class MainWindow
 
         _settingsOpen = true;
         HoldForSettings();
+        FocusMetronomeIfAsked();
     }
 
     /// <summary>While the settings are open, the practice is paused; closing them resumes it.</summary>
@@ -382,9 +380,9 @@ public sealed partial class MainWindow
     // ---- Shortcuts ----
 
     /// <summary>
-    /// docs/ux.md shortcuts on the practice screen: Space play/pause, R restart, D demo, H hands, [ and ] the section at
-    /// the current measure, Esc back. Not while typing, in a flyout, in the quick fix, or (letters) while the computer
-    /// keyboard is the piano.
+    /// docs/ux.md shortcuts on the practice screen: Space play/pause, R restart, D demo, H hands, T tempo, [ and ] the
+    /// section at the current measure, M the metronome (in More), Esc back. Not while typing, in a popover, in the quick
+    /// fix, or (letters) while the computer keyboard is the piano.
     /// </summary>
     private void OnShortcut(object sender, KeyRoutedEventArgs e)
     {
@@ -395,8 +393,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (e.Handled || _screen != Screen.Practice || _quickFix is not null || SettingsFlyout.IsOpen || PracticeMoreMenu.IsOpen
-            || ViewFlyout.IsOpen || PickerPanel.Visibility == Visibility.Visible || Held(VirtualKey.Control) || Held(VirtualKey.Menu))
+        if (e.Handled || _screen != Screen.Practice || _quickFix is not null || PracticePopoverOpen
+            || PickerPanel.Visibility == Visibility.Visible || Held(VirtualKey.Control) || Held(VirtualKey.Menu))
         {
             return;
         }
@@ -440,6 +438,8 @@ public sealed partial class MainWindow
             VirtualKey.R => Run(RestartButton, () => OnRestart(this, new RoutedEventArgs())),
             VirtualKey.D => Run(DemoButton, () => OnDemo(DemoKey, new RoutedEventArgs())),
             VirtualKey.H => !HandsInTurnOn && Run(HandsBox, () => HandsBox.SelectedIndex = (HandsBox.SelectedIndex + 1) % 3),
+            VirtualKey.T => Run(TempoButton, () => TempoFlyout.ShowAt(TempoButton)),
+            VirtualKey.M => Run(MetronomeCheck, OpenMetronome),
             (VirtualKey)219 => SectionEdge(start: true),
             (VirtualKey)221 => SectionEdge(start: false),
             VirtualKey.Escape => Run(PracticeBack, GoBack),

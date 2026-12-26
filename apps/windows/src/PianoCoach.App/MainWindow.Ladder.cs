@@ -71,11 +71,8 @@ public sealed partial class MainWindow
             return false;
         }
 
-        if (_pendingSetup)
-        {
-            NewSession(); // the changed settings start a new ladder session; this one is saved as stopped
-            return true;
-        }
+        // R11.5: a changed setting waits for the next start of the ladder; R14.7: the metronome applies at this count-in.
+        _metronomeApplies = null;
 
         // R11.2: the next pass starts at once with its own count-in, once the input of this one is handed out.
         var next = _ladderRun(ladder.Percent);

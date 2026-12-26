@@ -45,6 +45,25 @@ public partial class ThemeTests
         Assert.Equal(ThemeColors("Light").Keys.Order(), ThemeColors("Default").Keys.Order());
     }
 
+    /// <summary>
+    /// UX-1 (#475): the state colours (expected, correct, wrong, early or late) are also state labels and text, so each
+    /// reaches 4.5:1 on the page, card, raised-card and score backgrounds in light and dark.
+    /// </summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Default")]
+    public void StateColoursReachAaContrastAsText(string theme)
+    {
+        var colors = ThemeColors(theme);
+        string[] states = ["PcAccentColor", "PcOkColor", "PcErrColor", "PcTimingColor"];
+        var failures = from state in states
+                       from background in Backgrounds.Append("PcScoreSurfaceColor")
+                       let ratio = Contrast(colors[state], colors[background])
+                       where ratio < MinimumContrast
+                       select $"{state} on {background}: {ratio:0.00}";
+        Assert.Empty(failures);
+    }
+
     /// <summary>The score paper follows the theme (white in light, near-black in dark); its ink reads on it in each.</summary>
     [Theory]
     [InlineData("Light")]

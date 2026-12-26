@@ -434,8 +434,8 @@ public sealed partial class MainWindow
     // ---- The screen ----
 
     /// <summary>
-    /// Distraction-free: the transport, settings chip and score tools give way to the performance's line and Begin, and
-    /// while it runs the top bar has only the title, the piano dot and End. The keyboard shows only without a piano.
+    /// Distraction-free: the practice toolbar (with its settings and score tools) gives way to the performance's line and
+    /// Begin, and while it runs the top bar has only the title, the piano pill and End. The keyboard shows only without a piano.
     /// </summary>
     private void RefreshPerformance()
     {
@@ -447,7 +447,11 @@ public sealed partial class MainWindow
         PerformEnd.Visibility = Shown(running);
         if (_screen == Screen.Practice)
         {
-            PracticeChip.Visibility = PracticeMore.Visibility = Shown(!performing);
+            if (performing)
+            {
+                HidePracticePopovers(); // the toolbar and its popovers give way to the performance
+            }
+
             PracticeBack.Visibility = Shown(!running);
         }
 

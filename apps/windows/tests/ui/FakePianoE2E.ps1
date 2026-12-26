@@ -199,8 +199,8 @@ foreach ($id in 'LibrarySearch', 'LibraryList', 'LibraryCount', 'LibraryOpen', '
 foreach ($id in 'SettingsImport', 'SettingsOmrImport', 'ThemeBox', 'ZoomDefaultBox', 'FingeringBox') { $PageOf[$id] = 'Settings' }
 foreach ($id in 'NavHome', 'NavLibrary', 'NavRecords', 'NavSettings', 'ProfileButton', 'DevicePill') { $PageOf[$id] = 'Shell' }
 foreach ($id in 'RestartButton', 'DemoButton', 'ProgressText', 'ReportText', 'LastResultText', 'KeyMapText', 'FollowButton', 'ScoreScroller',
-    'TempoInfo', 'ReportTitle', 'RhythmHint', 'StartButton', 'PauseButton', 'ScoreAttribution', 'VerovioNotices', 'PracticeChip', 'PracticeMore', 'KeyboardToggle', 'ViewMore') { $PageOf[$id] = 'Practice' }
-# docs/ux.md practice screen: the settings are in the summary chip's flyout, the score tools in the ⋯ menu, zoom in the view flyout.
+    'TempoInfo', 'ReportTitle', 'RhythmHint', 'StartButton', 'PauseButton', 'ScoreAttribution', 'VerovioNotices', 'HandsButton', 'TempoButton', 'SectionButton', 'PendingStatus', 'KeyboardToggle', 'ViewMore') { $PageOf[$id] = 'Practice' }
+# docs/ux.md practice screen: the settings are in More (from ⋯), the score tools in ⋯'s menu, zoom in ⋯.
 foreach ($id in 'ScoreBox', 'HandsBox', 'GoalBox', 'SpeedBox', 'ModeBox', 'TempoBox', 'MetronomeCheck', 'RhythmCheck', 'LadderCheck', 'ChunksCheck', 'HandsInTurnCheck', 'HandsInTurnBox', 'SectionCheck', 'FromBox', 'FromPassBox', 'ToBox',
     'SettingsDone', 'PendingNote') { $PageOf[$id] = 'PracticeSettings' }
 foreach ($id in 'ImportItem', 'OmrImportItem', 'QuickFixItem', 'DeleteScoreItem', 'FingeringOffItem', 'FingeringKeyItem', 'FingeringAllItem') { $PageOf[$id] = 'PracticeMenu' }
@@ -216,6 +216,12 @@ function Open-Flyout([string]$Button) {
     try { $b.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() }
     catch { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     Start-Sleep -Milliseconds 500
+}
+# Closes a toolbar popover with Esc, like a user.
+function Close-Popover {
+    [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle)
+    [PcWin]::Tap([char]27, 30)
+    Start-Sleep -Milliseconds 400
 }
 # ST-6: how long after the link reported the loss the practice was paused (the app logs it), or $null.
 function Lost-PauseMs {
@@ -237,8 +243,14 @@ function Close-Settings {
 }
 function Go-Page([string]$Page) {
     if ($Page -in 'PracticeSettings', 'PracticeMenu', 'PracticeView') {
-        if (-not (Find-Once 'PracticeChip')) { Go-Page 'Practice' }
-        Open-Flyout @{ PracticeSettings = 'PracticeChip'; PracticeMenu = 'PracticeMore'; PracticeView = 'ViewMore' }[$Page]
+        # docs/ux.md toolbar: ⋯ holds zoom and the legend, and opens More settings or the score tools.
+        if (-not (Find-Once 'ViewMore')) { Go-Page 'Practice' }
+        Open-Flyout 'ViewMore'
+        if ($Page -ne 'PracticeView') {
+            $item = Wait-Until { Find-Once @{ PracticeSettings = 'MoreSettingsButton'; PracticeMenu = 'ScoreToolsButton' }[$Page] } 10 "the $Page item of ⋯"
+            $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep -Milliseconds 600
+        }
         return
     }
     if ($Page -eq 'Scales') {
@@ -436,8 +448,7 @@ function Value([string]$Id) { (Wait-Until { Find $Id } 15 "box $Id").GetCurrentP
 # Collapse() closes it with Esc (a button's flyout does not always offer the expand/collapse pattern).
 function Import-Menu {
     Close-Settings
-    if (-not (Find-Once 'PracticeChip')) { Go-Page 'Practice' }
-    Open-Flyout 'PracticeMore'
+    Go-Page 'PracticeMenu'
     Wait-Until { (Find-Once 'ImportItem').Current.IsEnabled } 15 'Import… enabled' | Out-Null
     $menu = [pscustomobject]@{}
     $menu | Add-Member ScriptMethod Collapse {
@@ -632,23 +643,23 @@ try {
     Click 'DemoButton'
     Wait-Until { Find-Once 'ReportMeasures' } 30 'the report after Compare is stopped' | Out-Null
     Click 'ReportMeasures'
-    $chip = Wait-Until { $t = Text 'PracticeChip'; if ($t -like '*m. *') { $t } } 15 'the section of the mistakes'
+    $chip = Wait-Until { $t = Text 'SectionButton'; if ($t -like '*m. *') { $t } } 15 'the section of the mistakes'
     $from = [Math]::Max(1, $worst - 1)
     Check (-not (Find-Once 'ReportTitle') -and ($chip -like "*m. $from–$worst*" -or $chip -like "*m. $from–$($worst + 1)*")) "Practise these measures closes the report and practises measure $worst with one on each side: $chip"
     $cleared = Wait-Until { $h = (Find 'ScoreScroller').Current.HelpText; if ($h -match '; 0 measures tinted') { $h } } 10 'the tint to clear'
     Check ([bool]$cleared) 'the hotspot tint clears when practice starts'
     (Find 'SectionCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-    Wait-Until { ((Text 'ProgressText') -like 'Pass 1*') -and ((Text 'PracticeChip') -like '*Whole piece*') } 15 'the whole piece again' | Out-Null
-    # Opening the settings chip pauses the practice; closing it resumes.
-    Open-Flyout 'PracticeChip'
+    Wait-Until { ((Text 'ProgressText') -like 'Pass 1*') -and ((Text 'SectionButton') -like '*Whole piece*') } 15 'the whole piece again' | Out-Null
+    # Opening More pauses the practice; closing it resumes.
+    Go-Page 'PracticeSettings'
     $paused = Wait-Until { $p = Find-Once 'PauseButton'; if ($p -and $p.Current.Name -eq 'Resume' -and (Find-Once 'HandsBox')) { $true } } 10 'the practice to pause while the settings are open'
-    Check $paused 'opening the settings chip pauses the practice'
+    Check $paused 'opening More pauses the practice'
     Shot 'w24-settings' 800
     Close-Settings
     $resumed = Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to resume'
     Check $resumed 'closing the settings resumes the practice'
     # Layout at 1280×800 with the piano connected: the keyboard is folded away, the score takes at least 75% of the
-    # window and at most 8 controls stay on screen.
+    # window, the toolbar has its 8 controls and the top bar only Back and the piano pill (docs/ux.md).
     $hw = [IntPtr]$script:Window.Current.NativeWindowHandle
     $dpi = [PcWin]::GetDpiForWindow($hw) / 96.0
     $was = New-Object PcWin+RECT; [void][PcWin]::GetWindowRect($hw, [ref]$was)
@@ -669,9 +680,12 @@ try {
     $view = (Find 'ScoreScroller').Current.BoundingRectangle
     $hidden = ($view.Width * $view.Height) / ($win.Width * $win.Height)
     Check ($withKeys -ge 0.60 -and $hidden -ge 0.75) "with the keyboard shown the score keeps $([math]::Round($withKeys * 100))% (at least 60%); one click hides it: $([math]::Round($hidden * 100))%"
-    $persistent = @('PracticeBack', 'PracticeChip', 'PracticeMore', 'PauseButton', 'StartButton', 'RestartButton', 'DemoButton', 'KeyboardToggle', 'ViewMore', 'FollowButton') |
-        Where-Object { $e = Find-Once $_; $e -and -not $e.Current.IsOffscreen }
-    Check ($persistent.Count -le 8) "at most 8 persistent practice controls: $($persistent -join ', ')"
+    function On-Screen([string[]]$Ids) { @($Ids | Where-Object { $e = $script:Window.FindFirst('Descendants', (New-Object $PC ($AE::AutomationIdProperty, $_))); $e -and -not $e.Current.IsOffscreen }) }
+    $toolbar = On-Screen 'PauseButton', 'StartButton', 'RestartButton', 'HandsButton', 'TempoButton', 'SectionButton', 'DemoButton', 'KeyboardToggle', 'ViewMore'
+    Check ($toolbar.Count -eq 8) "the toolbar has its 8 controls: $($toolbar -join ', ')"
+    $topBar = On-Screen 'PracticeBack', 'DevicePill'
+    $extra = On-Screen 'PracticeChip', 'PracticeMore', 'ProfileButton'
+    Check ($topBar.Count -eq 2 -and $extra.Count -eq 0) "the top bar has only Back and the piano pill: $($topBar -join ', ') (extra: $($extra -join ', '))"
     Shot 'w24-practice' 800
     # docs/fingering.md: fingering shows Key notes by default; the ⋯ menu and Settings › Display choose Off, Key notes or
     # All, the two stay in step and the choice is saved with the display settings.
@@ -721,7 +735,7 @@ try {
         [PcWin]::ClickAt([int]($r.X + ($r.Width / 2)), [int]($r.Y + ($r.Height / 2)))
     }
     function Click-FirstNote {
-        if (-not (Find-Once 'PracticeChip')) { Go-Page 'Practice' }
+        if (-not (Find-Once 'ViewMore')) { Go-Page 'Practice' }
         $at = Wait-Until { if ((Find 'ScoreScroller').Current.HelpText -match 'first note at (-?\d+),(-?\d+)') { , @([int]$Matches[1], [int]$Matches[2]) } } 15 'the first note''s position'
         $view = (Find 'ScoreScroller').Current.BoundingRectangle
         [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle); Start-Sleep -Milliseconds 300
@@ -817,7 +831,7 @@ try {
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to run' | Out-Null
     Click 'DemoButton'
     Wait-Until { (Text 'DemoButton') -match 'Stop listening' } 30 'the demo to play' | Out-Null
-    Open-Flyout 'PracticeChip'
+    Go-Page 'PracticeSettings'
     Wait-Until { if ((Find-Once 'DemoButton').Current.Name -eq 'Listen') { $true } } 180 'the demo to end with the settings open' | Out-Null
     Start-Sleep -Milliseconds 500
     $held = (Find-Once 'HandsBox') -and (Find-Once 'PauseButton').Current.Name -eq 'Resume'
@@ -941,7 +955,7 @@ try {
     Type-Keys 'ASD'
     $before = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass 1 in progress*' -and $t -notmatch 'measure 1, beat 1:') { $t } } 10 'a pass in progress'
     $where = ([regex]::Match($before, 'measure \d+.*?beat [\d.]+')).Value
-    Open-Flyout 'PracticeChip'
+    Go-Page 'PracticeSettings'
     (Find 'GoalBox').GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(2)
     Start-Sleep -Milliseconds 300
     Check (-not (Find-Once 'PendingNote')) 'a goal change applies at once'
@@ -960,6 +974,25 @@ try {
     (Find 'GoalBox').GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(1)
     Click 'RestartButton'
     Wait-Until { (Text 'ProgressText') -like 'Pass 1 in progress · clean streak 0/1 · measure 1, beat 1*' } 15 'a new pass with the new settings' | Out-Null
+    # docs/ux.md toolbar (UX-1): the hands popover does not pause; a hands change mid-pass waits for the next pass, and
+    # the next note is graded as before.
+    Type-Keys 'A'
+    Wait-Until { (Text 'ProgressText') -like 'Pass 1 in progress*measure 1, beat 2*' } 10 'a right-hand pass in progress' | Out-Null
+    Open-Flyout 'HandsButton'
+    $running = (Find-Once 'PauseButton').Current.Name -eq 'Pause'
+    Invoke-Element (Wait-Until { Find-Once 'HandsBothItem' } 10 'the hands popover')
+    $waits = Wait-Until { $t = (Find-Once 'PendingStatus').Current.Name; if ($t -like '*Applies next pass*') { $t } } 10 'the next-pass status'
+    Check ($running -and [bool]$waits) "the hands popover does not pause and a hands change waits for the next pass: $waits"
+    Close-Popover
+    Type-Keys 'S'
+    $next = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass 1 in progress*measure 1, beat 3*') { $t } } 10 'the next note after the hands popover'
+    Check ([bool]$next -and (Text 'LastResultText') -notlike 'Wrong*' -and (Text 'HandsButton') -like '*Both*') "the pass keeps its right hand and the next note is graded: $next"
+    Open-Flyout 'HandsButton'
+    Invoke-Element (Wait-Until { Find-Once 'HandsRightItem' } 10 'the hands popover')
+    Close-Popover
+    Click 'RestartButton'
+    Wait-Until { (Text 'ProgressText') -like 'Pass 1 in progress · clean streak 0/1 · measure 1, beat 1*' } 15 'a new right-hand pass' | Out-Null
+    Check (-not (Find-Once 'PendingStatus')) 'Restart applies the waiting change'
     Type-Keys 'ASDFGHJKKJHGFDSA'
     Wait-Until { (Text 'ProgressText') -like 'Finished*' } 30 'the keyboard-only piece to be finished' | Out-Null
     $report = Text 'ReportText'
@@ -976,7 +1009,7 @@ try {
     Wait-Until { (Text 'ProgressText') -like 'Chunk 1 of 3 · m. 1–2 · Pass 1 in progress · clean streak 0/1 · measure 1, beat 2*' } 10 'a chunk pass in progress' | Out-Null
     (Find 'GoalBox').GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(2)
     $pending = Wait-Until { Find-Once 'PendingNote' } 10 'the next-start note'
-    Check ([bool]$pending) "a goal change in a chunked session waits: $($pending.Current.Name)"
+    Check ($pending.Current.Name -like '*Applies at next start*') "a goal change in a chunked session waits: $($pending.Current.Name)"
     Close-Settings
     $kept = Text 'ProgressText'
     Check ($kept -like 'Chunk 1 of 3 · m. 1–2 · Pass 1 in progress · clean streak 0/1 · measure 1, beat 2*') "the chunk keeps its goal and place: $kept"
@@ -1004,8 +1037,8 @@ try {
     $inTurn = (Wait-Until { Find 'HandsInTurnBox' } 10 'the In turn hands').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
     Check ($chunksOff -eq 'Off' -and $inTurn -eq 'In turn') "hands in turn turns chunks off ($chunksOff) and shows the hands as $inTurn"
     Wait-Until { (Text 'ProgressText') -like 'Right hand · 1 of 3 · Pass 1 in progress · clean streak 0/1 · measure 1, beat 1: C4' } 15 'the right-hand stage' | Out-Null
-    $chip = (Find 'PracticeChip').Current.Name
-    Check ($chip -like '*Hands in turn*') "the settings chip says hands in turn: $chip"
+    $hands = Find 'HandsButton'
+    Check ($hands.Current.Name -like '*In turn*' -and -not $hands.Current.IsEnabled) "the hands control reads In turn and cannot change (R13.2): $($hands.Current.Name)"
     Type-Keys 'ASDFGHJKKJHGFDSA'
     $left = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Left hand · 2 of 3 · Pass 1 in progress · clean streak 0/1 · measure 1, beat 1: C3') { $t } } 15 'the left-hand stage'
     Check ([bool]$left) "a clean right-hand pass moves on quietly to the left hand, the cursor on its first note: $left / $(Text 'LastResultText')"
@@ -1014,6 +1047,7 @@ try {
     Check ([bool]$both) "then both hands: $both"
     Shot 'p5-hands-in-turn' -Settle 500
     (Find 'HandsInTurnCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Click 'RestartButton' # docs/ux.md: with hands in turn under way, the change applies at the next start
     Wait-Until { (Text 'ProgressText') -like 'Pass 1 in progress*' } 15 'wait mode without hands in turn' | Out-Null
     $turned = Wait-Until { $h = @(Saved-History | Where-Object { $_.handsInTurn }); if ($h.Count -eq 1) { $h } } 15 'the stopped hands-in-turn session to be saved'
     $stages = @($turned[0].handsInTurn.stages | ForEach-Object { "$($_.hands):$($_.passes)/$($_.cleanPasses)" }) -join ','
@@ -1072,14 +1106,14 @@ try {
     Check ([bool]$again) "notes played right after closing the settings are matched (W37): $again"
     # ST-7: after each practice overlay closes, the next note (played within 50 ms of the close) is graded.
     $overlays = @(
-        @{ Name = 'the settings, closed with Done'; Open = 'PracticeChip'; Key = 'A'; Close = { (Find-Once 'SettingsDone').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } },
-        @{ Name = 'the settings, closed with Esc'; Open = 'PracticeChip'; Key = 'S'; Close = { [PcWin]::Tap([char]27, 30) } },
-        @{ Name = 'the practice menu, closed with Esc'; Open = 'PracticeMore'; Key = 'D'; Close = { [PcWin]::Tap([char]27, 30) } },
+        @{ Name = 'the settings, closed with Done'; Open = { Go-Page 'PracticeSettings' }; Key = 'A'; Close = { (Find-Once 'SettingsDone').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } },
+        @{ Name = 'the settings, closed with Esc'; Open = { Go-Page 'PracticeSettings' }; Key = 'S'; Close = { [PcWin]::Tap([char]27, 30) } },
+        @{ Name = 'the practice menu, closed with Esc'; Open = { Go-Page 'PracticeMenu' }; Key = 'D'; Close = { [PcWin]::Tap([char]27, 30) } },
         @{ Name = 'the view menu, closed with Esc'; Open = 'ViewMore'; Key = 'A'; Close = { [PcWin]::Tap([char]27, 30) } }
     )
     foreach ($o in $overlays) {
         $before = Text 'ProgressText'
-        Open-Flyout $o.Open
+        if ($o.Open -is [scriptblock]) { & $o.Open } else { Open-Flyout $o.Open }
         [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle)
         & $o.Close
         $closedAt = [System.Diagnostics.Stopwatch]::GetTimestamp()
@@ -1502,6 +1536,13 @@ try {
     Click 'ConnectButton'
     Wait-Until { (Text 'ProgressText') -like '*· playing*' } 30 'the tempo run to start after the count-in' | Out-Null
     Shot '8-tempo-playing'
+    # docs/ux.md toolbar (UX-1): the tempo popover does not pause; a tempo change mid-run waits for the next run.
+    Open-Flyout 'TempoButton'
+    Click 'TempoPreset75'
+    $waits = Wait-Until { $t = (Find-Once 'PendingStatus').Current.Name; if ($t -like '*Applies next pass*') { $t } } 10 'the next-pass status for the tempo'
+    $playing = (Find-Once 'ProgressText').Current.Name
+    Check ([bool]$waits -and $playing -like '*(80% of*· playing*' -and (Find-Once 'PauseButton').Current.Name -ne 'Resume') "a tempo change mid-run keeps the run at its tempo without pausing: $playing / $waits"
+    Close-Popover
     Wait-Until { (Text 'ProgressText') -like '*· finished*' } 180 'the tempo run to finish' | Out-Null
     $report = Text 'ReportText'
     Check ($report -match 'Timing\s+\d+ on time, 1 early, 1 late, 1 missed') "tempo report grades one early, one late and one missed event`n$report"
@@ -1511,6 +1552,13 @@ try {
     Check ($info -match '^Count-in (\d+) beats · metronome off · (\d+) clicks' -and $Matches[1] -eq $Matches[2] -and [int]$Matches[1] -ge 2) "with the metronome off the tempo run clicks only its count-in: $info"
     Shot '9-tempo-report'
     Click 'DisconnectButton'
+    # The next run takes the tempo chosen mid-run; then back to 80 % for the steps below.
+    Click 'RestartButton'
+    $next = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Tempo*(75% of*ready*') { $t } } 15 'the next run at the new tempo'
+    Check ([bool]$next) "the next run uses the tempo changed mid-run: $next"
+    (Find 'TempoBox').GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(80)
+    Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*ready*' } 15 'tempo mode at 80% again' | Out-Null
+    Close-Settings
     # ST-6 in tempo mode: a piano lost during the count-in, or mid-run, pauses the run where it is (song time stands still)
     # within 200 ms; Continue on screen keyboard resumes it, and Restart makes a new run ready.
     foreach ($drop in @(@{ Device = 'Fake piano, drops in the count-in'; When = 'during the tempo count-in' }, @{ Device = 'Fake piano, drops mid-pass'; When = 'mid-run in tempo mode' })) {
@@ -1632,7 +1680,7 @@ try {
     #     beat per measure and the history keeps a Rhythm entry without stars.
     (Find 'RhythmCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Wait-Until { (Text 'ProgressText') -like 'Tempo*(80% of*ready*' } 15 'rhythm practice in tempo mode at 80%' | Out-Null
-    Check ((Text 'PracticeChip') -like '*Rhythm 80*') "the summary chip says rhythm practice: $(Text 'PracticeChip')"
+    Check ((Text 'TempoButton') -like '*Rhythm 80*') "the tempo control says rhythm practice: $(Text 'TempoButton')"
     Click 'RefreshButton' # the device list is empty after the restart above
     Wait-Until { (Text 'DeviceStatus') -like 'Test mode*' } 15 'test-mode device list' | Out-Null
     Select-Device 'Fake piano (test)'
@@ -1670,7 +1718,7 @@ try {
     $ladderAgain = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass 1 · 48 % · step 1 of 5 · Tempo*ready*') { $t } } 15 'the ladder at once after a started rhythm run'
     Check ($ladderAgain -notlike '*tap*' -and -not (Find-Once 'RhythmHint') -and (Find 'RhythmCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off') "turning the ladder on mid-run leaves rhythm and starts the ladder at once: $ladderAgain"
     (Find 'LadderCheck').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-    Wait-Until { (Text 'PracticeChip') -notlike '*Rhythm*' } 15 'rhythm practice off' | Out-Null
+    Wait-Until { (Text 'TempoButton') -notlike '*Rhythm*' } 15 'rhythm practice off' | Out-Null
     Select-Item 'ModeBox' 'Wait'
     Wait-Until { (Text 'ProgressText') -notlike 'Tempo*' } 15 'wait mode again' | Out-Null
     Click 'ClearHistoryButton'
@@ -1800,7 +1848,7 @@ try {
     Open-Performance
     $performLine = Text 'PerformLine'
     Check ($performLine -match '^Whole piece · both hands · \d+ % \(♩ = \d+\)$') "the performance opens ready with its fixed setup: $performLine"
-    Check (-not (Find-Once 'PracticeChip') -and -not (Find-Once 'StartButton') -and -not (Find-Once 'DemoButton')) 'the performance screen has no settings chip, transport or demo'
+    Check (-not (Find-Once 'HandsButton') -and -not (Find-Once 'StartButton') -and -not (Find-Once 'DemoButton')) 'the performance screen has no settings chip, transport or demo'
     Shot 'w44-performance-ready' 800
     Click 'PerformBegin'
     Wait-Until { Find-Once 'PerformEnd' } 15 'End while the performance runs' | Out-Null
@@ -1930,7 +1978,7 @@ try {
     Shot '12-picker' 1500
     $pick.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Until { (Text 'ProfileButton') -eq 'Profile: Mia' -and (Text 'HistoryStatus') -like 'No finished sessions*' } 15 "Mia's empty history" | Out-Null
-    $same = 'NavLibrary', 'PracticeChip', 'PracticeMore', 'ModeBox', 'SectionCheck', 'HandsBox', 'ManageProfilesButton' | Where-Object { -not (Find $_) }
+    $same = 'NavLibrary', 'ViewMore', 'HandsButton', 'ModeBox', 'SectionCheck', 'HandsBox', 'ManageProfilesButton' | Where-Object { -not (Find $_) }
     Check ($same.Count -eq 0 -and -not (Find 'KidGreeting') -and -not (Find 'ContinueButton')) "a new profile sees the same app, with no kid home (missing: $same)"
     (Find 'GoalBox').GetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern).SetValue(1)
     Click 'RefreshButton'
