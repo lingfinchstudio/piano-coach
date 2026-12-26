@@ -20,6 +20,7 @@ import io.github.lingshf.pianocoach.ui.Screen
 import io.github.lingshf.pianocoach.ui.settingsSummary
 import io.github.lingshf.pianocoach.ui.shownEngraving
 import io.github.lingshf.pianocoach.ui.shownPages
+import io.github.lingshf.pianocoach.ui.shownZoom
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -47,6 +48,7 @@ import pianocoach.practice.LadderRecord
 import pianocoach.practice.LadderStep
 import pianocoach.practice.MeasureErrors
 import pianocoach.practice.Section
+import pianocoach.profile.ScoreZoom
 import pianocoach.score.Bilingual
 import pianocoach.score.ExpectedEventBuilder
 import pianocoach.score.FingerMark
@@ -744,6 +746,35 @@ class AppCoreTest {
             runCurrent()
             assertNull("a zoom would jump away from the measure followed", h.core.ui.value.earlyPages)
             assertSame(before, h.core.ui.value.shownPages)
+        }
+
+    @Test
+    fun aZoomShowsThePagesScaledUntilTheyAreEngravedAgain() =
+        runTest(UnconfinedTestDispatcher()) {
+            val h = harness(cMajor)
+            h.backend.finishLoad(cMajor)
+            runCurrent()
+            h.core.setViewport(800, 600, 40)
+            h.backend.renders
+                .last()
+                .second
+                .complete(listOf(ScorePage("at 100%")))
+            runCurrent()
+            assertEquals(ScoreZoom.DEFAULT, h.core.ui.value.shownZoom)
+
+            h.core.setZoom(150)
+            runCurrent()
+            assertEquals("the view is at the zoom chosen at once", 150, h.core.ui.value.zoom)
+            assertEquals(listOf(ScorePage("at 100%")), h.core.ui.value.shownPages)
+            assertEquals("the pages shown are still those engraved at 100%", ScoreZoom.DEFAULT, h.core.ui.value.shownZoom)
+
+            h.backend.renders
+                .last()
+                .second
+                .complete(listOf(ScorePage("at 150%")))
+            runCurrent()
+            assertEquals(listOf(ScorePage("at 150%")), h.core.ui.value.shownPages)
+            assertEquals(150, h.core.ui.value.shownZoom)
         }
 
     @Test

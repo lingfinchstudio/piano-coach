@@ -1,6 +1,7 @@
 package io.github.lingshf.pianocoach.ui
 
 import pianocoach.score.PageLayout
+import kotlin.math.roundToInt
 
 /** A vertical extent in px from the top of the score column. */
 data class Span(val top: Float, val bottom: Float)
@@ -48,5 +49,22 @@ object ScoreFollow {
         val top = (current.top - margin.coerceAtMost(room)).coerceAtLeast(0f)
         if (top >= scroll && next.bottom <= scroll + viewport) return null
         return top.toInt()
+    }
+
+    /**
+     * The scroll position for pages engraved again (a zoom, a turn of the device): [current] stays [y]
+     * px below the view's top, where it was before, unless it no longer fits there whole; then
+     * [target] places it, so the whole current system stays in view.
+     */
+    fun anchor(
+        y: Float,
+        viewport: Int,
+        current: Span,
+        next: Span,
+        margin: Float = 0f,
+    ): Int {
+        val anchored = (current.top - y.coerceIn(0f, viewport.toFloat())).roundToInt().coerceAtLeast(0)
+        if (current.top >= anchored && current.bottom <= anchored + viewport) return anchored
+        return target(anchored, viewport, current, next, margin) ?: anchored
     }
 }

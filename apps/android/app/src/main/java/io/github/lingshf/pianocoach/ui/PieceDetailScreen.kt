@@ -139,6 +139,7 @@ fun PieceDetailScreen(
                     modifier = Modifier.fillMaxSize(),
                     zoom = state.zoom,
                     showZoom = false,
+                    engravedZoom = state.shownZoom,
                 )
                 if (state.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
             }
