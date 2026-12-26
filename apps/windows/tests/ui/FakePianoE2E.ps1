@@ -105,6 +105,17 @@ public static class PcWin {
     mouse_event(2 /* LEFTDOWN */, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60);
     mouse_event(4 /* LEFTUP */, 0, 0, 0, UIntPtr.Zero);
   }
+  // A real left-button drag between screen points (physical pixels), in small steps like a hand on a mouse.
+  public static void DragFromTo(int x1, int y1, int x2, int y2) {
+    NeedDesktop();
+    SetCursorPos(x1, y1); System.Threading.Thread.Sleep(100);
+    mouse_event(2 /* LEFTDOWN */, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(100);
+    for (int i = 1; i <= 12; i++) {
+      SetCursorPos(x1 + ((x2 - x1) * i / 12), y1 + ((y2 - y1) * i / 12)); System.Threading.Thread.Sleep(40);
+    }
+    System.Threading.Thread.Sleep(100);
+    mouse_event(4 /* LEFTUP */, 0, 0, 0, UIntPtr.Zero);
+  }
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int cx, uint flags);
   delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
@@ -1242,6 +1253,26 @@ try {
     Check ([bool]$back -and (Follow-Hidden)) "Follow resumes following at the current measure ($back%)"
     Clear-Section
     Wait-Until { (Text 'ProgressText') -like '*measure 0, beat 1*' } 15 'the whole piece to start at the pickup' | Out-Null
+    # UX-2 (docs/ux.md Section): a drag on the score from m. 9 to m. 12 picks that section in performance order; the
+    # practice starts at its first measure and the chip names it; the chip's × goes back to the whole piece.
+    $hw = [IntPtr]$script:Window.Current.NativeWindowHandle
+    $dpi = [PcWin]::GetDpiForWindow($hw) / 96.0
+    Start-Sleep -Milliseconds 1000 # the scroll back to the pickup settles
+    $spots = Wait-Until {
+        $h = (Find 'ScoreScroller').Current.HelpText
+        if ($h -match '\b9@(-?\d+),(-?\d+)') { $from = @([int]$Matches[1], [int]$Matches[2]) } else { $from = $null }
+        if ($from -and $h -match '\b12@(-?\d+),(-?\d+)') { , @($from[0], $from[1], [int]$Matches[1], [int]$Matches[2]) }
+    } 15 'measures 9 and 12 in view'
+    $view = (Find 'ScoreScroller').Current.BoundingRectangle
+    [void][PcWin]::SetForegroundWindow($hw); Start-Sleep -Milliseconds 300
+    [PcWin]::DragFromTo([int]($view.X + ($spots[0] * $dpi)), [int]($view.Y + ($spots[1] * $dpi)), [int]($view.X + ($spots[2] * $dpi)), [int]($view.Y + ($spots[3] * $dpi)))
+    $picked = Wait-Until { if ((Find 'SectionButton').Current.Name -eq 'Section: m. 9–12' -and (Text 'ProgressText') -like '*measure 9, beat 1*') { Text 'ScoreSectionChip' } } 15 'the dragged section m. 9–12 to apply'
+    Check ($picked -eq 'm. 9–12') "a drag on the score from m. 9 to m. 12 practises m. 9–12 from its start; the chip reads '$picked'"
+    Shot 'ux2-section-dragged' 800
+    Click 'ScoreSectionClear'
+    $cleared = Wait-Until { if ((Find 'SectionButton').Current.Name -eq 'Section: Whole piece' -and (Text 'ProgressText') -like '*measure 0, beat 1*') { $true } } 15 'the chip''s × to go back to the whole piece'
+    $chipGone = -not (Find-Once 'ScoreSectionChip') -or (Find-Once 'ScoreSectionChip').Current.IsOffscreen
+    Check ($cleared -and $chipGone) 'the section chip''s × goes back to the whole piece and hides the chip'
     Click 'DemoButton'
     # ScoreView reports the followed measure's page and whether it and the next system are in view.
     $page = Wait-Until { $h = (Find 'ScoreScroller').Current.HelpText; if ($h -match 'on page ([2-9]) of \d+; current and next system visible') { $h } } 240 'the demo to follow onto the next page'

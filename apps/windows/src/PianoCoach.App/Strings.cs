@@ -265,6 +265,13 @@ internal static class Strings
         ["ScorePreviewUnavailableWhy"] = ("无法预览乐谱：{0}", "Score preview unavailable: {0}"),
         ["MeasureRange"] = ("第 {0}–{1} 小节", "m. {0}–{1}"),
         ["MeasureOne"] = ("第 {0} 小节", "m. {0}"),
+        // docs/ux.md Section: a section starting on a later time through a repeated measure names it (R8.10).
+        ["MeasureOneTime"] = ("第 {0} 小节（第 {1} 次）", "m. {0} (time {1})"),
+        ["MeasureRangeTime"] = ("第 {0}–{1} 小节（从第 {2} 次）", "m. {0}–{1} (from time {2})"),
+        ["ClearSection"] = ("清除片段，练整首", "Clear the section (whole piece)"),
+        ["SectionOnScoreTip"] = ("在乐谱上点按小节选择片段，拖动或按住 Shift 点按扩展，拖动起止把手调整；右键点按反复的小节选择第几次。",
+            "Tap a measure on the score to select it, drag or Shift-tap to extend, drag the A/B handles to adjust; right-click a repeated measure to pick which time."),
+        ["SectionTimeItem"] = ("第 {0} 次", "Time {0}"),
         ["WholePiece"] = ("整首", "Whole piece"),
         ["RhythmPercent"] = ("节奏 {0}", "Rhythm {0}"),
         ["TempoPercentMode"] = ("跟拍 {0}", "Tempo {0}"),

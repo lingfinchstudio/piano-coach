@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         InitShell();
         InitPracticeScreen();
+        InitSectionOnScore();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 900));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "PianoCoach.ico"));
         _demo = new DemoPlayer(
@@ -706,6 +707,7 @@ public sealed partial class MainWindow : Window
         _earlyPageOf = null;
         _perfCommittedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         UseFingeringOf(score);
+        UseSectionPicker(score);
         Score.SetPages(_score.Pages, width => loader.RenderAsync(score.MusicXml, width, score.Timeline.MeasureIds));
         _perfCommittedGeneration = Score.Generation;
         RefreshPreview();
@@ -749,6 +751,7 @@ public sealed partial class MainWindow : Window
         NewSession();
         RefreshRecordsHotspots();
         SyncDetailPerform();
+        SyncSectionOnScore();
         _perfCommitDoneAt = System.Diagnostics.Stopwatch.GetTimestamp();
     }
 
@@ -774,6 +777,7 @@ public sealed partial class MainWindow : Window
         PauseButton.IsEnabled = !loading && !_demo.Active;
         StartButton.IsEnabled = !loading && !_demo.Active && _tempo is { Started: false };
         SyncDetailPerform();
+        SyncSectionOnScore();
         if (loading)
         {
             ProgressText.Text = Strings.Format("LoadingName", (_selection.PendingKey as ScoreEntry)?.Title);

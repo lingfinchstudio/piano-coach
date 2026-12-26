@@ -231,6 +231,7 @@ public sealed partial class ScoreView : UserControl
             DropParse();
         };
         _canvas.PointerPressed += OnPointerPressed;
+        Section = new ScoreSectionOverlay(_canvas, HitMeasure, MeasureRect, ids => InvalidateMeasures([.. ids.Select(MeasureOf)]));
         _scroller.SizeChanged += (_, _) => { _scrolls.LayoutStarted(); Relayout(); ShowCurrent(); ScheduleRender(); };
         _scroller.ViewChanged += OnViewChanged;
         SetZoomLimits();
@@ -622,9 +623,61 @@ public sealed partial class ScoreView : UserControl
             state += FormattableString.Invariant($"; first note at {Math.Round(at.X)},{Math.Round(at.Y)}");
         }
 
+        state += SectionState(view, height);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(_scroller, state);
     }
 
+    // For UI tests selecting a section like a user: how many measures the section shows, and the centre of each measure
+    // in view (DIPs from the view's top left) by its number.
+    private string SectionState(double view, double height)
+    {
+        var text = FormattableString.Invariant($"; section {Section.Ids.Count} measures");
+        if (MeasureName is not { } name || height <= 0 || _pages.Count == 0)
+        {
+            return text;
+        }
+
+        var toView = _canvas.TransformToVisual(_scroller);
+        var shown = new List<string>();
+        foreach (var (id, (page, _)) in _measureOf.Where(m => m.Key == m.Value.Box.Id))
+        {
+            if (MeasureRect(id) is not { } r || r.Top < view || r.Bottom > view + height || name(id) is not { } number)
+            {
+                continue;
+            }
+
+            var at = toView.TransformPoint(ClearSpot(page, r));
+            shown.Add(FormattableString.Invariant($"{number}@{Math.Round(at.X)},{Math.Round(at.Y)}"));
+        }
+
+        return shown.Count > 0 ? text + "; measures " + string.Join(' ', shown) : text;
+    }
+
+    // The point in a measure farthest from its page's note heads (a press there selects the measure rather than offering
+    // a note's finger), for the E2E's measure positions.
+    private Windows.Foundation.Point ClearSpot(int page, Rect r)
+    {
+        var w = _pages[page].Width * _draw;
+        var h = PageHeight(page);
+        var top = PageTop(page);
+        var heads = (_pages[page].Heads ?? []).Select(n => new Windows.Foundation.Point(_left + (n.X * w), top + (n.Y * h))).ToList();
+        var best = new Windows.Foundation.Point(r.X + (r.Width / 2), r.Y + (r.Height / 2));
+        var bestDistance = -1.0;
+        for (var i = 1; i < 8; i++)
+        {
+            for (var j = 1; j < 8; j++)
+            {
+                var spot = new Windows.Foundation.Point(r.X + (r.Width * i / 8), r.Y + (r.Height * j / 8));
+                var distance = heads.Count == 0 ? 0 : heads.Min(n => Math.Sqrt(Math.Pow(n.X - spot.X, 2) + Math.Pow(n.Y - spot.Y, 2)));
+                if (distance > bestDistance)
+                {
+                    (best, bestDistance) = (spot, distance);
+                }
+            }
+        }
+
+        return best;
+    }
     // Vertical span (DIPs, with a margin) of everything drawn for the current measure's system, and the bottom of the
     // next system (which may start the next page; the current one's if it is the last).
     private (double Top, double CurrentBottom, double Bottom) CurrentSpan()
@@ -691,11 +744,63 @@ public sealed partial class ScoreView : UserControl
 
     private void OnPointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (!PickNotes)
+        if ((PickNotes && (NotePicking?.Invoke() ?? true) && PickNote(e)) || Section.Press(e))
         {
-            return;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// While on (with <see cref="PickNotes"/>), a click near a note picks it rather than selecting a section; null means
+    /// always. The owner turns it off while notes have nothing to offer (fingering hidden, no quick fix).
+    /// </summary>
+    public Func<bool>? NotePicking { get; set; }
+
+    /// <summary>The section drawn on the score and its pointer gestures (docs/ux.md Section).</summary>
+    internal ScoreSectionOverlay Section { get; }
+
+    /// <summary>Names a drawn measure (its number) for UI tests reading where measures are; null leaves them out.</summary>
+    public Func<string, string?>? MeasureName { get; set; }
+
+    // The drawn measure under a canvas point; with `nearest` the closest one (a drag in progress).
+    private string? HitMeasure(Windows.Foundation.Point point, bool nearest)
+    {
+        double top = 0;
+        for (var i = 0; i < _pages.Count; i++)
+        {
+            var h = PageHeight(i);
+            if (point.Y < top + h || i == _pages.Count - 1)
+            {
+                var w = _pages[i].Width * _draw;
+                if (w <= 0 || h <= 0)
+                {
+                    return null;
+                }
+
+                return MeasureHit.At(_pages[i], (point.X - _left) / w, (point.Y - top) / h, nearest)?.Id;
+            }
+
+            top += h;
         }
 
+        return null;
+    }
+
+    // Where a drawn measure is on the canvas.
+    private Rect? MeasureRect(string id)
+    {
+        if (!_measureOf.TryGetValue(id, out var m) || m.Page >= _pages.Count)
+        {
+            return null;
+        }
+
+        var w = _pages[m.Page].Width * _draw;
+        var h = PageHeight(m.Page);
+        return new Rect(_left + (m.Box.Left * w), PageTop(m.Page) + (m.Box.Top * h), (m.Box.Right - m.Box.Left) * w, (m.Box.Bottom - m.Box.Top) * h);
+    }
+
+    private bool PickNote(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
         var point = e.GetCurrentPoint(_canvas).Position;
         double top = 0;
         for (var i = 0; i < _pages.Count; i++)
@@ -714,14 +819,16 @@ public sealed partial class ScoreView : UserControl
                 {
                     PickedAt = e.GetCurrentPoint(this).Position;
                     NoteClicked?.Invoke(this, id);
-                    e.Handled = true;
+                    return true;
                 }
 
-                return;
+                return false;
             }
 
             top += h;
         }
+
+        return false;
     }
 
     private double Width0 => ViewWidth();
@@ -963,6 +1070,8 @@ public sealed partial class ScoreView : UserControl
             ds.FillRectangle((float)(_left + (box.Left * w)), (float)(PageTop(page) + (box.Top * PageHeight(page))),
                 (float)((box.Right - box.Left) * w), (float)((box.Bottom - box.Top) * PageHeight(page)), TintColor);
         }
+
+        Section.Draw(ds, _palette.Accent.ToColor());
 
         if (_current is { } c)
         {

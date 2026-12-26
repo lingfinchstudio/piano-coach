@@ -51,6 +51,8 @@ public sealed partial class ScorePreview : UserControl
         content.Children.Add(_unavailable);
         Content = content;
         _canvas.Draw += OnDraw;
+        Section = new ScoreSectionOverlay(_canvas, HitMeasure, MeasureRect, _ => _canvas.Invalidate());
+        _canvas.PointerPressed += (_, e) => e.Handled = Section.Press(e);
         _canvas.CreateResources += (_, _) => _document = null;
         SizeChanged += (_, _) => { UpdateHeight(); _ = LayOutAsync(); };
         Loaded += (_, _) =>
@@ -167,6 +169,12 @@ public sealed partial class ScorePreview : UserControl
             shown = first.Count;
         }
 
+        // Only the measures of the systems shown can be picked.
+        _shown = page is null ? null : page with
+        {
+            Measures = [.. (page.Measures ?? []).Where(m => m.Top >= _top && m.Bottom <= _bottom)],
+        };
+
         AutomationProperties.SetName(this, page is not null ? Strings.Format("NPreviewSystems", shown > 0 ? shown : 1)
             : _failed ? Strings.Format("NPreviewUnavailable", _failure) : Strings.Get("NPreviewLoading"));
         _unavailable.Visibility = page is null && _failed ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
@@ -200,10 +208,42 @@ public sealed partial class ScorePreview : UserControl
         _document ??= CanvasSvgDocument.LoadFromXml(sender, SvgForDirect2D.WithInk(page.Svg, _palette.Ink.Hex));
         var scale = (float)(sender.ActualWidth / page.Width);
         var ds = args.DrawingSession;
+        Section.Draw(ds, _palette.Accent.ToColor());
         ds.Transform = Matrix3x2.CreateTranslation(0, (float)(-_top * page.Height)) * Matrix3x2.CreateScale(scale);
         ds.DrawSvg(_document, new Size(page.Width, page.Height));
         ds.Transform = Matrix3x2.Identity;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
+
+    private SvgForDirect2D.Page? _shown;
+
+    /// <summary>The section drawn on the preview and its pointer gestures (docs/ux.md Section: the same on the piece page).</summary>
+    internal ScoreSectionOverlay Section { get; }
+
+    private double PageScale => _page is { Width: > 0 } page ? _canvas.ActualWidth / page.Width : 0;
+
+    private string? HitMeasure(Point point, bool nearest)
+    {
+        if (_shown is not { } page || PageScale <= 0)
+        {
+            return null;
+        }
+
+        var x = point.X / (page.Width * PageScale);
+        var y = (point.Y / (page.Height * PageScale)) + _top;
+        return MeasureHit.At(page, x, y, nearest)?.Id;
+    }
+
+    private Rect? MeasureRect(string id)
+    {
+        if (_shown is not { } page || PageScale <= 0 || page.Measures?.FirstOrDefault(m => m.Id == id) is not { } box)
+        {
+            return null;
+        }
+
+        var w = page.Width * PageScale;
+        var h = page.Height * PageScale;
+        return new Rect(box.Left * w, (box.Top - _top) * h, (box.Right - box.Left) * w, (box.Bottom - box.Top) * h);
+    }
 }
