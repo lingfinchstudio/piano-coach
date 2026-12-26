@@ -24,7 +24,7 @@ public partial class ChromeLanguageTests
     [
         "Piano", "Coach", "MIDI", "MusicXML", "musicxml", "mxl", "xml", "PDF", "PNG", "JPG", "TIFF", "MB",
         "Audiveris", "MuseScore", "mlh", "Esc", "Space", "Ctrl", "Shift", "Insert", "Delete", "N", "R", "D", "H", "Z", "Y", "S",
-        "USB", "dpi", "Windows", "Verovio",
+        "USB", "dpi", "Windows", "Verovio", "Python",
     ];
 
     /// <summary>XAML attributes that show text.</summary>
@@ -148,8 +148,11 @@ public partial class ChromeLanguageTests
             a.Text = Strings.Get("Save"); b.Text = $"{n} note{(n == 1 ? "" : "s")}";
             c.Header = new TextBlock { Text = Strings.Format("Level", n), Style = (Style)Resources["BodyStyle"] };
             d.Title = "♩ = " + n; e.TextWrapping = TextWrapping.Wrap; f.Message = x ? "\uE710" : "Traditional";
+            Show(InfoBarSeverity.Error, "Oops", $"Saved {name}", Strings.Get("Keep"));
+            Show(InfoBarSeverity.Success, Strings.Format("Saved", name), ex.Message);
+            AutomationProperties.SetName(zoom, "Zoom"); AutomationProperties.SetName(b, Strings.Get("Back"));
             """;
-        Assert.Equal(["Save", "s", " note"], LiteralLabelsIn(code));
+        Assert.Equal(["Save", "s", " note", "Oops", "Saved ", "Zoom"], LiteralLabelsIn(code));
     }
 
     [Fact]
@@ -160,7 +163,8 @@ public partial class ChromeLanguageTests
     }
 
     /// <summary>
-    /// The visible text of string literals with letters assigned to a label property, unless the literal is a
+    /// The visible text of string literals with letters assigned to a label property or passed to a notice or
+    /// screen-reader name call, unless the literal is a
     /// <see cref="Strings"/> key, a resource key or an allowed <see cref="LiteralLabels"/> entry. An object created in
     /// the assignment is skipped: its own label properties are matched on their own.
     /// </summary>
@@ -174,16 +178,25 @@ public partial class ChromeLanguageTests
         }
 
         var plain = new string(masked);
-        var found = new List<string>();
+        var spans = new List<(int Start, int End)>();
         foreach (Match m in LabelAssignment().Matches(plain))
         {
             var start = m.Index + m.Length;
-            if (plain.AsSpan(start).TrimStart().StartsWith("new ", StringComparison.Ordinal))
+            if (!plain.AsSpan(start).TrimStart().StartsWith("new ", StringComparison.Ordinal))
             {
-                continue;
+                spans.Add((start, ExpressionEnd(plain, start, stopAtComma: true)));
             }
+        }
 
-            var end = ExpressionEnd(plain, start);
+        foreach (Match m in LabelCall().Matches(plain))
+        {
+            var start = m.Index + m.Length;
+            spans.Add((start, ExpressionEnd(plain, start, stopAtComma: false)));
+        }
+
+        var found = new List<string>();
+        foreach (var (start, end) in spans)
+        {
             found.AddRange(literals
                 .Where(l => l.Start >= start && l.End <= end && LatinWord().IsMatch(Escape().Replace(l.Visible, ""))
                     && !IsKey(plain, l.Start) && !LiteralLabels.Contains(l.Visible))
@@ -233,8 +246,11 @@ public partial class ChromeLanguageTests
         return false;
     }
 
-    /// <summary>Where the expression starting at <paramref name="i"/> ends: a top-level ',' or ';', or an unmatched bracket.</summary>
-    private static int ExpressionEnd(string code, int i)
+    /// <summary>
+    /// Where the expression starting at <paramref name="i"/> ends: a top-level ';', a top-level ',' when
+    /// <paramref name="stopAtComma"/> (otherwise a whole argument list is covered), or an unmatched bracket.
+    /// </summary>
+    private static int ExpressionEnd(string code, int i, bool stopAtComma)
     {
         var depth = 0;
         for (; i < code.Length; i++)
@@ -249,7 +265,9 @@ public partial class ChromeLanguageTests
                 case ')' or ']' or '}':
                     depth--;
                     break;
-                case ',' or ';' when depth == 0:
+                case ';' when depth == 0:
+                    return i;
+                case ',' when depth == 0 && stopAtComma:
                     return i;
             }
         }
@@ -447,6 +465,10 @@ public partial class ChromeLanguageTests
 
     [GeneratedRegex(@"\b(?:Text|Content|Header|Title|PlaceholderText|PrimaryButtonText|SecondaryButtonText|CloseButtonText|Message)\s*=(?![=>])")]
     private static partial Regex LabelAssignment();
+
+    /// <summary>Calls whose arguments are all shown text: notices and screen-reader names.</summary>
+    [GeneratedRegex(@"\b(?:Show|ShowReadFailed|AutomationProperties\.SetName)\(")]
+    private static partial Regex LabelCall();
 
     [GeneratedRegex(@"\\(?:u[0-9A-Fa-f]{4}|.)")]
     private static partial Regex Escape();

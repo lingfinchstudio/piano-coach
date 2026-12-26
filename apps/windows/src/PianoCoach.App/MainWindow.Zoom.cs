@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     private void InitZoom()
     {
         Score.ZoomChanged += (_, _) => OnScoreZoomChanged();
-        Score.RenderFailed += (_, reason) => Show(InfoBarSeverity.Error, "Score layout failed", $"The score keeps its previous layout: {reason}");
+        Score.RenderFailed += (_, reason) => Show(InfoBarSeverity.Error, Strings.Get("NLayoutFailed"), Strings.Format("NLayoutFailedBody", reason));
         Root.PreviewKeyDown += OnZoomKey;
         UpdateZoomButtons();
     }
@@ -49,7 +49,7 @@ public sealed partial class MainWindow
         if (!_zoomPreferences.Remember(p.Id, Score.ZoomPercent) && _zoomPreferences.NewSaveFailure)
         {
             // Once per run of failures; the zoom applies now and is saved when the file can be written again.
-            Show(InfoBarSeverity.Warning, "Zoom not saved", $"{Score.ZoomPercent}% applies now but could not be remembered: {_zoomPreferences.LastError}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NZoomNotSaved"), Strings.Format("NZoomNotSavedBody", Score.ZoomPercent, _zoomPreferences.LastError));
         }
     }
 
@@ -57,7 +57,7 @@ public sealed partial class MainWindow
     {
         var zoom = Score.ZoomPercent;
         ZoomResetButton.Content = $"{zoom}%";
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ZoomResetButton, $"Zoom {zoom}%, reset to 100%");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ZoomResetButton, Strings.Format("NZoomResetName", zoom));
         ZoomOutButton.IsEnabled = zoom > ScoreZoom.Min;
         ZoomInButton.IsEnabled = zoom < ScoreZoom.Max;
         SyncZoomDefaultBox();

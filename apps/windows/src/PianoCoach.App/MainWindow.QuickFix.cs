@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is ScoreImportException or FormatException or IOException or UnauthorizedAccessException or System.Xml.XmlException)
         {
-            Show(InfoBarSeverity.Error, "Quick fix cannot open this score", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NQuickFixCannotOpen"), ex.Message);
             return;
         }
 
@@ -226,7 +226,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is FormatException or ObjectDisposedException)
         {
-            Show(InfoBarSeverity.Warning, "The edited score cannot be drawn", ex.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NEditedScoreNotDrawn"), ex.Message);
             return;
         }
 
@@ -237,7 +237,7 @@ public sealed partial class MainWindow
 
         if (!doc.Timeline.ExpectedEvents(Hands.Both).Any())
         {
-            Show(InfoBarSeverity.Warning, "The score has no notes left", "Undo (Ctrl+Z) or insert a note.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NNoNotesLeft"), Strings.Get("NNoNotesLeftBody"));
             return;
         }
 
@@ -348,12 +348,12 @@ public sealed partial class MainWindow
             q.MarkSaved();
             _quickFixOnDisk = xml;
             ShowQuickFix();
-            Show(InfoBarSeverity.Success, $"Saved \"{entry.Title}\"", "Your fixes are in the stored MusicXML.");
+            Show(InfoBarSeverity.Success, Strings.Format("NSavedName", entry.Title), Strings.Get("NFixesSavedBody"));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, $"Could not save \"{entry.Title}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotSaveName", entry.Title), ex.Message);
             return false;
         }
     }

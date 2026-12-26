@@ -18,7 +18,7 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private const string SightStopped = "The excerpt stopped. Nothing was saved.";
+    private static string SightStopped => Strings.Get("NSightStopped");
 
     private static Color SightWrongColor => ThemeTokens.Fixed("PcScoreErrInkColor");
     private static Color SightMissedColor => ThemeTokens.Fixed("PcScoreTimingColor");
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
 
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "Your sight-reading could not be read", $"It was kept as {aside} in {HistoryDir}.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NSightReadFailed"), Strings.Format("NItKeptAs", aside, HistoryDir));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
             }
 
             _log.Info($"Sight-reading could not be read: {ex.Message}");
-            ShowReadFailed("Your sight-reading could not be read", ex.Message, () => RetrySightRead(p), "Your excerpts are kept; try again in a moment.");
+            ShowReadFailed(Strings.Get("NSightReadFailed"), ex.Message, () => RetrySightRead(p), Strings.Get("NExcerptsKeptRetry"));
             if (_perf is { Sight: not null, Stage: not PerformStage.Running } open)
             {
                 open.Stage = PerformStage.ReadFailed; // the screen shows the notice with Try again and Back
@@ -212,7 +212,7 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is FormatException or ObjectDisposedException or InvalidOperationException)
         {
             _log.Info($"Sight-reading excerpt could not be drawn: {ex.Message}");
-            Show(InfoBarSeverity.Warning, "The excerpt cannot be drawn", ex.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NExcerptNotDrawn"), ex.Message);
             RestoreAfterDraw(perf, before, draw);
             return;
         }
@@ -347,7 +347,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            Show(InfoBarSeverity.Warning, "The metronome setting was not saved", ex.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NMetronomeNotSaved"), ex.Message);
         }
     }
 
@@ -379,10 +379,10 @@ public sealed partial class MainWindow
     }
 
     private Task SightStartOverAsync(PerformState? perf, Profile p) =>
-        SightExhaustedChoiceAsync(perf, p, store => store.StartOverAsync(SightLevelNow(SightSaved), DateTimeOffset.Now), "Start over was not saved");
+        SightExhaustedChoiceAsync(perf, p, store => store.StartOverAsync(SightLevelNow(SightSaved), DateTimeOffset.Now), Strings.Get("NStartOverNotSaved"));
 
     private Task SightChooseLevelAsync(PerformState? perf, Profile p, int level) =>
-        SightExhaustedChoiceAsync(perf, p, store => store.ChooseLevelAsync(level, DateTimeOffset.Now), "The level was not saved");
+        SightExhaustedChoiceAsync(perf, p, store => store.ChooseLevelAsync(level, DateTimeOffset.Now), Strings.Get("NLevelNotSaved"));
 
     /// <summary>Saves Start over or Change level for <paramref name="p"/>, then draws the next excerpt if still current.</summary>
     private async Task SightExhaustedChoiceAsync(PerformState? perf, Profile p, Func<SightStore, Task<SightState>> save, string failed)
@@ -462,12 +462,12 @@ public sealed partial class MainWindow
             _sightReads.Saved(state.Data);
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "Your sight-reading could not be read", $"It was kept as {aside} in {HistoryDir}; this excerpt starts a new list.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NSightReadFailed"), Strings.Format("NItKeptAsNewExcerptList", aside, HistoryDir));
             }
         }
         else if (outcome != SaveOutcome.Saved)
         {
-            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? "The excerpt was not saved" : $"{p.Name}: the excerpt was not saved", save.Error ?? "");
+            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? Strings.Get("NExcerptNotSaved") : Strings.Format("NOwnerExcerptNotSaved", p.Name), save.Error ?? "");
         }
 
         RefreshSight();

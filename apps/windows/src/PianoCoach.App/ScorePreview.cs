@@ -144,8 +144,8 @@ public sealed partial class ScorePreview : UserControl
             shown = first.Count;
         }
 
-        AutomationProperties.SetName(this, page is not null ? $"Score preview: the first {(shown > 0 ? shown : 1)} systems"
-            : _failed ? $"Score preview: unavailable ({_failure})" : "Score preview: loading");
+        AutomationProperties.SetName(this, page is not null ? Strings.Format("NPreviewSystems", shown > 0 ? shown : 1)
+            : _failed ? Strings.Format("NPreviewUnavailable", _failure) : Strings.Get("NPreviewLoading"));
         _unavailable.Visibility = page is null && _failed ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
         _canvas.Visibility = page is null ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
         UpdateHeight();

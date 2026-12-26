@@ -69,9 +69,9 @@ public sealed partial class MainWindow
     {
         var state = mark switch
         {
-            ScaleMark.Completed => "ladder completed",
-            ScaleMark.Practised => "practised",
-            _ => "not practised",
+            ScaleMark.Completed => Strings.Get("NScaleLadderCompleted"),
+            ScaleMark.Practised => Strings.Get("NScalePractised"),
+            _ => Strings.Get("NScaleNotPractised"),
         };
         var content = new Grid();
         content.Children.Add(new TextBlock { Text = key.Label, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
             VerticalContentAlignment = VerticalAlignment.Stretch,
         };
         AutomationProperties.SetAutomationId(button, "ScaleKey-" + key.Slug);
-        AutomationProperties.SetName(button, $"{key.Name}, {state}");
+        AutomationProperties.SetName(button, Strings.Format("NScaleKeyName", key.Name, state));
         ToolTipService.SetToolTip(button, Scales.Title(key, _scaleOctaves));
         button.Click += (_, _) => OpenScale(key);
         return button;

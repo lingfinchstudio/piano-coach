@@ -24,8 +24,8 @@ public sealed partial class MainWindow
         var (saved, problem) = LoadTheme(DisplayFile);
         if (problem is not null)
         {
-            Show(InfoBarSeverity.Warning, "Display settings could not be read",
-                $"The system theme is used ({problem}). Choosing a theme in Settings saves it again.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NDisplayReadFailed"),
+                Strings.Format("NDisplayReadFailedBody", problem));
         }
 
         var theme = TestTheme() ?? saved;
@@ -103,7 +103,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Warning, "Display settings not saved", $"They apply now but could not be remembered: {ex.Message}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NDisplayNotSaved"), Strings.Format("NAppliedNotRemembered", ex.Message));
         }
     }
 

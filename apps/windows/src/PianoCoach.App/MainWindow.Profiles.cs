@@ -99,12 +99,12 @@ public sealed partial class MainWindow
             _profileList = state.Profiles;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The profiles list could not be read", $"It was kept as {aside} in {HistoryDir}; the profiles of the saved histories were restored.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NProfilesListReadFailed"), Strings.Format("NProfilesListReadFailedBody", aside, HistoryDir));
             }
             else if (state.Migrated)
             {
-                Show(InfoBarSeverity.Informational, "Profiles are here",
-                    $"Your practice history from before is now in the profile \"{Profiles.DefaultName}\". Add one for each player in Settings › Profiles.");
+                Show(InfoBarSeverity.Informational, Strings.Get("NProfilesAreHere"),
+                    Strings.Format("NProfilesAreHereBody", Profiles.DefaultName));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
                 return;
             }
 
-            Show(InfoBarSeverity.Error, "Could not read the profiles", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NCouldNotReadProfiles"), ex.Message);
             HistoryStatus.Text = Strings.Get("HistoryReadFailed");
             return;
         }

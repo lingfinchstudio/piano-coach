@@ -39,7 +39,7 @@ public sealed partial class DrillStaff : UserControl
         Content = _canvas;
         _canvas.Draw += OnDraw;
         _canvas.CreateResources += (_, _) => _document = null;
-        AutomationProperties.SetName(this, "Note to play: none");
+        AutomationProperties.SetName(this, Strings.Get("NNoteToPlayNone"));
     }
 
     /// <summary>
@@ -59,7 +59,7 @@ public sealed partial class DrillStaff : UserControl
     public Task<DrillShown> ShowAsync(DrillPrompt? prompt, Func<string, int, Task<IReadOnlyList<SvgForDirect2D.Page>>> render) =>
         prompt is null ? ShowAsync(null, 0, DrillScore.NoteId, "", render)
             : ShowAsync(DrillScore.MusicXml(prompt), prompt.Notes.Count, DrillScore.NoteId,
-                $"Note to play: {(prompt.Clef == Clef.Treble ? "treble" : "bass")} {prompt.Label}", render);
+                Strings.Format("NNoteToPlay", Strings.Get(prompt.Clef == Clef.Treble ? "NTrebleClef" : "NBassClef"), prompt.Label), render);
 
     /// <summary>
     /// Shows the one-measure score <paramref name="xml"/> (nothing if null) whose <paramref name="notes"/> notes have the ids
@@ -73,7 +73,7 @@ public sealed partial class DrillStaff : UserControl
         _drawn = null;
         _tint = null;
         SetPage(null, 0);
-        AutomationProperties.SetName(this, "Note to play: none");
+        AutomationProperties.SetName(this, Strings.Get("NNoteToPlayNone"));
         if (xml is null)
         {
             return DrillShown.Drawn;
@@ -96,7 +96,7 @@ public sealed partial class DrillStaff : UserControl
 
         if (pages is not [{ Width: > 0, Height: > 0 } page, ..])
         {
-            return Fail("Verovio engraved no page for this note.");
+            return Fail(Strings.Get("NNoPageForNote"));
         }
 
         var drawn = new TaskCompletionSource<DrillShown>(TaskCreationOptions.RunContinuationsAsynchronously);

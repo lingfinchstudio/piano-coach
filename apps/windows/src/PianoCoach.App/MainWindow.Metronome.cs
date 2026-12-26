@@ -106,7 +106,7 @@ public sealed partial class MainWindow
 
         if (await _metronome.OpenAsync() is { } problem)
         {
-            Show(InfoBarSeverity.Warning, "Metronome", problem);
+            Show(InfoBarSeverity.Warning, Strings.Get("Metronome"), problem);
         }
 
         if (ReferenceEquals(_waitCountIn, plan))

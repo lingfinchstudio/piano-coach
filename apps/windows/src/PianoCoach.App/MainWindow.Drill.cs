@@ -22,10 +22,10 @@ public sealed partial class MainWindow
     private const int DrillRightMs = 300;
     private const int DrillWrongMs = 600;
 
-    private readonly DrillTrack _noteDrill = new(Strings.Get("NoteReading"), "note reading", DrillLevels.Bank, (s, p) => s.DrillPath(p),
+    private readonly DrillTrack _noteDrill = new(Strings.Get("NoteReading"), Strings.Get("NoteReadingWhat"), DrillLevels.Bank, (s, p) => s.DrillPath(p),
         Strings.Get("NoteReadingFresh"));
 
-    private readonly DrillTrack _keyDrill = new(Strings.Get("FindingKeys"), "finding keys", KeyLevels.Bank, (s, p) => s.KeysPath(p),
+    private readonly DrillTrack _keyDrill = new(Strings.Get("FindingKeys"), Strings.Get("FindingKeysWhat"), KeyLevels.Bank, (s, p) => s.KeysPath(p),
         Strings.Get("FindingKeysFresh"));
 
     // The kind of drill on the drill screen: finding keys, else note reading.
@@ -139,7 +139,7 @@ public sealed partial class MainWindow
             track.Read = state.Sets;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, $"The {track.What} sets could not be read", $"They were kept as {aside} in {HistoryDir}.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NSetsReadFailed", track.What), Strings.Format("NKeptAs", aside, HistoryDir));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -152,7 +152,7 @@ public sealed partial class MainWindow
             _log.Info($"{track.Title} sets could not be read: {ex.Message}");
             track.Reading = false;
             track.ReadFailed = true;
-            ShowReadFailed($"Could not read the {track.What} sets", ex.Message, () => RetryDrillRead(track, p));
+            ShowReadFailed(Strings.Format("NCouldNotReadSets", track.What), ex.Message, () => RetryDrillRead(track, p));
             RefreshDrillSets();
             return;
         }
@@ -314,7 +314,7 @@ public sealed partial class MainWindow
     private async Task<DrillShown> ShowKeysPromptAsync(DrillPrompt prompt)
     {
         KeysPromptText.Text = KeyPromptText(prompt.Label);
-        AutomationProperties.SetName(KeysPromptText, $"Keys to find: {prompt.Display}");
+        AutomationProperties.SetName(KeysPromptText, Strings.Format("NKeysToFind", KeysPromptText.Text));
         UpdateKeysCount();
         await NextFrameAsync();
         return DrillShown.Drawn;
@@ -505,12 +505,12 @@ public sealed partial class MainWindow
             track.ReadFailed = false;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, $"The {track.What} sets could not be read", $"They were kept as {aside} in {HistoryDir}; this set starts a new list.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NSetsReadFailed", track.What), Strings.Format("NKeptAsNewSetList", aside, HistoryDir));
             }
         }
         else if (outcome != SaveOutcome.Saved)
         {
-            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? $"The {track.What} set was not saved" : $"{p.Name}: the {track.What} set was not saved",
+            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? Strings.Format("NSetNotSaved", track.What) : Strings.Format("NOwnerSetNotSaved", p.Name, track.What),
                 save.Error ?? "");
         }
 

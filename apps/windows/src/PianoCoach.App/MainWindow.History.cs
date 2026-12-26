@@ -129,7 +129,7 @@ public sealed partial class MainWindow
     /// </summary>
     private async Task LeaveSaveAsync(PendingSave save)
     {
-        const string failure = "Could not save this session to the history";
+        var failure = Strings.Get("NSessionNotSaved");
         var outcome = await save.TryAsync(Timeout.InfiniteTimeSpan);
         if (_closed)
         {
@@ -161,7 +161,7 @@ public sealed partial class MainWindow
         else
         {
             // A profile the player just left (its stopped practice is saved after the switch): say whose it was.
-            Show(InfoBarSeverity.Warning, $"{OwnerOf(save.Store)}: {failure}", save.Error ?? "");
+            Show(InfoBarSeverity.Warning, Strings.Format("NOwnerFailure", OwnerOf(save.Store), failure), save.Error ?? "");
         }
     }
 
@@ -199,7 +199,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private Task LoadHistoryAsync() => _historyRead = ChangeHistoryAsync(CurrentStore, null, "Could not read the practice history");
+    private Task LoadHistoryAsync() => _historyRead = ChangeHistoryAsync(CurrentStore, null, Strings.Get("NCouldNotReadHistory"));
 
     /// <summary>Applies a change on a worker (the store runs one at a time and always on the saved history), then shows the result.</summary>
     private async Task ChangeHistoryAsync(HistoryStore? store, Func<IReadOnlyList<HistoryEntry>, IReadOnlyList<HistoryEntry>>? change, string failure)
@@ -238,7 +238,7 @@ public sealed partial class MainWindow
             RefreshLadderStart();
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The practice history could not be read", $"It was kept as {aside} in {HistoryDir} and a new history was started.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NHistoryReadFailed"), Strings.Format("NItKeptAsNewHistory", aside, HistoryDir));
             }
 
             if (becameReady)
@@ -260,7 +260,7 @@ public sealed partial class MainWindow
                     // Never read: the open piece's read state is Failed until Try again reads it (no practice, nothing kept).
                     _historyReadFailed = true;
                     _log.Info($"Practice history could not be read: {ex.Message}");
-                    ShowReadFailed(failure, ex.Message, RetryReads, "Your history is kept; try again in a moment.");
+                    ShowReadFailed(failure, ex.Message, RetryReads, Strings.Get("NHistoryKeptRetry"));
                     HistoryStatus.Text = Strings.Get("HistoryReadFailed");
                     RefreshReadState();
                 }
@@ -271,7 +271,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                Show(InfoBarSeverity.Warning, $"{OwnerOf(store)}: {failure}", ex.Message);
+                Show(InfoBarSeverity.Warning, Strings.Format("NOwnerFailure", OwnerOf(store), failure), ex.Message);
             }
         }
     }
@@ -301,7 +301,7 @@ public sealed partial class MainWindow
         }
 
         DeleteHistoryButton.IsEnabled = false;
-        await ChangeHistoryAsync(CurrentStore, list => PracticeHistory.Remove(list, row.Entry.Id), "Could not delete the session");
+        await ChangeHistoryAsync(CurrentStore, list => PracticeHistory.Remove(list, row.Entry.Id), Strings.Get("NCouldNotDeleteSession"));
     }
 
     private async void OnClearHistory(object sender, RoutedEventArgs e)
@@ -321,6 +321,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        await ChangeHistoryAsync(CurrentStore, _ => [], "Could not clear the history");
+        await ChangeHistoryAsync(CurrentStore, _ => [], Strings.Get("NCouldNotClearHistory"));
     }
 }

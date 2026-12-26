@@ -26,6 +26,11 @@ public sealed partial class MainWindow
 
     private static string ProofReadText => Strings.Get("ProofReadText");
 
+    // The editors' own (English) menu paths, named in the notices that send the user there.
+    private const string MuseScoreExportMenu = "File ▸ Export ▸ MusicXML";
+    private const string AudiverisExportMenu = "Book ▸ Export book";
+    private const string AudiverisSaveMenu = "Book ▸ Save book";
+
     private static readonly string[] OmrTypes = [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".pdf"];
 
     private ScoreFileWatch? _scoreWatch;
@@ -736,13 +741,13 @@ public sealed partial class MainWindow
     {
         var title = result.Code switch
         {
-            "audiveris-missing" => "Install Audiveris to read images",
-            OmrResult.PythonMissing => "Install Python to read images",
-            OmrResult.LowResolution => "The image resolution is too low",
-            OmrResult.Incomplete when enlarged is not null => "The image resolution is too low",
-            OmrResult.Incomplete => "Only part of the score was recognised",
-            OmrResult.StepTimeout => "Audiveris ran out of time",
-            _ => $"Could not read \"{name}\"",
+            "audiveris-missing" => Strings.Get("NOmrInstallAudiveris"),
+            OmrResult.PythonMissing => Strings.Get("NOmrInstallPython"),
+            OmrResult.LowResolution => Strings.Get("NOmrLowResolution"),
+            OmrResult.Incomplete when enlarged is not null => Strings.Get("NOmrLowResolution"),
+            OmrResult.Incomplete => Strings.Get("NOmrIncomplete"),
+            OmrResult.StepTimeout => Strings.Get("NOmrTimeout"),
+            _ => Strings.Format("NCouldNotReadName", name),
         };
         var panel = new StackPanel { Spacing = 8, MaxWidth = 520 };
         panel.Children.Add(new TextBlock { Text = result.Message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
@@ -902,7 +907,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, "Could not add the score", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NCouldNotAddScore"), ex.Message);
         }
 
         return first;
@@ -922,12 +927,12 @@ public sealed partial class MainWindow
         try
         {
             await FileIO.WriteTextAsync(target, text, Windows.Storage.Streams.UnicodeEncoding.Utf8);
-            Show(InfoBarSeverity.Success, "Saved", target.Path);
+            Show(InfoBarSeverity.Success, Strings.Get("NSaved"), target.Path);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, $"Could not save \"{target.Name}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotSaveName", target.Name), ex.Message);
             return false;
         }
     }
@@ -946,7 +951,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, $"Could not read \"{entry.Title}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotReadName", entry.Title), ex.Message);
         }
     }
 
@@ -959,14 +964,14 @@ public sealed partial class MainWindow
 
         if (ExternalEditors.FindMuseScore() is not { } museScore)
         {
-            Show(InfoBarSeverity.Warning, "MuseScore is not installed", ExternalEditors.MuseScoreHint);
+            Show(InfoBarSeverity.Warning, Strings.Get("NMuseScoreMissing"), ExternalEditors.MuseScoreHint);
             return;
         }
 
         if (Launch(museScore, entry.Path))
         {
-            Show(InfoBarSeverity.Informational, "Editing in MuseScore",
-                $"When you are done, use File ▸ Export ▸ MusicXML (uncompressed .musicxml) and replace {entry.Path}. Piano Coach reloads it and keeps your place.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NEditingInMuseScore"),
+                Strings.Format("NEditingInMuseScoreBody", entry.Path, MuseScoreExportMenu));
         }
     }
 
@@ -980,8 +985,8 @@ public sealed partial class MainWindow
         var meta = ScoreMeta.Load(entry.Path);
         if (meta?.Book is not { } book || !File.Exists(book))
         {
-            Show(InfoBarSeverity.Warning, "No Audiveris project for this score",
-                "Only scores imported from an image or PDF (with From image/PDF…) can be fixed in Audiveris. Use Edit in MuseScore instead.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NNoAudiverisProject"),
+                Strings.Get("NNoAudiverisProjectBody"));
             return;
         }
 
@@ -992,14 +997,14 @@ public sealed partial class MainWindow
     {
         if (ExternalEditors.FindAudiveris(known) is not { } audiveris)
         {
-            Show(InfoBarSeverity.Warning, "Audiveris is not installed", ExternalEditors.AudiverisHint);
+            Show(InfoBarSeverity.Warning, Strings.Get("NAudiverisMissing"), ExternalEditors.AudiverisHint);
             return;
         }
 
         if (Launch(audiveris, book))
         {
-            Show(InfoBarSeverity.Informational, "Fixing in Audiveris",
-                "Correct the wrong symbols, then Book ▸ Export book to write the MusicXML again (same folder and name) and Book ▸ Save book. Piano Coach re-imports it and keeps your place.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NFixingInAudiveris"),
+                Strings.Format("NFixingInAudiverisBody", AudiverisExportMenu, AudiverisSaveMenu));
         }
     }
 
@@ -1014,7 +1019,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
-            Show(InfoBarSeverity.Error, $"Could not start {Path.GetFileNameWithoutExtension(program)}", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotStart", Path.GetFileNameWithoutExtension(program)), ex.Message);
             return false;
         }
     }
@@ -1042,7 +1047,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Warning, "Changes made in other programs will not reload automatically", ex.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NNoAutoReload"), ex.Message);
         }
     }
 
@@ -1062,7 +1067,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is ScoreImportException or IOException or UnauthorizedAccessException)
         {
-            OnUi("Re-import", () => Show(InfoBarSeverity.Warning, "Could not re-import from Audiveris", ex.Message));
+            OnUi("Re-import", () => Show(InfoBarSeverity.Warning, Strings.Get("NCouldNotReimport"), ex.Message));
         }
     }
 
@@ -1091,7 +1096,7 @@ public sealed partial class MainWindow
 
             if (quick.Dirty)
             {
-                Show(InfoBarSeverity.Warning, $"\"{entry.Title}\" changed in another program", "Your unsaved quick fixes are kept; saving them replaces that change.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NChangedElsewhere", entry.Title), Strings.Get("NChangedElsewhereBody"));
                 return;
             }
 
@@ -1111,7 +1116,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is ScoreImportException or FormatException or ObjectDisposedException)
         {
-            Show(InfoBarSeverity.Warning, $"\"{entry.Title}\" changed but could not be read", $"{ex.Message} The previous version stays loaded.");
+            Show(InfoBarSeverity.Warning, Strings.Format("NChangedUnreadable", entry.Title), Strings.Format("NChangedUnreadableBody", ex.Message));
             return;
         }
 
@@ -1127,7 +1132,7 @@ public sealed partial class MainWindow
         }
 
         CommitScore(doc, place);
-        Show(InfoBarSeverity.Success, $"Reloaded \"{entry.Title}\"", "The score changed on disk. Your section and place are kept.");
+        Show(InfoBarSeverity.Success, Strings.Format("NReloadedName", entry.Title), Strings.Get("NReloadedBody"));
     }
 
     private static void TryDeleteDirectory(string dir)

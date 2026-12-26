@@ -300,7 +300,7 @@ public sealed partial class MainWindow
     {
         var piano = _connectedDevice is { Kind: not MidiDeviceKind.ComputerKeyboard };
         PracticeDot.Fill = DeviceDot.Fill;
-        AutomationProperties.SetName(PracticeDot, _connectedDevice is { } d ? $"Piano: {d}" : "Piano: not connected");
+        AutomationProperties.SetName(PracticeDot, _connectedDevice is { } d ? Strings.Format("PianoName", d) : Strings.Get("PianoNotConnected"));
         if (piano == _keyboardForPiano)
         {
             return;

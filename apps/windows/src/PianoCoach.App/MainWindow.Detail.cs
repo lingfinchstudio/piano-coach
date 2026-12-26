@@ -125,7 +125,7 @@ public sealed partial class MainWindow
     private void OnPreviewChanged(object? sender, EventArgs e) => ShowPreviewLoading();
 
     private void OnPreviewFailed(object? sender, string reason) =>
-        Show(InfoBarSeverity.Warning, Strings.Get("ScorePreviewUnavailable"), $"The piece can still be practised: {reason}");
+        Show(InfoBarSeverity.Warning, Strings.Get("ScorePreviewUnavailable"), Strings.Format("NPreviewStillPractise", reason));
 
     private void ShowPreviewLoading()
     {

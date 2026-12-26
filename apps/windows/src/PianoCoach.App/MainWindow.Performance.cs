@@ -14,7 +14,7 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private const string PerformanceStopped = "The performance stopped. Nothing was saved.";
+    private static string PerformanceStopped => Strings.Get("NPerformanceStopped");
 
     private enum PerformStage
     {
@@ -221,7 +221,7 @@ public sealed partial class MainWindow
         PerformBegin.IsEnabled = false;
         if (await _metronome.OpenAsync() is { } problem)
         {
-            Show(InfoBarSeverity.Warning, "Metronome", problem);
+            Show(InfoBarSeverity.Warning, Strings.Get("Metronome"), problem);
         }
 
         if (!ReferenceEquals(_perf, perf) || perf.Stage != PerformStage.Ready || !ReferenceEquals(_tempo, tempo) || tempo.Started || _demo.Active || _selection.Loading)
@@ -549,7 +549,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            Show(InfoBarSeverity.Error, "Could not read the takes of this piece", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NCouldNotReadPieceTakes"), ex.Message);
             return;
         }
 
@@ -561,13 +561,13 @@ public sealed partial class MainWindow
         if (take is null)
         {
             HistoryPlayTake.IsEnabled = false;
-            Show(InfoBarSeverity.Informational, "This take is no longer kept", "Its History entry stays.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NTakeNoLongerKept"), Strings.Get("NTakeNoLongerKeptBody"));
             return;
         }
 
         if (Scores.FirstOrDefault(s => ScoreIdOf(s) == entry.ScoreId) is not { } piece)
         {
-            Show(InfoBarSeverity.Informational, "The piece is no longer in the library", "Its take cannot be played without its score.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NPieceNotInLibrary"), Strings.Get("NPieceNotInLibraryBody"));
             return;
         }
 

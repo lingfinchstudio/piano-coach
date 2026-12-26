@@ -70,7 +70,7 @@ public sealed partial class MainWindow
             _intervalRead = state.Sets;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The Intervals and chords sets could not be read", $"They were kept as {aside} in {HistoryDir}.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NSetsReadFailed", Strings.Get("IntervalsAndChords")), Strings.Format("NKeptAs", aside, HistoryDir));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
             _log.Info($"Intervals and chords sets could not be read: {ex.Message}");
             _intervalReading = false;
             _intervalReadFailed = true;
-            ShowReadFailed("Could not read the Intervals and chords sets", ex.Message, () => RetryIntervalRead(p));
+            ShowReadFailed(Strings.Format("NCouldNotReadSets", Strings.Get("IntervalsAndChords")), ex.Message, () => RetryIntervalRead(p));
             RefreshIntervalSets();
             return;
         }
@@ -309,11 +309,11 @@ public sealed partial class MainWindow
         d.ShowNotes();
         UpdateIntervals();
         DrillStaff.Visibility = Visibility.Visible;
-        var shown = await DrillStaff.ShowAsync(IntervalScore.MusicXml(prompt), prompt.Notes.Count, IntervalScore.NoteId, "The notes asked", RenderDrill);
+        var shown = await DrillStaff.ShowAsync(IntervalScore.MusicXml(prompt), prompt.Notes.Count, IntervalScore.NoteId, Strings.Get("NNotesAsked"), RenderDrill);
         if (shown == DrillShown.Failed && _intervals == d && d.Prompt == prompt)
         {
             DrillStaff.Visibility = Visibility.Collapsed;
-            Show(InfoBarSeverity.Warning, "The notes could not be drawn", DrillStaff.Failure);
+            Show(InfoBarSeverity.Warning, Strings.Get("NNotesNotDrawn"), DrillStaff.Failure);
         }
     }
 
@@ -414,12 +414,12 @@ public sealed partial class MainWindow
             _intervalReadFailed = false;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The Intervals and chords sets could not be read", $"They were kept as {aside} in {HistoryDir}; this set starts a new list.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NSetsReadFailed", Strings.Get("IntervalsAndChords")), Strings.Format("NKeptAsNewSetList", aside, HistoryDir));
             }
         }
         else if (outcome != SaveOutcome.Saved)
         {
-            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? "The Intervals and chords set was not saved" : $"{p.Name}: the Intervals and chords set was not saved",
+            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? Strings.Format("NSetNotSaved", Strings.Get("IntervalsAndChords")) : Strings.Format("NOwnerSetNotSaved", p.Name, Strings.Get("IntervalsAndChords")),
                 save.Error ?? "");
         }
 

@@ -42,8 +42,8 @@ public sealed partial class MainWindow
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
                     _fingerMarks = FingerMarks.Empty();
-                    Show(InfoBarSeverity.Warning, "Your fingering could not be read",
-                        $"Suggested and printed fingering is shown ({ex.Message}). Setting a finger saves your fingering again.");
+                    Show(InfoBarSeverity.Warning, Strings.Get("NFingeringReadFailed"),
+                        Strings.Format("NFingeringReadFailedBody", ex.Message));
                 }
             }
 
@@ -285,7 +285,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Warning, "Fingering not saved", $"It is shown now but could not be remembered: {ex.Message}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NFingeringNotSaved"), Strings.Format("NShownNotRemembered", ex.Message));
         }
 
         _ = RedrawFingeringAsync();

@@ -60,6 +60,8 @@ public sealed partial class MainWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _tempoTimer;
     private readonly InputInbox<QueuedInput> _played;
     private ScoreLoader? _loader;
+    private const string VerovioLibrary = "verovio.dll";
+    private const string VerovioBuildScript = @"native\build-verovio.ps1";
     private static readonly TimeSpan CloseSaveLimit = TimeSpan.FromSeconds(3);
     private readonly PendingSaves _pendingSaves = new();
     private bool _closeSaving;
@@ -87,7 +89,7 @@ public sealed partial class MainWindow : Window
         _demo.ActionPlayed += OnDemoAction;
         _demo.Stopped += OnDemoStopped;
         Score.FollowChanged += (_, _) => FollowButton.Visibility = Score.Following ? Visibility.Collapsed : Visibility.Visible;
-        _demo.Failed += ex => Show(InfoBarSeverity.Error, "Demo stopped", ex.Message);
+        _demo.Failed += ex => Show(InfoBarSeverity.Error, Strings.Get("NDemoStopped"), ex.Message);
         _ = _demo.WarmUp();
         // Input without a sound of its own (computer keyboard, on-screen keys) sounds here as it is played; a piano does not.
         _echo = new NoteEcho(async () => MidiInputService.FakePianoEnabled ? new SilentDemoOutput() : await SampledPianoOutput.OpenAsync());
@@ -257,8 +259,8 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        Show(InfoBarSeverity.Error, "Something went wrong",
-            $"{error.Message} ({where}). Piano Coach keeps running; the details are in {_log.CurrentFile}.");
+        Show(InfoBarSeverity.Error, Strings.Get("NSomethingWrong"),
+            Strings.Format("NSomethingWrongBody", error.Message, where, _log.CurrentFile));
     }
 
     // ---- Score ----
@@ -273,7 +275,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is DllNotFoundException or InvalidOperationException or EntryPointNotFoundException)
         {
-            Show(InfoBarSeverity.Error, "Verovio is missing", $"verovio.dll was not found in {verovioDir}. Build it with native\\build-verovio.ps1.");
+            Show(InfoBarSeverity.Error, Strings.Get("NVerovioMissing"), Strings.Format("NVerovioMissingBody", verovioDir, VerovioLibrary, VerovioBuildScript));
             return;
         }
         var dir = Path.Combine(AppContext.BaseDirectory, "Scores");
@@ -283,7 +285,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            Show(InfoBarSeverity.Error, "The song library could not be read", e.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NLibraryReadFailed"), e.Message);
         }
 
         // Test mode first lists the bundled fixture scores that are not library pieces (the scale the UI test starts on).
@@ -422,7 +424,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Show(InfoBarSeverity.Warning, "Your private scores were not added", $"{root}: {e.Message}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NPrivateScoresNotAdded"), $"{root}: {e.Message}");
             return [];
         }
     }
@@ -460,7 +462,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Warning, "Could not list your imported scores", e.Message);
+            Show(InfoBarSeverity.Warning, Strings.Get("NCouldNotListImported"), e.Message);
         }
     }
 
@@ -542,11 +544,11 @@ public sealed partial class MainWindow : Window
             var entry = ScoreEntry.Import(path, meta, facts);
             AddImported(entry);
             ScoreBox.SelectedItem = entry;
-            Show(InfoBarSeverity.Success, "Score imported", $"\"{file.Name}\" is now in the score list.");
+            Show(InfoBarSeverity.Success, Strings.Get("NScoreImported"), Strings.Format("NScoreImportedBody", file.Name));
         }
         catch (Exception ex) when (IsScoreFailure(ex))
         {
-            Show(InfoBarSeverity.Error, $"Could not import \"{file.Name}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotImportName", file.Name), ex.Message);
         }
         finally
         {
@@ -589,7 +591,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, $"Could not delete \"{entry.Title}\"", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Format("NCouldNotDeleteName", entry.Title), ex.Message);
             return false;
         }
 
@@ -597,7 +599,7 @@ public sealed partial class MainWindow : Window
         ForgetFingering(entry.Piece.Id);
         foreach (var p in _profileList)
         {
-            _ = ChangeHistoryAsync(Store(p), list => PracticeHistory.RemoveScore(list, ScoreIdOf(entry)), $"Could not remove the history of \"{entry.Title}\"");
+            _ = ChangeHistoryAsync(Store(p), list => PracticeHistory.RemoveScore(list, ScoreIdOf(entry)), Strings.Format("NCouldNotRemoveHistoryOf", entry.Title));
         }
 
         if (ScoreBox.SelectedItem is null && ScoreBox.Items.Count > 0)
@@ -852,7 +854,7 @@ public sealed partial class MainWindow : Window
         _session is { PassStarted: true }
         || _tempo is { Started: true, Finished: false };
 
-    private const string NothingToPractice = "Nothing to practice";
+    private static string NothingToPractice => Strings.Get("NNothingToPractice");
 
     /// <summary>The section chosen in the settings, or null for the whole piece.</summary>
     private Section? ChosenSection() =>
@@ -1222,7 +1224,7 @@ public sealed partial class MainWindow : Window
 
         if (result is GradeResult.GoalReached)
         {
-            Show(InfoBarSeverity.Success, "Goal reached", LastResultText.Text);
+            Show(InfoBarSeverity.Success, Strings.Get("NGoalReached"), LastResultText.Text);
         }
 
         if (_session.Finished)
@@ -1417,7 +1419,7 @@ public sealed partial class MainWindow : Window
         StartButton.IsEnabled = false;
         if (await _metronome.OpenAsync() is { } problem)
         {
-            Show(InfoBarSeverity.Warning, "Metronome", problem);
+            Show(InfoBarSeverity.Warning, Strings.Get("Metronome"), problem);
         }
 
         if (ReferenceEquals(tempo, _tempo) && !_demo.Active && !_selection.Loading)
@@ -1637,7 +1639,7 @@ public sealed partial class MainWindow : Window
             span = events.Count == 0 ? null : _score.Timeline.PlayedSpanMs((events[0].Measure, events[0].Occurrence), (events[^1].Measure, events[^1].Occurrence));
             if (span is null)
             {
-                Show(InfoBarSeverity.Warning, "Nothing to listen to", "The selected hands play no notes in this section.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NNothingToListen"), Strings.Get("NNothingToListenBody"));
                 return;
             }
         }
@@ -1671,8 +1673,8 @@ public sealed partial class MainWindow : Window
         var pianoOut = _input.ConnectedOut is { } o && o == _connectedOut ? o : null;
         if (pianoOut is null && _input.Connected is { } connected && (_input.ConnectedOutProblem ?? _connectedOutFault) is { } problem)
         {
-            Show(InfoBarSeverity.Warning, "Demo plays on this PC",
-                $"{connected} is connected, but {problem}. The demo plays on this PC instead; reconnect the piano to try again.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NDemoOnPc"),
+                Strings.Format("NDemoOnPcBody", connected, problem));
         }
 
         _demoStoppedBy = "end";
@@ -1705,7 +1707,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
-            Show(InfoBarSeverity.Error, "Demo unavailable", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NDemoUnavailable"), ex.Message);
         }
         catch (Exception ex)
         {
@@ -2181,7 +2183,7 @@ public sealed partial class MainWindow : Window
         // The link closed its output before this runs; its release error is reported whether or not a demo was playing.
         var closed = _connectedOut;
         _connectedOut = null;
-        Show(InfoBarSeverity.Warning, "Piano disconnected", PianoOut.LossNotice(device.ToString(), demoStopped, closed));
+        Show(InfoBarSeverity.Warning, Strings.Get("NPianoDisconnected"), PianoOut.LossNotice(device.ToString(), demoStopped, closed));
         OnPianoLost(device, lostAt);
     }
 
@@ -2195,8 +2197,8 @@ public sealed partial class MainWindow : Window
         StopDemoOnPiano("piano MIDI out failed");
         _connectedOut = null;
         _connectedOutFault = $"it stopped accepting MIDI ({error.Message})";
-        Show(InfoBarSeverity.Error, "Piano MIDI out failed",
-            $"{device} stopped accepting MIDI: {error.Message}. The demo stopped; press Listen again to play it on this PC. Reconnect the piano to play the demo on it again.");
+        Show(InfoBarSeverity.Error, Strings.Get("NPianoOutFailed"),
+            Strings.Format("NPianoOutFailedBody", device, error.Message));
     }
 
     /// <summary>After a connect closed the previous link: report its release and stop treating it as the current out.</summary>
@@ -2214,8 +2216,8 @@ public sealed partial class MainWindow : Window
     {
         if (closed is { CloseError: { } error } && _input.ConnectedOut != closed)
         {
-            Show(InfoBarSeverity.Warning, "Notes may still sound",
-                $"{error.Message} If a note keeps sounding on the piano, switch it off and on.");
+            Show(InfoBarSeverity.Warning, Strings.Get("NNotesMaySound"),
+                Strings.Format("NNotesMaySoundBody", error.Message));
         }
     }
 
@@ -2262,8 +2264,9 @@ public sealed partial class MainWindow : Window
     /// A file of sets could not be read: the notice offers Try again (reads it again) and Back (closes the notice; the Home
     /// card keeps Try again). A failed read is never taken for no sets, so nothing starts below the level reached.
     /// </summary>
-    private void ShowReadFailed(string title, string why, Action retry, string kept = "Your sets are kept; try again in a moment.")
+    private void ShowReadFailed(string title, string why, Action retry, string? kept = null)
     {
+        kept ??= Strings.Get("NSetsKeptRetry");
         Show(InfoBarSeverity.Warning, title, $"{why} {kept}");
         var again = new Button { Content = Strings.Get("TryAgain") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");

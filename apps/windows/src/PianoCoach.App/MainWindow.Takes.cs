@@ -244,14 +244,14 @@ public sealed partial class MainWindow
 
         if (outcome != SaveOutcome.Saved || save.State is not { } state)
         {
-            const string failure = "Could not keep this take";
+            var failure = Strings.Get("NCouldNotKeepThisTake");
             if (save.Store == CurrentTakeStore)
             {
                 Show(InfoBarSeverity.Error, failure, save.Error ?? "");
             }
             else
             {
-                Show(InfoBarSeverity.Warning, $"{OwnerOf(save.Store)}: {failure}", save.Error ?? "");
+                Show(InfoBarSeverity.Warning, Strings.Format("NOwnerFailure", OwnerOf(save.Store), failure), save.Error ?? "");
             }
 
             return;
@@ -299,7 +299,7 @@ public sealed partial class MainWindow
 
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The takes of this piece could not be read", $"They were kept as {aside}.");
+                Show(InfoBarSeverity.Warning, Strings.Get("NPieceTakesReadFailed"), Strings.Format("NTakesKeptAs", aside));
             }
 
             ShowTakes(state.Takes);
@@ -308,7 +308,7 @@ public sealed partial class MainWindow
         {
             if (!_closed && _takesGate.IsCurrent(token, _profile?.Id, _takesScoreId))
             {
-                Show(InfoBarSeverity.Error, "Could not read the takes", ex.Message);
+                Show(InfoBarSeverity.Error, Strings.Get("NCouldNotReadTakes"), ex.Message);
             }
         }
     }
@@ -359,7 +359,7 @@ public sealed partial class MainWindow
             Add("TakeCompare", Strings.Get("Compare"), Strings.Get("Compare"), (_, _) => PlayTakeFromDetail(take, compare: true));
             Add("TakeKeep", take.Kept ? "★" : "☆", take.Kept ? Strings.Get("Kept") : Strings.Get("Keep"), (_, _) => _ = KeepTakeAsync(take, !take.Kept));
             Add("TakeExport", Strings.Get("Export"), Strings.Get("Export"), (_, _) => _ = ExportTakeAsync(take));
-            Add("TakeDelete", Strings.Get("Delete"), Strings.Get("Delete"), (_, _) => _ = ChangeTakesAsync(take, s => s.DeleteAsync(take.ScoreId, take.Id), "Could not delete the take"));
+            Add("TakeDelete", Strings.Get("Delete"), Strings.Get("Delete"), (_, _) => _ = ChangeTakesAsync(take, s => s.DeleteAsync(take.ScoreId, take.Id), Strings.Get("NCouldNotDeleteTake")));
             row.Children.Add(buttons);
             DetailTakes.Children.Add(row);
         }
@@ -369,11 +369,11 @@ public sealed partial class MainWindow
     {
         if (keep && !Takes.CanKeep(_pieceTakes.Where(t => t.ScoreId == take.ScoreId).ToList()))
         {
-            Show(InfoBarSeverity.Informational, "Already 20 kept takes", "Unkeep or delete a kept take of this piece to keep another.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NTwentyKept"), Strings.Get("NTwentyKeptBody"));
             return Task.CompletedTask;
         }
 
-        return ChangeTakesAsync(take, s => s.SetKeptAsync(take.ScoreId, take.Id, keep), "Could not keep the take");
+        return ChangeTakesAsync(take, s => s.SetKeptAsync(take.ScoreId, take.Id, keep), Strings.Get("NCouldNotKeepTake"));
     }
 
     /// <summary>Keep, unkeep or delete one take of the current profile, then shows the piece's takes as saved.</summary>
@@ -424,7 +424,7 @@ public sealed partial class MainWindow
                 Directory.CreateDirectory(dir);
                 var path = Path.Combine(dir, name);
                 await File.WriteAllBytesAsync(path, bytes);
-                Show(InfoBarSeverity.Success, "Exported", path);
+                Show(InfoBarSeverity.Success, Strings.Get("NExported"), path);
                 return;
             }
 
@@ -437,11 +437,11 @@ public sealed partial class MainWindow
             }
 
             await FileIO.WriteBytesAsync(target, bytes);
-            Show(InfoBarSeverity.Success, "Exported", target.Path);
+            Show(InfoBarSeverity.Success, Strings.Get("NExported"), target.Path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Show(InfoBarSeverity.Error, "Could not export the take", ex.Message);
+            Show(InfoBarSeverity.Error, Strings.Get("NCouldNotExportTake"), ex.Message);
         }
     }
 
@@ -482,7 +482,7 @@ public sealed partial class MainWindow
 
         if (_score is null || _selection.Loading || _selection.CurrentKey is not ScoreEntry entry || ScoreIdOf(entry) != take.ScoreId)
         {
-            Show(InfoBarSeverity.Informational, "The piece is still loading", "Play the take again once its score is shown.");
+            Show(InfoBarSeverity.Informational, Strings.Get("NPieceStillLoading"), Strings.Get("NPieceStillLoadingBody"));
             return;
         }
 

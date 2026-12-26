@@ -51,8 +51,8 @@ public sealed partial class MainWindow
 
         if (!PieceSettingsStore.Remember(p.Id, key, CardSettings()) && PieceSettingsStore.NewSaveFailure)
         {
-            Show(InfoBarSeverity.Warning, "Practice settings not saved",
-                $"They apply now but could not be remembered for next time: {PieceSettingsStore.LastError}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NPracticeSettingsNotSaved"),
+                Strings.Format("NAppliedNotRememberedNextTime", PieceSettingsStore.LastError));
         }
     }
 
@@ -76,7 +76,7 @@ public sealed partial class MainWindow
             {
                 _settingsReadFailed = (p.Id, key);
                 _log.Info($"Practice settings could not be read: {PieceSettingsStore.LastError}");
-                ShowReadFailed("Could not read the practice settings", PieceSettingsStore.LastError ?? "", () =>
+                ShowReadFailed(Strings.Get("NCouldNotReadPracticeSettings"), PieceSettingsStore.LastError ?? "", () =>
                 {
                     if (_historyReadFailed)
                     {
@@ -87,7 +87,7 @@ public sealed partial class MainWindow
                         RetryPieceSettings(p.Id, key);
                     }
                 },
-                    "Your settings for this piece are kept; try again in a moment.");
+                    Strings.Get("NPieceSettingsKeptRetry"));
             }
         }
 
@@ -133,8 +133,8 @@ public sealed partial class MainWindow
         if (firstScale && !_historyReadFailed && _profile is { } profile && PieceSettingsKey is { } scaleKey
             && !PieceSettingsStore.Remember(profile.Id, scaleKey, CardSettings()) && PieceSettingsStore.NewSaveFailure)
         {
-            Show(InfoBarSeverity.Warning, "Practice settings not saved",
-                $"They apply now but could not be remembered for next time: {PieceSettingsStore.LastError}");
+            Show(InfoBarSeverity.Warning, Strings.Get("NPracticeSettingsNotSaved"),
+                Strings.Format("NAppliedNotRememberedNextTime", PieceSettingsStore.LastError));
         }
     }
 

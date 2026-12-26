@@ -94,7 +94,7 @@ public sealed partial class MainWindow
             _earRead = state.Sets;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The Play it back sets could not be read", $"They were kept as {aside} in {HistoryDir}.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NSetsReadFailed", Strings.Get("PlayItBack")), Strings.Format("NKeptAs", aside, HistoryDir));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
             _log.Info($"Play it back sets could not be read: {ex.Message}");
             _earReading = false;
             _earReadFailed = true;
-            ShowReadFailed("Could not read the Play it back sets", ex.Message, () => RetryEarRead(p));
+            ShowReadFailed(Strings.Format("NCouldNotReadSets", Strings.Get("PlayItBack")), ex.Message, () => RetryEarRead(p));
             RefreshEarSets();
             return;
         }
@@ -369,11 +369,11 @@ public sealed partial class MainWindow
         UpdateEar();
         DrillStaff.Visibility = Visibility.Visible;
         var shown = await DrillStaff.ShowAsync(EarScore.MusicXml(phrase), phrase.Pitches.Count, EarScore.NoteId,
-            $"Phrase: {phrase.Label}", RenderDrill);
+            Strings.Format("NPhraseName", phrase.Label), RenderDrill);
         if (shown == DrillShown.Failed && _ear == d && d.Phrase == phrase)
         {
             DrillStaff.Visibility = Visibility.Collapsed;
-            Show(InfoBarSeverity.Warning, "The notes could not be drawn", DrillStaff.Failure);
+            Show(InfoBarSeverity.Warning, Strings.Get("NNotesNotDrawn"), DrillStaff.Failure);
         }
     }
 
@@ -474,12 +474,12 @@ public sealed partial class MainWindow
             _earReadFailed = false;
             if (state.SetAsideAs is { } aside)
             {
-                Show(InfoBarSeverity.Warning, "The Play it back sets could not be read", $"They were kept as {aside} in {HistoryDir}; this set starts a new list.");
+                Show(InfoBarSeverity.Warning, Strings.Format("NSetsReadFailed", Strings.Get("PlayItBack")), Strings.Format("NKeptAsNewSetList", aside, HistoryDir));
             }
         }
         else if (outcome != SaveOutcome.Saved)
         {
-            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? "The Play it back set was not saved" : $"{p.Name}: the Play it back set was not saved",
+            Show(InfoBarSeverity.Error, _profile?.Id == p.Id ? Strings.Format("NSetNotSaved", Strings.Get("PlayItBack")) : Strings.Format("NOwnerSetNotSaved", p.Name, Strings.Get("PlayItBack")),
                 save.Error ?? "");
         }
 
