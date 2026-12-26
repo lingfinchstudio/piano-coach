@@ -268,6 +268,28 @@ public class SilentPianoTests
         }
     }
 
+    [Theory]
+    [InlineData(true, true, true, SilentPianoCause.WindowsDriverMayHoldPiano)]
+    [InlineData(true, false, true, SilentPianoCause.Unknown)] // not bonded: Windows' port is stale, the driver holds nothing
+    [InlineData(true, true, false, SilentPianoCause.Unknown)] // bonded without a Windows port (the FP-10 as first verified)
+    [InlineData(true, false, false, SilentPianoCause.Unknown)]
+    [InlineData(false, true, true, SilentPianoCause.Unknown)] // USB: no Bluetooth driver involved
+    public void ABondedBluetoothPianoWithAWindowsMidiPortSuggestsRemovingItInSettingsFirst(
+        bool bluetooth, bool paired, bool windowsPort, SilentPianoCause expected) =>
+        Assert.Equal(expected, SilentPianoAdvice.Cause(bluetooth, paired, windowsPort));
+
+    [Fact]
+    public void TheDriverHintGivesItsReasonAndTheManualStepInBothLanguages()
+    {
+        foreach (var chinese in new[] { true, false })
+        {
+            var body = PianoCoach.App.Strings.Format(chinese, "NPianoSilentDriverBody", "FP-10 (Bluetooth)");
+            Assert.Contains("FP-10 (Bluetooth)", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "蓝牙 MIDI 驱动可能" : "Bluetooth MIDI driver may be holding the piano", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "设置 > 蓝牙中删除 FP-10" : "remove FP-10 in Windows Settings > Bluetooth, then reconnect here", body, StringComparison.Ordinal);
+        }
+    }
+
     private static TimeSpan Seconds(double s) => TimeSpan.FromSeconds(s);
 
     /// <summary>A link with two routes, like a Bluetooth piano read directly and through Windows' MIDI port.</summary>

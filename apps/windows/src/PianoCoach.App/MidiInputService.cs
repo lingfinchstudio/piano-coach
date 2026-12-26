@@ -14,8 +14,8 @@ public enum MidiDeviceKind { Usb, Bluetooth, Fake, ComputerKeyboard }
 
 /// <summary>
 /// A device in the list. A Bluetooth piano has its address and, once Windows paired it, the MIDI port Windows' own
-/// Bluetooth MIDI driver made for it (<paramref name="WindowsPortId"/>); both routes are opened on connect and the one
-/// that delivers notes is used (<see cref="InputPathSelector"/>). <paramref name="BluetoothAddress"/> is 0 if only that
+/// Bluetooth MIDI driver made for it (<paramref name="WindowsPortId"/>); both routes are opened on connect, the direct
+/// one preferred, and the one that delivers notes first is used (<see cref="InputPathSelector"/>). <paramref name="BluetoothAddress"/> is 0 if only that
 /// port is known.
 /// </summary>
 public sealed record MidiDeviceEntry(MidiDeviceKind Kind, string Id, string Name, ulong BluetoothAddress = 0, string? WindowsPortId = null)
@@ -220,7 +220,8 @@ public sealed class MidiInputService : IDisposable
     /// Opens both routes of a Bluetooth piano Windows made a MIDI port for: the direct one over its MIDI service and
     /// Windows' port. Connected once either is open (the port alone if the direct route fails or still waits
     /// <see cref="GattGrace"/> later); the first to deliver a note is used from then on (<see cref="InputPathSelector"/>).
-    /// The demo plays over the direct route as before (with its pairing check), else over the port.
+    /// The direct route is preferred: it is waited for <see cref="GattGrace"/> even after the port opened. The demo plays
+    /// over the direct route (if the piano takes MIDI from this PC; the app never pairs it), else over the port.
     /// </summary>
     private static async Task OpenBothAsync(Link link, string portId)
     {
@@ -349,6 +350,9 @@ public sealed class MidiInputService : IDisposable
     /// write failed), else null. The demo then plays on the PC, and the app says why.
     /// </summary>
     public string? ConnectedOutProblem => _core.ConnectedLink?.OutProblem;
+
+    /// <summary>Whether the connected Bluetooth piano is bonded to Windows (the app itself never pairs it).</summary>
+    public bool ConnectedPaired => _core.ConnectedLink?.Paired ?? false;
 
     /// <summary>The connected fake piano, if the current device is one.</summary>
     public FakePiano? ConnectedFakePiano => _core.ConnectedLink?.Fake?.Piano;
@@ -517,9 +521,11 @@ public sealed class MidiInputService : IDisposable
         }
 
         var characteristic = characteristics.Characteristics[0];
-        // The FP-10 drops MIDI from a PC it is not paired with, so pair here ("Just Works", no Windows Settings step).
-        var paired = await PairAsync(link.BleDevice);
-        link.Attempt.EnsureCurrent();
+        // Input never pairs: the FP-10 sends notes to an unpaired PC, and a bond can bring in Windows' own Bluetooth MIDI
+        // driver (suspected of holding the piano's notes; see SilentPianoAdvice). An unpaired FP-10 refuses the demo,
+        // which then plays on the PC with the reason shown.
+        var paired = link.BleDevice.DeviceInformation.Pairing.IsPaired;
+        link.Paired = paired;
         var parser = new BleMidiParser();
         var connection = link.Attempt.Connection;
         link.BleCharacteristic = characteristic;
@@ -579,35 +585,6 @@ public sealed class MidiInputService : IDisposable
         }
     }
 
-    /// <summary>Pairs an unpaired piano that offers "Just Works" pairing; true if it is paired afterwards.</summary>
-    private static async Task<bool> PairAsync(BluetoothLEDevice device)
-    {
-        var pairing = device.DeviceInformation.Pairing;
-        if (pairing.IsPaired)
-        {
-            return true;
-        }
-        if (!pairing.CanPair)
-        {
-            return false;
-        }
-        void Confirm(DeviceInformationCustomPairing _, DevicePairingRequestedEventArgs a) => a.Accept();
-        pairing.Custom.PairingRequested += Confirm;
-        try
-        {
-            var result = await pairing.Custom.PairAsync(DevicePairingKinds.ConfirmOnly, DevicePairingProtectionLevel.Encryption);
-            return result.Status is DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired;
-        }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            return false;
-        }
-        finally
-        {
-            pairing.Custom.PairingRequested -= Confirm;
-        }
-    }
-
     public void Disconnect() => _core.Disconnect();
 
     public void Dispose() => _core.Dispose();
@@ -659,6 +636,9 @@ public sealed class MidiInputService : IDisposable
         public PianoOut? UsbOut { get; set; }
         public PianoOut? BleOut { get; set; }
         public string? OutProblem { get; set; }
+
+        /// <summary>The Bluetooth piano was already bonded to Windows when its MIDI service was opened.</summary>
+        public bool Paired { get; set; }
         public bool FakeRefuses { get; set; }
 
         public PianoOut? Out => FakeRefuses ? null : Fake?.Out ?? UsbOut ?? BleOut;

@@ -213,21 +213,25 @@ its toggle hides it (≥ 75 %).
 - **USB:** connect the piano's USB-B (computer) port to the PC; it appears in the list as a USB device (named like `FP-10`).
 - **Bluetooth:** make sure the piano's Bluetooth is on (see Roland's FP-10 manual), then **Find devices**.
   The app connects over GATT directly (BLE-MIDI service `03B80E5A-…`); no step in Windows Settings is needed. The
-  FP-10 sends notes to any PC but plays MIDI only from a PC it is paired with (it silently drops other writes), so on
-  the first connect the app pairs it itself ("Just Works", no PIN) and checks with one acknowledged All Notes Off; it
-  then shows as a paired device in Windows. If pairing fails, the demo plays on the PC and the app says why.
-  Once paired, Windows may also attach its own Bluetooth MIDI driver ("FP-10 (Bluetooth MIDI IN)"). The list still
-  shows one **FP-10 (Bluetooth)** entry (`PianoPortMerge` matches the port to the piano by container, address or name;
-  a Bluetooth port is never labelled USB). Connect then opens the direct link and Windows' port together and keeps
-  the first that delivers a key (`InputPathSelector`); the log says `first message … using <path>`.
+  app never pairs the piano and never changes Windows' Bluetooth settings: the FP-10 sends notes to an unpaired PC.
+- **Known limit, demo over Bluetooth:** the FP-10 plays MIDI only from a PC it is paired with (it silently drops other
+  writes). The app checks with one acknowledged All Notes Off; when the piano refuses it, the demo plays on the PC and
+  the connection status says why. Over USB the demo plays on the piano as before. (Earlier builds paired the piano on
+  the first connect; a bond can make Windows attach its own Bluetooth MIDI driver, which is suspected, not yet
+  confirmed on a real FP-10, of keeping the piano's notes from the app.)
+- **Paired by Windows:** Windows may then show its own "FP-10 (Bluetooth MIDI IN)" port. The list still shows one
+  **FP-10 (Bluetooth)** entry (`PianoPortMerge` matches the port to the piano by container, address or name; a
+  Bluetooth port is never labelled USB). Connect opens the direct link and Windows' port together, prefers the direct
+  link, and keeps the first that delivers a key (`InputPathSelector`); the log says `first message … using <path>`.
 - **Connected but no notes:** if the piano delivers nothing for 10 s while practice takes notes, or you play the
-  on-screen keyboard while it is connected, a notice says so and lists what to try: press a key firmly; disconnect
+  on-screen keyboard while it is connected, a notice says so and lists what to try. For a piano paired with Windows
+  that has a Windows Bluetooth MIDI port (`SilentPianoAdvice`), it first says Windows' driver may be holding the piano:
+  remove FP-10 in Windows Settings > Bluetooth, then reconnect in the app. Otherwise: press a key firmly; disconnect
   the piano from other phones or tablets (the FP-10 takes one Bluetooth MIDI connection); turn the piano's Bluetooth
   off and on; reconnect; use a USB cable; or remove the FP-10 in Windows Bluetooth settings and connect again from
   the app. The app log (Settings ▸ log folder) shows where input stops, in DEBUG lines per note: the raw bytes per
   path (`… raw …`), the decoded note (`Input N: On C4 velocity 80`), and its grade or why it was ignored
   (`Graded C4: EventCompleted, event 0 …` / `Ignored C4: a demo is playing`). Dropped bytes are logged with their reason.
-
 ### Fake piano (testing without hardware)
 
 Start the app with `PIANOCOACH_FAKE_PIANO=1` set for a silent test mode: **Find devices** lists only **Fake piano
@@ -311,7 +315,7 @@ pressed note by note; the metronome only counts its clicks.
   connected it is not used: PianoOut (Input) sends the demo to the piano, tracks held notes and releases them with
   All Notes Off when the demo or the connection ends; a note counts as released only once its note-off was written.
   The USB out port is the one in the input's device container (or the only one with its name, unless that port is
-  known to be in another container). Bluetooth pairs an unpaired piano in the app (`DeviceInformationCustomPairing`, ConfirmOnly),
+  known to be in another container). Bluetooth never pairs the piano (an unpaired FP-10 refuses the demo, which then plays on the PC);
   checks the output with one write with response (`BleMidiOutCheck`: ATT 0x05/0x0F means it refuses MIDI from this
   PC; a piano without acknowledged writes is trusted), then writes BLE-MIDI packets to the same characteristic, without
   response when supported, from one queue: a write the piano does not accept faults the output (reported, the demo stops, and the next demo plays on the PC),

@@ -3,8 +3,9 @@ namespace PianoCoach.Input;
 /// <summary>
 /// Whether a BLE-MIDI piano takes MIDI from this PC. Some pianos (the Roland FP-10) send notes to any connected PC
 /// but drop every write from a PC they are not paired with: a write without response "succeeds" locally and nothing
-/// sounds; only a write with response shows the refusal (ATT Insufficient Authentication/Encryption). The app pairs
-/// the piano itself and then checks the output with one acknowledged, harmless write (All Notes Off on channel 1).
+/// sounds; only a write with response shows the refusal (ATT Insufficient Authentication/Encryption). The app does not
+/// pair the piano (a bond can bring in Windows' own Bluetooth MIDI driver; key input needs none) and checks the output
+/// with one acknowledged, harmless write (All Notes Off on channel 1); an unpaired FP-10's demo then plays on the PC.
 /// </summary>
 public static class BleMidiOutCheck
 {
@@ -29,7 +30,7 @@ public static class BleMidiOutCheck
         success ? null
         : !reachable ? "it did not answer a test MIDI write"
         : protocolError is InsufficientAuthentication or InsufficientEncryption
-            ? paired ? "it refuses MIDI from this PC even though it is paired" : "it only takes MIDI from a paired PC and pairing did not succeed"
+            ? paired ? "it refuses MIDI from this PC even though it is paired" : "it only takes MIDI from a paired PC, and this app does not pair it (key input works without pairing)"
         : protocolError is WriteNotPermitted or RequestNotSupported ? null
         : protocolError is byte code ? $"it rejected a test MIDI write (ATT error 0x{code:X2})"
         : $"a test MIDI write failed ({status ?? "no error code"})";

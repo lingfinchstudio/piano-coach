@@ -74,8 +74,11 @@ public sealed partial class MainWindow
         if (silent && !_silenceShown && !(Notice.IsOpen && Notice.Title != title))
         {
             _silenceShown = true;
-            _log.Info($"Hint shown: {_connectedDevice} is connected but no key signal has arrived");
-            Show(InfoBarSeverity.Warning, title, Strings.Format("NPianoSilentBody", _connectedDevice));
+            var device = _connectedDevice;
+            var cause = SilentPianoAdvice.Cause(device?.Kind == MidiDeviceKind.Bluetooth, _input.ConnectedPaired, device?.WindowsPortId is not null);
+            _log.Info($"Hint shown: {device} is connected but no key signal has arrived (paired {_input.ConnectedPaired}, Windows port {device?.WindowsPortId is not null}, first suggestion {cause})");
+            var body = cause == SilentPianoCause.WindowsDriverMayHoldPiano ? "NPianoSilentDriverBody" : "NPianoSilentBody";
+            Show(InfoBarSeverity.Warning, title, Strings.Format(body, device));
         }
         else if (!silent && _silenceShown)
         {
