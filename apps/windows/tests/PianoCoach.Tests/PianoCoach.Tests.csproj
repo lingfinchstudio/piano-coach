@@ -27,5 +27,6 @@
     <Compile Include="..\..\src\PianoCoach.App\ScoreSettle.cs" Link="App\ScoreSettle.cs" />
     <Compile Include="..\..\src\PianoCoach.App\CountInLine.cs" Link="App\CountInLine.cs" />
     <Compile Include="..\..\src\PianoCoach.App\ReportWriter.cs" Link="App\ReportWriter.cs" />
+    <Compile Include="..\..\src\PianoCoach.App\ScorePalette.cs" Link="App\ScorePalette.cs" />
   </ItemGroup>
 </Project>

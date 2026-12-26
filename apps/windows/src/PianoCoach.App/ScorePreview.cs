@@ -12,11 +12,12 @@ namespace PianoCoach.App;
 
 /// <summary>
 /// The piece detail page's score preview (docs/ux.md Navigation): the first systems of the loaded score, laid out by
-/// Verovio for the control's width (slightly smaller than the practice score), on white paper like the practice score.
+/// Verovio for the control's width (slightly smaller than the practice score), on the same paper as the practice score.
 /// </summary>
 public sealed partial class ScorePreview : UserControl
 {
-    private readonly CanvasControl _canvas = new() { ClearColor = ThemeTokens.Fixed("PcScoreSurfaceColor") };
+    private readonly CanvasControl _canvas = new() { ClearColor = ScoreTheme.Current.Paper.ToColor() };
+    private ScorePalette _palette = ScoreTheme.Current;
     private readonly TextBlock _unavailable = new()
     {
         Text = Strings.Get("ScorePreviewUnavailable"),
@@ -52,7 +53,29 @@ public sealed partial class ScorePreview : UserControl
         _canvas.Draw += OnDraw;
         _canvas.CreateResources += (_, _) => _document = null;
         SizeChanged += (_, _) => { UpdateHeight(); _ = LayOutAsync(); };
+        Loaded += (_, _) =>
+        {
+            ScoreTheme.Changed += OnPaletteChanged;
+            FollowPalette();
+        };
+        Unloaded += (_, _) => ScoreTheme.Changed -= OnPaletteChanged;
         SetPage(null);
+    }
+
+    private void OnPaletteChanged(object? sender, ScorePalette previous) => FollowPalette();
+
+    // A live theme switch: the paper and the ink (the page is parsed again with it) in the new palette.
+    private void FollowPalette()
+    {
+        if (ScoreTheme.Current == _palette)
+        {
+            return;
+        }
+
+        _palette = ScoreTheme.Current;
+        _canvas.ClearColor = _palette.Paper.ToColor();
+        _document = null;
+        _canvas.Invalidate();
     }
 
     /// <summary>
@@ -174,7 +197,7 @@ public sealed partial class ScorePreview : UserControl
             return;
         }
 
-        _document ??= CanvasSvgDocument.LoadFromXml(sender, page.Svg);
+        _document ??= CanvasSvgDocument.LoadFromXml(sender, SvgForDirect2D.WithInk(page.Svg, _palette.Ink.Hex));
         var scale = (float)(sender.ActualWidth / page.Width);
         var ds = args.DrawingSession;
         ds.Transform = Matrix3x2.CreateTranslation(0, (float)(-_top * page.Height)) * Matrix3x2.CreateScale(scale);

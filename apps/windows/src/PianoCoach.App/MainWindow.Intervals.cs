@@ -327,7 +327,7 @@ public sealed partial class MainWindow
         DrillLevelText.Text = Strings.Format("LevelHeading", d.Level, DrillLevelName(IntervalLevels.Name(d.Level)));
         DrillStats.Text = Strings.Format("NOfM", d.Answered, IntervalPrompts);
         DrillTime.Value = (double)d.Answered / IntervalPrompts;
-        EarStatus.Foreground = new SolidColorBrush(ThemeTokens.Fixed("PcScoreInkColor"));
+        EarStatus.Style = ThemeTokens.Style("PcScoreInkText");
         EarStatus.Text = d.Prompt is null ? "" : Strings.Get(_earPlaying ? "ListenEllipsis" : d.Answering ? "YourTurn" : "StoppedReplay");
         EarCount.Text = d.Answering && d.Count > 0 ? Strings.Format("NOfM", d.Count, d.Prompt!.Pitches.Count) : "";
         EarReplay.IsEnabled = d.Prompt is not null && !_earPlaying;
@@ -349,7 +349,7 @@ public sealed partial class MainWindow
                 break;
             case IntervalAnswer.Wrong wrong:
                 DrillPlayed.Text = Strings.Format("YouPlayed", NoteName(wrong.Played));
-                DrillStaff.SetTint(DrillWrongColor);
+                DrillStaff.SetTint(DrillWrong);
                 UpdateIntervals();
                 break;
             case IntervalAnswer.Right right:
@@ -357,10 +357,10 @@ public sealed partial class MainWindow
                 _log.Debug($"Prompt {right.Prompt.Id} right in {right.ResponseMs} ms{(right.FirstTry ? "" : " after a miss")}" +
                     (right.LevelChange != 0 ? $", level {d.Level}" : ""));
                 DrillPlayed.Text = "";
-                DrillStaff.SetTint(CurrentColor);
+                DrillStaff.SetTint(NoteState.Expected);
                 UpdateIntervals();
                 EarStatus.Text = Strings.Get("Correct");
-                EarStatus.Foreground = new SolidColorBrush(CurrentColor);
+                EarStatus.Style = ThemeTokens.Style("PcScoreAccentInkText");
                 var play = ++_earPlay;
                 AfterDrill(EarRightMs, () =>
                 {

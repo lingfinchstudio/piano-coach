@@ -18,7 +18,7 @@ namespace PianoCoach.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private static Color DrillWrongColor => ThemeTokens.Fixed("PcScoreErrInkColor");
+    private const NoteState DrillWrong = NoteState.Wrong;
     private const int DrillRightMs = 300;
     private const int DrillWrongMs = 600;
 
@@ -390,7 +390,7 @@ public sealed partial class MainWindow
             case DrillAnswer.Wrong wrong:
                 DrillPlayed.Text = Strings.Format("YouPlayed", d.Bank == KeyLevels.Bank ? DrillPrompt.Show(NoteName(wrong.Played)) : NoteName(wrong.Played));
                 var tint = ++_drillTint;
-                DrillStaff.SetTint(DrillWrongColor);
+                DrillStaff.SetTint(DrillWrong);
                 UpdateDrillStats();
                 AfterDrill(DrillWrongMs, () =>
                 {
@@ -406,7 +406,7 @@ public sealed partial class MainWindow
                     (right.LevelChange != 0 ? $", level {d.Level}" : ""));
                 _drillTint++;
                 DrillPlayed.Text = KeysCount.Text = "";
-                DrillStaff.SetTint(CurrentColor);
+                DrillStaff.SetTint(NoteState.Expected);
                 UpdateDrillStats();
                 var generation = _drillGeneration;
                 AfterDrill(DrillRightMs, () =>

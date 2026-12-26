@@ -26,8 +26,10 @@ public sealed partial class ScoreView : UserControl
         ZoomMode = ZoomMode.Enabled,
     };
     // Virtual: a long score is taller than the largest bitmap a CanvasControl can hold.
-    private readonly CanvasVirtualControl _canvas = new() { ClearColor = ThemeTokens.Fixed("PcScoreSurfaceColor") };
-    private readonly Dictionary<string, Color> _colors = [];
+    private readonly CanvasVirtualControl _canvas = new() { ClearColor = ScoreTheme.Current.Paper.ToColor() };
+    private readonly NoteStates _states = new();
+    // The palette the paper, ink, note colours and tints are drawn in; a theme switch maps them to the new one.
+    private ScorePalette _palette = ScoreTheme.Current;
     private IReadOnlyList<SvgForDirect2D.Page> _pages = [];
     private List<CanvasSvgDocument>? _documents;
     // Each page's systems in _documents, to leave out of a draw those outside its region.
@@ -45,7 +47,8 @@ public sealed partial class ScoreView : UserControl
         }
 
         // An ordinary failure is drawn the old way (which reports what is wrong); out of memory reaches the draw.
-        return ParallelParse.Start(pages, p => CanvasSvgDocument.LoadFromXml(device, p.Svg));
+        var ink = _palette.Ink.Hex;
+        return ParallelParse.Start(pages, p => CanvasSvgDocument.LoadFromXml(device, SvgForDirect2D.WithInk(p.Svg, ink)));
     }
 
     // A parse whose pages were replaced (an early page by the whole score, a layout by another) before a draw took it:
@@ -189,10 +192,11 @@ public sealed partial class ScoreView : UserControl
         }
     }
 
-    public Color MeasureColor { get; set; } = ThemeTokens.Fixed("PcScoreAccentInkColor") with { A = 0x40 };
+    /// <summary>The tint of the current measure: the accent, light enough that every note on it stays readable.</summary>
+    public Color MeasureColor => _palette.Accent.ToColor(_palette.MeasureAlpha);
 
     /// <summary>The light tint of mistake hotspot measures (R10.6), distinct from the current measure.</summary>
-    public Color TintColor { get; set; } = ThemeTokens.Fixed("PcScoreTimingColor") with { A = 0x30 };
+    public Color TintColor => _palette.Timing.ToColor(_palette.TintAlpha);
 
     private IReadOnlyList<string> _tintNotes = [];
 
@@ -231,7 +235,41 @@ public sealed partial class ScoreView : UserControl
         _scroller.ViewChanged += OnViewChanged;
         SetZoomLimits();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(_scroller, "ScoreScroller");
-        Unloaded += (_, _) => { _renderTimer?.Stop(); _canvas.RemoveFromVisualTree(); };
+        Loaded += (_, _) =>
+        {
+            ScoreTheme.Changed += OnPaletteChanged;
+            FollowPalette();
+        };
+        Unloaded += (_, _) =>
+        {
+            ScoreTheme.Changed -= OnPaletteChanged;
+            _renderTimer?.Stop();
+            _canvas.RemoveFromVisualTree();
+        };
+    }
+
+    private void OnPaletteChanged(object? sender, ScorePalette previous) => FollowPalette();
+
+    /// <summary>
+    /// Follows a live theme switch (docs/ux.md: the score is near-black with light notes in dark): the paper, the
+    /// pages' ink (they are parsed again with it) and each coloured note's state in the new palette.
+    /// </summary>
+    private void FollowPalette()
+    {
+        var next = ScoreTheme.Current;
+        if (next == _palette)
+        {
+            return;
+        }
+
+        _palette = next;
+        _canvas.ClearColor = next.Paper.ToColor();
+
+        _documents = null;
+        _systemElements = null;
+        DropParse();
+        _parsing = Parse(_pages);
+        InvalidateContent();
     }
 
     private bool _layoutHeld;
@@ -284,7 +322,7 @@ public sealed partial class ScoreView : UserControl
         _renderGeneration++;
         _renderTimer?.Stop();
         _renderer = render;
-        _colors.Clear();
+        _states.Clear();
         _current = null;
         _scrolls.LayoutStarted();
         UsePages(pages);
@@ -634,29 +672,20 @@ public sealed partial class ScoreView : UserControl
         }
     }
 
-    /// <summary>Replaces every note color with <paramref name="colors"/>; other notes go back to black.</summary>
-    public void SetColors(IReadOnlyDictionary<string, Color> colors)
+    /// <summary>Replaces every note state with <paramref name="states"/>; other notes go back to the ink.</summary>
+    internal void SetStates(IReadOnlyDictionary<string, NoteState> states)
     {
         var changed = new List<(int, SvgForDirect2D.MeasureBox)?>();
-        foreach (var id in _colors.Keys.Where(id => !colors.ContainsKey(id)).ToList())
+        foreach (var id in _states.Set(states))
         {
-            Apply(id, null);
-            _colors.Remove(id);
-            changed.Add(MeasureOf(id));
-        }
-        foreach (var (id, color) in colors)
-        {
-            if (_colors.TryGetValue(id, out var old) && old == color)
-            {
-                continue;
-            }
-
-            _colors[id] = color;
-            Apply(id, color);
+            Apply(id, ColorOf(id));
             changed.Add(MeasureOf(id));
         }
         InvalidateMeasures(changed);
     }
+
+    // The colour a note is drawn in now, worked out from its state in the current palette.
+    private Color? ColorOf(string id) => _states.ColorOf(id, _palette)?.ToColor();
 
     private (int, SvgForDirect2D.MeasureBox)? MeasureOf(string id) => _measureOf.TryGetValue(id, out var m) ? m : null;
 
@@ -773,7 +802,7 @@ public sealed partial class ScoreView : UserControl
     }
 
     /// <summary>Number of notes coloured now (kept across a reparse and reapplied to the new documents).</summary>
-    public int ColourCount => _colors.Count;
+    public int ColourCount => _states.Count;
 
     // Soak test only: the next colour restore after a reparse fails as on a lost graphics device (ST-3W).
     private bool _failNextRestore;
@@ -916,11 +945,12 @@ public sealed partial class ScoreView : UserControl
             var start = Stopwatch.GetTimestamp();
             var parsing = _parsing;
             _parsing = null;
-            _documents = parsing?.Result.GetAwaiter().GetResult() ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, p.Svg))];
+            var ink = _palette.Ink.Hex;
+            _documents = parsing?.Result.GetAwaiter().GetResult() ?? [.. _pages.Select(p => CanvasSvgDocument.LoadFromXml(sender, SvgForDirect2D.WithInk(p.Svg, ink)))];
             _systemElements = [.. _documents.Select((d, i) => SystemElements(d, _pages[i]))];
-            foreach (var (id, color) in _colors)
+            foreach (var id in _states.States.Keys)
             {
-                if (!Apply(id, color, restoring: true))
+                if (!Apply(id, ColorOf(id), restoring: true))
                 {
                     return false;
                 }

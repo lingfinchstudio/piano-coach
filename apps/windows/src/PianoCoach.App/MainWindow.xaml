@@ -748,32 +748,32 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="56" />
         </Grid.RowDefinitions>
-        <Border BorderBrush="{ThemeResource PcLineBrush}" BorderThickness="1" CornerRadius="{StaticResource PcCardRadius}" Background="{StaticResource PcScoreSurfaceBrush}">
+        <Border BorderBrush="{ThemeResource PcLineBrush}" BorderThickness="1" CornerRadius="{StaticResource PcCardRadius}" Background="{ThemeResource PcScoreSurfaceBrush}">
             <Grid>
                 <StackPanel x:Name="DrillPlaying" VerticalAlignment="Center" Spacing="8">
                     <local:DrillStaff x:Name="DrillStaff" AutomationProperties.AutomationId="DrillStaff" Height="260" Margin="16,0" />
                     <StackPanel x:Name="KeysPrompt" Visibility="Collapsed" Height="260" VerticalAlignment="Center" Spacing="8">
                         <TextBlock x:Name="KeysPromptText" AutomationProperties.AutomationId="KeysPromptText" HorizontalAlignment="Center" TextAlignment="Center"
-                                   FontSize="64" FontWeight="SemiBold" Foreground="{StaticResource PcScoreInkBrush}" TextWrapping="Wrap" Margin="16,60,16,0" />
-                        <TextBlock x:Name="KeysCount" AutomationProperties.AutomationId="KeysCount" HorizontalAlignment="Center" FontSize="16" Foreground="{StaticResource PcScoreSecondaryInkBrush}" />
+                                   FontSize="64" FontWeight="SemiBold" Foreground="{ThemeResource PcScoreInkBrush}" TextWrapping="Wrap" Margin="16,60,16,0" />
+                        <TextBlock x:Name="KeysCount" AutomationProperties.AutomationId="KeysCount" HorizontalAlignment="Center" FontSize="16" Foreground="{ThemeResource PcScoreSecondaryInkBrush}" />
                     </StackPanel>
                     <StackPanel x:Name="EarPrompt" Visibility="Collapsed" Spacing="8" HorizontalAlignment="Center">
-                        <TextBlock x:Name="EarStatus" AutomationProperties.AutomationId="EarStatus" HorizontalAlignment="Center" FontSize="48" FontWeight="SemiBold" Foreground="{StaticResource PcScoreInkBrush}" />
-                        <TextBlock x:Name="EarStarts" AutomationProperties.AutomationId="EarStarts" HorizontalAlignment="Center" FontSize="20" Foreground="{StaticResource PcScoreInkBrush}" />
-                        <TextBlock x:Name="EarCount" AutomationProperties.AutomationId="EarCount" HorizontalAlignment="Center" FontSize="16" Foreground="{StaticResource PcScoreSecondaryInkBrush}" />
+                        <TextBlock x:Name="EarStatus" AutomationProperties.AutomationId="EarStatus" HorizontalAlignment="Center" FontSize="48" FontWeight="SemiBold" Style="{StaticResource PcScoreInkText}" />
+                        <TextBlock x:Name="EarStarts" AutomationProperties.AutomationId="EarStarts" HorizontalAlignment="Center" FontSize="20" Foreground="{ThemeResource PcScoreInkBrush}" />
+                        <TextBlock x:Name="EarCount" AutomationProperties.AutomationId="EarCount" HorizontalAlignment="Center" FontSize="16" Foreground="{ThemeResource PcScoreSecondaryInkBrush}" />
                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                             <Button x:Name="EarReplay" AutomationProperties.AutomationId="EarReplay" Content="{local:L Key=Replay}" Click="OnEarReplay" />
                             <Button x:Name="EarShowNotes" AutomationProperties.AutomationId="EarShowNotes" Content="{local:L Key=ShowNotes}" Click="OnEarShowNotes" />
                         </StackPanel>
                     </StackPanel>
-                    <TextBlock x:Name="DrillPlayed" AutomationProperties.AutomationId="DrillPlayed" HorizontalAlignment="Center" FontSize="18" Foreground="{StaticResource PcScoreErrInkBrush}" />
+                    <TextBlock x:Name="DrillPlayed" AutomationProperties.AutomationId="DrillPlayed" HorizontalAlignment="Center" FontSize="18" Foreground="{ThemeResource PcScoreErrInkBrush}" />
                 </StackPanel>
                 <StackPanel x:Name="DrillSummaryPanel" AutomationProperties.AutomationId="DrillSummaryPanel" Visibility="Collapsed" Spacing="16"
                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="{local:L Key=SetFinished}" Style="{ThemeResource SubtitleTextBlockStyle}" Foreground="{StaticResource PcScoreInkBrush}" />
-                    <TextBlock x:Name="DrillSummary" AutomationProperties.AutomationId="DrillSummary" TextWrapping="Wrap" Foreground="{StaticResource PcScoreInkBrush}" />
+                    <TextBlock Text="{local:L Key=SetFinished}" Style="{ThemeResource SubtitleTextBlockStyle}" Foreground="{ThemeResource PcScoreInkBrush}" />
+                    <TextBlock x:Name="DrillSummary" AutomationProperties.AutomationId="DrillSummary" TextWrapping="Wrap" Foreground="{ThemeResource PcScoreInkBrush}" />
                     <StackPanel x:Name="DrillReadNotice" AutomationProperties.AutomationId="DrillReadNotice" Visibility="Collapsed" Spacing="8">
-                        <TextBlock Text="{local:L Key=SetsReadFailed}" Foreground="{StaticResource PcScoreInkBrush}" />
+                        <TextBlock Text="{local:L Key=SetsReadFailed}" Foreground="{ThemeResource PcScoreInkBrush}" />
                         <Button x:Name="DrillReadRetry" AutomationProperties.AutomationId="DrillReadRetry" Content="{local:L Key=TryAgain}" Click="OnDrillReadRetry" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
