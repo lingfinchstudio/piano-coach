@@ -21,6 +21,7 @@ $ErrorActionPreference = 'Stop'
 
 $Json = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Json)
 $work = Join-Path ([IO.Path]::GetTempPath()) "pianocoach-soak-$PID"
+Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue # a fresh log per run, even from the same shell
 New-Item -ItemType Directory -Force $work, (Split-Path $Json) | Out-Null
 Remove-Item $Json -ErrorAction SilentlyContinue
 

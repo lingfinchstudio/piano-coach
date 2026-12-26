@@ -76,19 +76,10 @@ public sealed partial class MainWindow
         double? baselineMb = null, cyclesMedianMb = null;
         var baselineCyclesMb = new List<double>();
         var cyclesMb = new List<double>();
-        ScoreEntry? other = null;
         async Task<double> ReopenMedianAsync(ScoreEntry entry, List<double> samples)
         {
             for (var cycle = 0; cycle < 3; cycle++)
             {
-                // A real reopen: opening the piece that is already open loads nothing.
-                if (other is not null)
-                {
-                    SoakStep(Path.GetFileNameWithoutExtension(other.Path), "open between reopens", 60_000);
-                    OpenPractice(other);
-                    await PerfWait(() => Equals(_selection.CurrentKey, other) && !_selection.Loading, 60_000);
-                }
-
                 await SoakPieceAsync(entry);
                 samples.Add(SoakMemoryMb());
             }
@@ -171,7 +162,7 @@ public sealed partial class MainWindow
             if (entries.Count > 0)
             {
                 var largest = entries.MaxBy(e => File.Exists(e.Path) ? new FileInfo(e.Path).Length : 0)!;
-                other = entries.Skip(1).MinBy(e => File.Exists(e.Path) ? new FileInfo(e.Path).Length : 0);
+                _soakEntries = entries;
                 await SoakPieceAsync(entries[0]);
                 await SoakPieceAsync(largest);
                 await SoakPieceAsync(entries[0]);
@@ -229,10 +220,35 @@ public sealed partial class MainWindow
     }
 
     private bool _soakDeviceLossTested;
+    private List<ScoreEntry> _soakEntries = [];
+    private readonly HashSet<ScoreEntry> _soakOpened = [];
+
+    // A real reopen: opening the piece that is already open loads nothing, so another piece is opened first, the
+    // smallest one that has opened before (else the smallest other one, which fails the run, named, if it is broken).
+    private async Task SoakLeaveAsync(ScoreEntry entry)
+    {
+        static long Size(ScoreEntry e) => File.Exists(e.Path) ? new FileInfo(e.Path).Length : 0;
+        var others = _soakEntries.Where(e => !Equals(e, entry)).ToList();
+        if (!Equals(_selection.CurrentKey, entry) || others.Count == 0)
+        {
+            return;
+        }
+
+        var other = others.Where(_soakOpened.Contains).MinBy(Size) ?? others.MinBy(Size)!;
+        SoakStep(Path.GetFileNameWithoutExtension(other.Path), "open between reopens", 60_000);
+        Notice.IsOpen = false;
+        OpenPractice(other);
+        await PerfWait(() => !_selection.Loading && (Equals(_selection.CurrentKey, other) || Notice.IsOpen), 60_000);
+        if (!Equals(_selection.CurrentKey, other))
+        {
+            throw new InvalidOperationException($"it did not open: {Notice.Title} {Notice.Message}".TrimEnd());
+        }
+    }
 
     private async Task<Dictionary<string, object?>> SoakPieceAsync(ScoreEntry entry)
     {
         var id = Path.GetFileNameWithoutExtension(entry.Path);
+        await SoakLeaveAsync(entry);
         var started = Stopwatch.GetTimestamp();
         _soakSteps.Clear();
 
@@ -248,6 +264,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException($"it did not open: {Notice.Title} {Notice.Message}".TrimEnd());
         }
 
+        _soakOpened.Add(entry);
         await PerfDrawOf(_perfCommittedGeneration, "the first page", SoakStepMs);
         var score = _score!;
 
