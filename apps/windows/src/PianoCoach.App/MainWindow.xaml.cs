@@ -221,6 +221,7 @@ public sealed partial class MainWindow : Window
         _ = StartProfilesAsync();
         _ = Task.Run(DeletePendingOmrFolders); // recognition folders a cancel could not remove last time
         StartPerfRun();
+        StartSoakRun();
         StartFaultTest();
     }
 

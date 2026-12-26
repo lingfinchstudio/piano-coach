@@ -6,6 +6,8 @@ on:
   pull_request:
     paths: ["apps/windows/**", "spec/**", "fixtures/**", "tools/omr/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
+  schedule:
+    - cron: "0 18 * * *" # nightly soak (ST-3W) on main
 
 permissions:
   contents: read
@@ -22,7 +24,7 @@ defaults:
 jobs:
   build-test:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -132,6 +134,16 @@ jobs:
       - name: Performance (fixed corpus, 3 runs for the spread; table in the run summary)
         run: ./tests/ui/PerfE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Json "${{ github.workspace }}/out/perf/perf.json" -Runs 3
 
+      - name: Soak self-test (a broken score in the catalog must fail the soak, named)
+        run: |
+          $cat = "${{ github.workspace }}/out/soak-selftest"
+          New-Item -ItemType Directory -Force $cat | Out-Null
+          Copy-Item ../../fixtures/scores/twinkle.musicxml, ../../fixtures/bad/unparseable.musicxml $cat
+          ./tests/ui/SoakE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Json "${{ github.workspace }}/out/soak/selftest.json" -Catalog $cat -ExpectFail unparseable -TimeoutMinutes 5
+
+      - name: Soak (ST-3W, open every built-in piece, page, zoom, play through, close; no crash, hang or leak)
+        run: ./tests/ui/SoakE2E.ps1 -App "${{ github.workspace }}/out/PianoCoach/PianoCoach.exe" -Json "${{ github.workspace }}/out/soak/soak.json"
+
       - name: UI end-to-end with the fake piano and score import (UI Automation)
         # A run that hangs prints where the app's threads are and the end of its log, then fails.
         run: |
@@ -183,7 +195,9 @@ jobs:
         if: always()
         with:
           name: windows-perf
-          path: out/perf
+          path: |
+            out/perf
+            out/soak
           if-no-files-found: ignore
           retention-days: 30
 
