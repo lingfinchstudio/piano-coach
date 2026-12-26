@@ -1560,7 +1560,7 @@ try {
     $unpicked = @($levelIds | Select-Object -Skip 1) + 'Level-All' | Where-Object {
         Toggle $_
         $id = $_
-        -not (try { Wait-Until { if ((Find-Once $id).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On') { $true } } 10 "$id picked in the narrow window" } catch { $false })
+        -not $(try { Wait-Until { if ((Find-Once $id).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On') { $true } } 10 "$id picked in the narrow window" } catch { $false })
     }
     Check (@($unpicked).Count -eq 0) "narrow window: every level can be picked ($($levelIds -join ', ')); not picked: $($unpicked -join ', ')"
     [void][PcWin]::SetWindowPos($lh, [IntPtr]::Zero, 0, 0, $lr.R - $lr.L, $lr.B - $lr.T, 0x0016)
