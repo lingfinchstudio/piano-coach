@@ -12,6 +12,9 @@ public class ScorePaletteTests
 {
     private const double MinimumContrast = 4.5;
 
+    // WCAG 1.4.11: a graphic mark (a coloured note head) against its background.
+    private const double MinimumMarkContrast = 3;
+
     // CIE76 colour difference two state colours keep at least, so a note's state is told apart at a glance.
     private const double MinimumDifference = 20;
 
@@ -51,19 +54,43 @@ public class ScorePaletteTests
         Assert.Empty(failures);
     }
 
-    /// <summary>
-    /// Light is unchanged by UX-0bW: its ink, secondary ink, expected (accent) and wrong colours reach AA on white. Its
-    /// ok and timing colours stay the light tokens (4.37:1 and 2.93:1 on white); they are marks, not text.
-    /// </summary>
+    /// <summary>Light: the ink, secondary ink and every note state reach AA on white (UX-1: ok and timing darkened from 4.37:1 and 2.93:1).</summary>
     [Fact]
     public void LightInkAndTextStatesReachAaOnPaper()
     {
         var light = ScorePalette.Light;
-        ScoreRole[] text = [ScoreRole.Ink, ScoreRole.SecondaryInk, ScoreRole.Accent, ScoreRole.Err];
-        var failures = from role in text
+        var failures = from role in Drawn
                        let ratio = Rgb.Contrast(light[role], light.Paper)
                        where ratio < MinimumContrast
                        select $"{role} {light[role]}: {ratio:0.00}";
+        Assert.Empty(failures);
+    }
+
+    /// <summary>
+    /// UX-1 (#475): a note state colour is a graphic mark, at least 3:1 against the score paper and the current-measure
+    /// tint, and as a state label or text at least 4.5:1 on the paper, in light and dark. High contrast takes the system
+    /// colours and words (<see cref="HighContrastTakesTheSystemColours"/>).
+    /// </summary>
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void EveryStateColourReachesMarkAndTextContrast(string theme)
+    {
+        var palette = theme == "dark" ? ScorePalette.Dark : ScorePalette.Light;
+        var marks = new Dictionary<string, Rgb>
+        {
+            ["paper"] = palette.Paper,
+            ["current measure"] = palette.Accent.Over(palette.Paper, palette.MeasureAlpha),
+        };
+        var failures = (from role in ScorePalette.States
+                        from background in marks
+                        let ratio = Rgb.Contrast(palette[role], background.Value)
+                        where ratio < MinimumMarkContrast
+                        select $"{role} {palette[role]} as a mark on {background.Key}: {ratio:0.00}")
+            .Concat(from role in ScorePalette.States
+                    let ratio = Rgb.Contrast(palette[role], palette.Paper)
+                    where ratio < MinimumContrast
+                    select $"{role} {palette[role]} as text on paper: {ratio:0.00}");
         Assert.Empty(failures);
     }
 

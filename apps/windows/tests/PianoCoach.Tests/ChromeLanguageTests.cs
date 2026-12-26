@@ -23,7 +23,7 @@ public partial class ChromeLanguageTests
     private static readonly HashSet<string> LatinInChinese =
     [
         "Piano", "Coach", "MIDI", "MusicXML", "musicxml", "mxl", "xml", "PDF", "PNG", "JPG", "TIFF", "MB",
-        "Audiveris", "MuseScore", "mlh", "Esc", "Space", "Ctrl", "Shift", "Insert", "Delete", "N", "R", "D", "H", "Z", "Y", "S",
+        "Audiveris", "MuseScore", "mlh", "Esc", "Space", "Ctrl", "Shift", "Insert", "Delete", "N", "R", "D", "H", "Z", "Y", "S", "T", "M",
         "USB", "dpi", "Windows", "Verovio", "Python", "BPM", "ms", "C",
     ];
 

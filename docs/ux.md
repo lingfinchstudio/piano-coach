@@ -72,7 +72,9 @@ flowchart TD
 
 Hands (left, right, both), section (whole piece or a measure range), mode (wait or tempo) and tempo (presets 50/75/90/100 %
 and a slider) are the four main settings. They are on the piece page's practice card and, during practice, on the
-practice toolbar. **More** holds custom tempo, tempo ladder, practise in chunks, hands in turn, goal and metronome.
+practice toolbar (the tempo popover has the presets, the slider and a beats-per-minute box). **More** holds only what
+the toolbar does not, with no duplicates: score display, mode, rhythm only, tempo ladder, practise in chunks, hands in
+turn, goal and metronome.
 The count-in has no setting (R14): tempo mode always counts in one bar, and the tempo popover shows it as a read-only
 line. Hands, section, tempo, ladder, chunks, hands in turn and metronome are saved per piece and profile; mode and goal
 are global (A32/W33/AN31).
@@ -91,13 +93,14 @@ are global (A32/W33/AN31).
   | Goal | More | Plain wait session: at once (the streak and position are kept, M0 #112 R1). With chunks or hands in turn: the next start, with "下次开始生效" / "Applies at next start" (R12.6, R13.5; M0 #163 R1). Tempo mode has no goal: the goal control is hidden there, as on Windows today | yes (sheet) |
   | Hands, section, tempo | Toolbar popover | Plain wait session: from the next pass, with "下一遍生效" / "Applies next pass" in the status line. Plain tempo run: the next run. With a ladder, chunks or hands in turn: the next start (R11.5, R12.6, R13.5). While hands in turn is on, the hands control reads "轮流" / "In turn" and cannot be changed; the saved choice comes back when hands in turn is turned off (R13.2) | no |
   | Metronome | More | The next start or Restart (R14.5, R14.7); in a running tempo ladder, its next count-in (R14.7) | yes (sheet) |
-  | Mode | Piece page (global) | The next session | — |
-  | Tempo ladder, chunks, hands in turn | More | The next start of the session (R11.5, R12.6, R13.5) | yes (sheet) |
+  | Mode | More; piece page (global) | From the next pass, with "下一遍生效" / "Applies next pass", on every platform (a plain tempo run: the next run) | yes (sheet) |
+  | Tempo ladder, chunks, hands in turn | More | The next start of the session (R11.5, R12.6, R13.5). A ladder change never alters the rung being played; it waits for the next start | yes (sheet) |
 
   Every popover also offers **现在重新开始** / **Restart now** (Restart, D10, with the new settings). After any popover or
-  sheet closes, the next played note goes to Practice as usual (no lost input, W37). Open spec point (no meaning
-  change): R10.8 and R11.5 say "next start"; for plain wait mode the accepted behaviour is "next pass", and the spec
-  wording should say so (backlog SP-1).
+  sheet closes, the next played note goes to Practice as usual (no lost input, W37). The keys **[** and **]**, which set the
+  section's start or end at the current measure, restart at once with the new section; they do not wait for the next pass.
+  Open spec point (no meaning change): R10.8 and R11.5 say "next start"; for plain wait mode the accepted behaviour is
+  "next pass", and the spec wording should say so (backlog SP-1).
 - **Mode explanation.** Under the mode choice, one line: wait "等你弹对再往下走" ("Waits for the right notes"), tempo
   "按节拍往下走，评节奏" ("Moves at the tempo and grades timing").
 - **Proposed, pending the user's decision:** a toggle "另一只手由钢琴弹出" ("Piano plays the other hand"). Today one-hand
@@ -691,7 +694,8 @@ library pieces are a later part.
   | bg / surface / surface-2 | #F6F7F9 / #FFFFFF / #F0F2F5 | #111317 / #1A1D23 / #22262E | Page / cards, bars / segmented controls, tags, popover rows |
   | line | #E1E4EA | #2E333C | Borders, staff lines on cards |
   | text / secondary / faint | #16181D / #5B6270 / #666D7A | #ECEEF2 / #A6ADBA / #8E95A1 | Text levels; faint ≥ 4.6:1 on every surface (bg, surface, surface-2) |
-  | ok / err / timing | #2B8A3E / #C92A2A / #D9822B | #5CC07A / #F07171 / #F0A85C | Correct, wrong, early or late |
+  | ok / err / timing | #24773A / #C92A2A / #9C5A14 | #5CC07A / #F07171 / #F0A85C | Correct, wrong, early or late; ≥ 3:1 on the score paper as note colours, ≥ 4.5:1 as state text (high contrast: the system highlight, told apart by the words) |
+  | score paper / ink | #FFFFFF / #16181D | #16181D / #D9DCE3 | The score's surface and its notes |
   | star | #E3A008 | #E3A008 | Stars only |
 
 - Radii 6 (chips), 10 (buttons, inputs), 14 (cards); spacing on a 4-point grid; one shadow level for cards and one for

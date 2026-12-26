@@ -190,8 +190,16 @@ public sealed partial class MainWindow
     {
         SyncTempoBox();
         RememberPieceSettings();
+        // R14.5, R14.7: the clicks are planned when a run or ladder pass starts, so a change shows when it applies.
+        var applies = ChangeTiming.When(PracticeSetting.Metronome, CurrentRun, MidPass, RunBegun);
+        _metronomeApplies = applies == ChangeApplies.Now ? null : applies;
+        Refresh();
     }
 
     /// <summary>The tempo setting is shown in tempo mode and, for the count-in, in wait mode with the metronome on.</summary>
-    private void SyncTempoBox() => TempoBox.Visibility = TempoMode || MetronomeOn ? Visibility.Visible : Visibility.Collapsed;
+    private void SyncTempoBox()
+    {
+        TempoBox.Visibility = TempoMode || MetronomeOn ? Visibility.Visible : Visibility.Collapsed;
+        TempoCountIn.Visibility = TempoBox.Visibility; // R14.5: a count-in is played in tempo mode or with the metronome on
+    }
 }
