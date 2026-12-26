@@ -48,19 +48,24 @@ imports a MusicXML score or one from an image/PDF. Practice takes the whole wind
 back arrow; a practice left running stays as **回到练习** in the top bar. Fluent styling with Mica, no emoji in labels.
 The computer keyboard plays notes only on the practice screen.
 
-The **practice screen** gives the score at least 75 % of a 1280×800 window with at most 8 persistent controls. The
-slim top bar has the back arrow, the title, a **settings chip** ("右手 · 第 5–12 小节 · 等待"; opening it pauses the
-practice and Done resumes it), the piano dot and **⋯** (import, from image/PDF, quick fix, delete). The bottom
-transport has Start/Pause, Restart, the progress line, Listen, the keyboard toggle and **⋯** (zoom). The on-screen
+The **practice screen** gives the score at least 75 % of a 1280×800 window. The slim top bar has only the back arrow,
+the title and the piano pill. The bottom toolbar has its 8 controls (docs/ux.md): Start/Pause, Restart, **Hands**,
+**Tempo** (presets, BPM and the count-in line), **Section**, Listen, the keyboard toggle and **⋯** (zoom, the score
+legend, **More** settings, the score tools — import, from image/PDF, quick fix, delete, fingering — and End). The
+hands, tempo and section popovers never pause the practice; opening More pauses it and Done resumes it. A note legend
+(correct, wrong, early or late) sits at the score's bottom left. The on-screen
 keyboard folds away when a piano connects and comes back when it disconnects; a lost piano pauses the practice and
 the notice offers **重新连接 · Reconnect**. At the end a report overlays the score (stars, errors by measure,
 **Most mistakes**: up to 3 measures as "m. 7 · 3", tinted on the score until practice starts). **Practise these
 measures** (spec R10) practises them with the neighbouring measure that has notes for the hands on each side, or the
 worst one when that spans more than 8, at the current tempo and settings (both hands when a hotspot has no notes for the chosen hands). 记录 · History lists the current piece's
 most-missed measures summed over the profile's sessions, with the same button. Shortcuts: Space start/pause, R restart,
-D listen, H hands, [ and ] section start/end at the current measure, Esc back (letters are left to the computer
-keyboard while it is the input). Settings changed mid-pass keep the pass: the goal changes in place, other settings
-start with the next pass (the flyout says so). A demo that ends while the settings are open keeps the practice paused
+D listen, H hands, T tempo, M the metronome in More, [ and ] section start/end at the current measure, Esc back
+(letters are left to the computer keyboard while it is the input). Settings follow docs/ux.md "When changes apply"
+(ChangeTiming in PianoCoach.Practice): in a plain wait session the goal changes in place and hands, section and
+tempo wait for the next pass; with a ladder, chunks or hands in turn (and for the metronome) a change waits for the
+next start. The status line and the popovers say "下一遍生效 · Applies next pass" or "下次开始生效 · Applies at next
+start"; Restart now applies it at once. A demo that ends while the settings are open keeps the practice paused
 until they close. Without a piano the on-screen keyboard takes some space (score ≥ 60 % at 1280×800); one click on
 its toggle hides it (≥ 75 %).
 

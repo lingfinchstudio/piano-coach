@@ -91,9 +91,9 @@ internal sealed record ScorePalette(
         Ink: Rgb.Parse("#16181D"),
         SecondaryInk: Rgb.Parse("#5B6270"),
         Accent: Rgb.Parse("#2F5BD3"),
-        Ok: Rgb.Parse("#2B8A3E"),
+        Ok: Rgb.Parse("#24773A"),
         Err: Rgb.Parse("#C92A2A"),
-        Timing: Rgb.Parse("#D9822B"),
+        Timing: Rgb.Parse("#9C5A14"),
         MeasureAlpha: 0x40,
         TintAlpha: 0x30);
 

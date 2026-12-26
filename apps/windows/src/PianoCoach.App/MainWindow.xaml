@@ -39,7 +39,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
     </Grid.RowDefinitions>
-    <!-- Top bar: back (practice), page title, practice settings chip, return to practice, piano status, profile and ⋯. -->
+    <!-- Top bar: back (practice), page title, return to practice, piano status and profile; practice shows only back, title and the pill. -->
     <Grid x:Name="TopBar" Padding="24,8,16,8" ColumnSpacing="8" MinHeight="48">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -56,68 +56,6 @@
         <!-- The note reading drill: its level. -->
         <TextBlock x:Name="DrillLevelText" AutomationProperties.AutomationId="DrillLevelText" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center"
                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
-        <!-- The practice settings (docs/ux.md): the chip names them; opening it pauses the practice. -->
-        <Button x:Name="PracticeChip" AutomationProperties.AutomationId="PracticeChip" Grid.Column="2" Visibility="Collapsed" CornerRadius="16" Padding="12,5"
-                ToolTipService.ToolTip="{local:L Key=PracticeSettingsPauses}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="&#xE9E9;" FontSize="14" />
-                <TextBlock x:Name="PracticeChipText" />
-            </StackPanel>
-            <Button.Flyout>
-                <Flyout x:Name="SettingsFlyout" Placement="BottomEdgeAlignedRight" Opening="OnSettingsOpening" Opened="OnSettingsOpened" Closing="OnSettingsClosing">
-                    <!-- The same panel is the settings card of the piece detail page (MainWindow.Detail.cs moves it). -->
-                    <StackPanel x:Name="SettingsPanel" Width="360" Spacing="12">
-                        <ComboBox x:Name="ScoreBox" AutomationProperties.AutomationId="ScoreBox" Header="{local:L Key=Score}" HorizontalAlignment="Stretch" SelectionChanged="OnScoreChanged" />
-                        <ComboBox x:Name="HandsBox" AutomationProperties.AutomationId="HandsBox" Header="{local:L Key=HandsH}" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="OnSettingsChanged">
-                            <ComboBoxItem Content="{local:L Key=BothShort}" />
-                            <ComboBoxItem Content="{local:L Key=RightShort}" />
-                            <ComboBoxItem Content="{local:L Key=LeftShort}" />
-                        </ComboBox>
-                        <!-- R13.2: while hands in turn is on, the hands choice is kept but shown as "In turn". -->
-                        <TextBox x:Name="HandsInTurnBox" AutomationProperties.AutomationId="HandsInTurnBox" Header="{local:L Key=HandsH}" Text="{local:L Key=InTurn}" IsReadOnly="True" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-                        <StackPanel Spacing="4">
-                            <CheckBox x:Name="SectionCheck" AutomationProperties.AutomationId="SectionCheck" Content="{local:L Key=SectionCheck}" Click="OnSettingsChanged" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <NumberBox x:Name="FromBox" AutomationProperties.AutomationId="FromBox" Header="{local:L Key=From}" Value="1" Minimum="1" Width="100" SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" />
-                                <NumberBox x:Name="FromPassBox" AutomationProperties.AutomationId="FromPassBox" Header="{local:L Key=Time}" Value="1" Minimum="1" Maximum="1" Width="80" SpinButtonPlacementMode="Compact" Visibility="Collapsed"
-                                           ToolTipService.ToolTip="{local:L Key=FromPassTip}" ValueChanged="OnSettingsChanged" />
-                                <NumberBox x:Name="ToBox" AutomationProperties.AutomationId="ToBox" Header="{local:L Key=To}" Value="4" Minimum="1" Width="100" SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" />
-                            </StackPanel>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <ComboBox x:Name="ModeBox" AutomationProperties.AutomationId="ModeBox" Header="{local:L Key=Mode}" SelectedIndex="0" Width="120" SelectionChanged="OnSettingsChanged"
-                                      ToolTipService.ToolTip="{local:L Key=ModeTip}">
-                                <ComboBoxItem Content="{local:L Key=Wait}" />
-                                <ComboBoxItem Content="{local:L Key=Tempo}" />
-                            </ComboBox>
-                            <NumberBox x:Name="GoalBox" AutomationProperties.AutomationId="GoalBox" Header="{local:L Key=CleanPasses}" Value="3" Minimum="1" Maximum="100" Width="120" SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" />
-                            <NumberBox x:Name="TempoBox" AutomationProperties.AutomationId="TempoBox" Header="{local:L Key=TempoPercent}" Value="100" Minimum="50" Maximum="120" SmallChange="5" LargeChange="10" Width="110"
-                                       SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" ToolTipService.ToolTip="{local:L Key=TempoPercentTip}" />
-                        </StackPanel>
-                        <CheckBox x:Name="ChunksCheck" AutomationProperties.AutomationId="ChunksCheck" Content="{local:L Key=PractiseInChunks}" Click="OnPractiseKindClick"
-                                  ToolTipService.ToolTip="{local:L Key=ChunksTip}" />
-                        <CheckBox x:Name="HandsInTurnCheck" AutomationProperties.AutomationId="HandsInTurnCheck" Content="{local:L Key=HandsInTurn}" Click="OnPractiseKindClick"
-                                  ToolTipService.ToolTip="{local:L Key=HandsInTurnTip}" />
-                        <CheckBox x:Name="MetronomeCheck" AutomationProperties.AutomationId="MetronomeCheck" Content="{local:L Key=Metronome}" IsChecked="False" Click="OnMetronomeClick"
-                                  ToolTipService.ToolTip="{local:L Key=MetronomeTip}" />
-                        <CheckBox x:Name="RhythmCheck" AutomationProperties.AutomationId="RhythmCheck" Content="{local:L Key=RhythmOnly}" IsChecked="False" Click="OnRhythmClick"
-                                  ToolTipService.ToolTip="{local:L Key=RhythmOnlyTip}" />
-                        <CheckBox x:Name="LadderCheck" AutomationProperties.AutomationId="LadderCheck" Content="{local:L Key=TempoLadder}" Visibility="Collapsed" Click="OnSettingsChanged"
-                                  ToolTipService.ToolTip="{local:L Key=TempoLadderTip}" />
-                        <ComboBox x:Name="SpeedBox" AutomationProperties.AutomationId="SpeedBox" Header="{local:L Key=DemoSpeed}" SelectedIndex="2" Width="120">
-                            <x:String>50%</x:String>
-                            <x:String>75%</x:String>
-                            <x:String>100%</x:String>
-                        </ComboBox>
-                        <TextBlock x:Name="PendingNote" AutomationProperties.AutomationId="PendingNote" Visibility="Collapsed" TextWrapping="Wrap"
-                                   Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource PcSecondaryTextBrush}"
-                                   Text="{local:L Key=ChangesNextPass}" />
-                        <Button x:Name="SettingsDone" AutomationProperties.AutomationId="SettingsDone" Content="{local:L Key=Continue}" HorizontalAlignment="Right"
-                                Style="{ThemeResource AccentButtonStyle}" Click="OnSettingsDone" />
-                    </StackPanel>
-                </Flyout>
-            </Button.Flyout>
-        </Button>
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
             <Button x:Name="ResumePracticeButton" AutomationProperties.AutomationId="ResumePractice" Visibility="Collapsed" Click="OnResumePractice"
                     Style="{ThemeResource AccentButtonStyle}" ToolTipService.ToolTip="{local:L Key=BackToThePractice}">
@@ -140,45 +78,12 @@
                     <TextBlock x:Name="ProfileNameText" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <!-- Practice: the piano status as a dot, and the score tools. -->
+            <!-- The note reading drill: the piano status as a dot. -->
             <Ellipse x:Name="PracticeDot" AutomationProperties.AutomationId="PracticeDot" Width="10" Height="10" Margin="6,0" VerticalAlignment="Center" Visibility="Collapsed"
                      Fill="{ThemeResource PcTimingBrush}" />
             <!-- A performance under way (docs/ux.md Performance): End is its only control; it asks first. -->
             <Button x:Name="PerformEnd" AutomationProperties.AutomationId="PerformEnd" AutomationProperties.Name="{local:L Key=End}" Content="{local:L Key=End}" Visibility="Collapsed"
                     Click="OnPerformEnd" ToolTipService.ToolTip="{local:L Key=EndPerformanceTip}" />
-            <Button x:Name="PracticeMore" AutomationProperties.AutomationId="PracticeMore" AutomationProperties.Name="{local:L Key=ScoreTools}" Visibility="Collapsed"
-                    Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="{local:L Key=ScoreTools}">
-                <FontIcon Glyph="&#xE712;" FontSize="16" />
-                <Button.Flyout>
-                    <MenuFlyout x:Name="PracticeMoreMenu" Placement="BottomEdgeAlignedRight">
-                        <RadioMenuFlyoutItem x:Name="FingeringOffItem" AutomationProperties.AutomationId="FingeringOffItem" GroupName="Fingering" Text="{local:L Key=FingeringOffItem}" />
-                        <RadioMenuFlyoutItem x:Name="FingeringKeyItem" AutomationProperties.AutomationId="FingeringKeyItem" GroupName="Fingering" Text="{local:L Key=FingeringKeyItem}" IsChecked="True" />
-                        <RadioMenuFlyoutItem x:Name="FingeringAllItem" AutomationProperties.AutomationId="FingeringAllItem" GroupName="Fingering" Text="{local:L Key=FingeringAllItem}" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem x:Name="ImportItem" AutomationProperties.AutomationId="ImportItem" Text="{local:L Key=ImportMusicXml}" IsEnabled="False" Click="OnImport"
-                                        ToolTipService.ToolTip="{local:L Key=ImportMusicXmlTip}">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem x:Name="OmrImportItem" AutomationProperties.AutomationId="OmrImportItem" Text="{local:L Key=FromImage}" IsEnabled="False" Click="OnOmrImport"
-                                        ToolTipService.ToolTip="{local:L Key=FromImageTip}" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem x:Name="QuickFixItem" AutomationProperties.AutomationId="QuickFixItem" Text="{local:L Key=QuickFixItem}" IsEnabled="False" Click="OnQuickFix"
-                                        ToolTipService.ToolTip="{local:L Key=QuickFixTip}">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70F;" /></MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem x:Name="EditMuseScoreItem" Text="{local:L Key=EditMuseScore}" IsEnabled="False" Click="OnEditInMuseScore"
-                                        ToolTipService.ToolTip="{local:L Key=EditMuseScoreTip}" />
-                        <MenuFlyoutItem x:Name="FixAudiverisItem" Text="{local:L Key=FixAudiveris}" IsEnabled="False" Click="OnFixInAudiveris" />
-                        <MenuFlyoutItem x:Name="SaveScoreAsItem" Text="{local:L Key=SaveMusicXmlAs}" IsEnabled="False" Click="OnSaveScoreAs">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74E;" /></MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem x:Name="DeleteScoreItem" AutomationProperties.AutomationId="DeleteScoreItem" Text="{local:L Key=DeleteImported}" IsEnabled="False" Click="OnDeleteScore">
-                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                    </MenuFlyout>
-                </Button.Flyout>
-            </Button>
         </StackPanel>
     </Grid>
 
@@ -599,6 +504,25 @@
                     <TextBlock x:Name="ScoreAttribution" AutomationProperties.AutomationId="ScoreAttribution" Visibility="Collapsed" VerticalAlignment="Center"
                                Margin="8,4" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                 </Grid>
+                <!-- The note colour legend (docs/ux.md Live note colours): early or late only in tempo mode; hidden from ⋯. -->
+                <Border x:Name="ScoreLegend" AutomationProperties.AutomationId="ScoreLegend" AutomationProperties.Name="{local:L Key=Legend}" Grid.Row="1"
+                        HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Padding="8,4" CornerRadius="4" IsHitTestVisible="False"
+                        Background="{ThemeResource PcSurfaceBrush}" BorderBrush="{ThemeResource PcLineBrush}" BorderThickness="1">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Style="{StaticResource PcOkDot}" />
+                            <TextBlock FontSize="12" Text="{local:L Key=LegendCorrect}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{ThemeResource PcErrBrush}" />
+                            <TextBlock FontSize="12" Text="{local:L Key=LegendWrong}" />
+                        </StackPanel>
+                        <StackPanel x:Name="LegendTiming" Orientation="Horizontal" Spacing="4">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Style="{StaticResource PcTimingDot}" />
+                            <TextBlock FontSize="12" Text="{local:L Key=LegendEarlyLate}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
                 <Button x:Name="FollowButton" Grid.Row="1" AutomationProperties.AutomationId="FollowButton" Content="{local:L Key=Follow}"
                         Visibility="Collapsed" Click="OnFollow" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
                         Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="{local:L Key=FollowTip}" />
@@ -659,9 +583,16 @@
             <local:KeyboardView x:Name="Keyboard" Height="120" />
         </StackPanel>
 
-        <!-- Transport (≤ 56): play/pause (tempo: start), restart, progress, demo, keyboard, view options. -->
+        <!--
+            Toolbar (docs/ux.md Practice screen, ≤ 56): exactly 8 controls. Play/pause (tempo: start), restart | hands,
+            tempo, section | the status text | demo, keyboard, ⋯. The hands, tempo and section popovers never pause the
+            practice; More settings (in ⋯) does (MainWindow.Toolbar.cs).
+        -->
         <Grid x:Name="Transport" Grid.Row="2" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -669,6 +600,35 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <FlyoutBase.AttachedFlyout>
+                <MenuFlyout x:Name="PracticeMoreMenu" Placement="TopEdgeAlignedRight">
+                    <RadioMenuFlyoutItem x:Name="FingeringOffItem" AutomationProperties.AutomationId="FingeringOffItem" GroupName="Fingering" Text="{local:L Key=FingeringOffItem}" />
+                    <RadioMenuFlyoutItem x:Name="FingeringKeyItem" AutomationProperties.AutomationId="FingeringKeyItem" GroupName="Fingering" Text="{local:L Key=FingeringKeyItem}" IsChecked="True" />
+                    <RadioMenuFlyoutItem x:Name="FingeringAllItem" AutomationProperties.AutomationId="FingeringAllItem" GroupName="Fingering" Text="{local:L Key=FingeringAllItem}" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="ImportItem" AutomationProperties.AutomationId="ImportItem" Text="{local:L Key=ImportMusicXml}" IsEnabled="False" Click="OnImport"
+                                    ToolTipService.ToolTip="{local:L Key=ImportMusicXmlTip}">
+                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="OmrImportItem" AutomationProperties.AutomationId="OmrImportItem" Text="{local:L Key=FromImage}" IsEnabled="False" Click="OnOmrImport"
+                                    ToolTipService.ToolTip="{local:L Key=FromImageTip}" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="QuickFixItem" AutomationProperties.AutomationId="QuickFixItem" Text="{local:L Key=QuickFixItem}" IsEnabled="False" Click="OnQuickFix"
+                                    ToolTipService.ToolTip="{local:L Key=QuickFixTip}">
+                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70F;" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="EditMuseScoreItem" Text="{local:L Key=EditMuseScore}" IsEnabled="False" Click="OnEditInMuseScore"
+                                    ToolTipService.ToolTip="{local:L Key=EditMuseScoreTip}" />
+                    <MenuFlyoutItem x:Name="FixAudiverisItem" Text="{local:L Key=FixAudiveris}" IsEnabled="False" Click="OnFixInAudiveris" />
+                    <MenuFlyoutItem x:Name="SaveScoreAsItem" Text="{local:L Key=SaveMusicXmlAs}" IsEnabled="False" Click="OnSaveScoreAs">
+                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74E;" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="DeleteScoreItem" AutomationProperties.AutomationId="DeleteScoreItem" Text="{local:L Key=DeleteImported}" IsEnabled="False" Click="OnDeleteScore">
+                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                </MenuFlyout>
+            </FlyoutBase.AttachedFlyout>
             <ToggleButton x:Name="PauseButton" AutomationProperties.AutomationId="PauseButton" VerticalAlignment="Center" Click="OnPause" Width="44" Height="36" Padding="0"
                           AutomationProperties.Name="{local:L Key=Pause}" ToolTipService.ToolTip="{local:L Key=PauseResumeTip}">
                 <FontIcon x:Name="PauseIcon" Glyph="&#xE769;" FontSize="16" />
@@ -681,30 +641,148 @@
                     Width="44" Height="36" Padding="0" Style="{ThemeResource SubtleButtonStyle}" Click="OnRestart" ToolTipService.ToolTip="{local:L Key=RestartTip}">
                 <FontIcon Glyph="&#xE72C;" FontSize="16" />
             </Button>
-            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1" Margin="8,0">
+            <!-- Hands: both, right or left; "In turn" and disabled while hands in turn is on (R13.2). -->
+            <Button x:Name="HandsButton" AutomationProperties.AutomationId="HandsButton" Grid.Column="2" VerticalAlignment="Center" Height="36" Margin="8,0,0,0"
+                    ToolTipService.ToolTip="{local:L Key=HandsTip}">
+                <TextBlock x:Name="HandsButtonText" />
+                <Button.Flyout>
+                    <Flyout x:Name="HandsFlyout" Placement="TopEdgeAlignedLeft">
+                        <StackPanel Spacing="8" MinWidth="200">
+                            <RadioButton x:Name="HandsBothItem" AutomationProperties.AutomationId="HandsBothItem" GroupName="ToolbarHands" Content="{local:L Key=BothShort}" Checked="OnToolbarHands" />
+                            <RadioButton x:Name="HandsRightItem" AutomationProperties.AutomationId="HandsRightItem" GroupName="ToolbarHands" Content="{local:L Key=RightShort}" Checked="OnToolbarHands" />
+                            <RadioButton x:Name="HandsLeftItem" AutomationProperties.AutomationId="HandsLeftItem" GroupName="ToolbarHands" Content="{local:L Key=LeftShort}" Checked="OnToolbarHands" />
+                            <TextBlock x:Name="HandsPending" AutomationProperties.AutomationId="HandsPending" Visibility="Collapsed" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource PcSecondaryTextBrush}" />
+                            <Button x:Name="HandsRestart" AutomationProperties.AutomationId="HandsRestart" Content="{local:L Key=RestartNow}" Click="OnPopoverRestart" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <!-- Tempo: "80 %"; presets, BPM and the read-only count-in line (R14: the metronome is in More). -->
+            <Button x:Name="TempoButton" AutomationProperties.AutomationId="TempoButton" Grid.Column="3" VerticalAlignment="Center" Height="36"
+                    ToolTipService.ToolTip="{local:L Key=TempoTip}">
+                <TextBlock x:Name="TempoButtonText" />
+                <Button.Flyout>
+                    <Flyout x:Name="TempoFlyout" Placement="TopEdgeAlignedLeft" Opening="OnTempoOpening">
+                        <StackPanel Spacing="8" MinWidth="240">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <Button x:Name="TempoPreset50" AutomationProperties.AutomationId="TempoPreset50" Content="50 %" Tag="50" Click="OnTempoPreset" />
+                                <Button x:Name="TempoPreset75" AutomationProperties.AutomationId="TempoPreset75" Content="75 %" Tag="75" Click="OnTempoPreset" />
+                                <Button x:Name="TempoPreset90" AutomationProperties.AutomationId="TempoPreset90" Content="90 %" Tag="90" Click="OnTempoPreset" />
+                                <Button x:Name="TempoPreset100" AutomationProperties.AutomationId="TempoPreset100" Content="100 %" Tag="100" Click="OnTempoPreset" />
+                            </StackPanel>
+                            <NumberBox x:Name="TempoBpmBox" AutomationProperties.AutomationId="TempoBpmBox" Header="{local:L Key=BeatsPerMinute}" Minimum="1" Maximum="400" Width="140"
+                                       HorizontalAlignment="Left" SpinButtonPlacementMode="Compact" ValueChanged="OnTempoBpmChanged" />
+                            <TextBlock x:Name="TempoCountIn" AutomationProperties.AutomationId="TempoCountIn" Text="{local:L Key=CountInOneBar}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource PcSecondaryTextBrush}" />
+                            <TextBlock x:Name="TempoPending" AutomationProperties.AutomationId="TempoPending" Visibility="Collapsed" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource PcSecondaryTextBrush}" />
+                            <Button x:Name="TempoRestart" AutomationProperties.AutomationId="TempoRestart" Content="{local:L Key=RestartNow}" Click="OnPopoverRestart" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <!-- Section: "9–12" or the whole piece; clear it or adjust its measures. -->
+            <Button x:Name="SectionButton" AutomationProperties.AutomationId="SectionButton" Grid.Column="4" VerticalAlignment="Center" Height="36"
+                    ToolTipService.ToolTip="{local:L Key=SectionTip}">
+                <TextBlock x:Name="SectionButtonText" />
+                <Button.Flyout>
+                    <Flyout x:Name="SectionFlyout" Placement="TopEdgeAlignedLeft" Opening="OnSectionOpening">
+                        <StackPanel Spacing="8" MinWidth="240">
+                            <Button x:Name="SectionWholeButton" AutomationProperties.AutomationId="SectionWholeButton" Content="{local:L Key=WholePiece}" Click="OnSectionWhole" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <NumberBox x:Name="SectionFromBox" AutomationProperties.AutomationId="SectionFromBox" Header="{local:L Key=From}" Minimum="1" Width="100"
+                                           SpinButtonPlacementMode="Compact" ValueChanged="OnSectionRangeChanged" />
+                                <NumberBox x:Name="SectionToBox" AutomationProperties.AutomationId="SectionToBox" Header="{local:L Key=To}" Minimum="1" Width="100"
+                                           SpinButtonPlacementMode="Compact" ValueChanged="OnSectionRangeChanged" />
+                            </StackPanel>
+                            <TextBlock x:Name="SectionPending" AutomationProperties.AutomationId="SectionPending" Visibility="Collapsed" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource PcSecondaryTextBrush}" />
+                            <Button x:Name="SectionRestart" AutomationProperties.AutomationId="SectionRestart" Content="{local:L Key=RestartNow}" Click="OnPopoverRestart" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <!-- The status text (not a control): progress, then the last result, tempo info and "Applies next pass". -->
+            <StackPanel Grid.Column="5" VerticalAlignment="Center" Spacing="1" Margin="8,0">
                 <TextBlock x:Name="ProgressText" AutomationProperties.AutomationId="ProgressText" TextTrimming="CharacterEllipsis" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                 <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock x:Name="PendingStatus" AutomationProperties.AutomationId="PendingStatus" Visibility="Collapsed" FontSize="12" Foreground="{ThemeResource PcAccentTextBrush}" />
                     <TextBlock x:Name="LastResultText" AutomationProperties.AutomationId="LastResultText" TextTrimming="CharacterEllipsis" FontSize="12" />
                     <TextBlock x:Name="TempoInfo" AutomationProperties.AutomationId="TempoInfo" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                 </StackPanel>
             </StackPanel>
-            <Button x:Name="DemoButton" AutomationProperties.AutomationId="DemoButton" AutomationProperties.Name="{local:L Key=Listen}" Grid.Column="3" VerticalAlignment="Center" Click="OnDemo" Height="36"
+            <Button x:Name="DemoButton" AutomationProperties.AutomationId="DemoButton" AutomationProperties.Name="{local:L Key=Listen}" Grid.Column="6" VerticalAlignment="Center" Click="OnDemo" Height="36"
                     ToolTipService.ToolTip="{local:L Key=ListenSectionTip}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon x:Name="DemoIcon" Glyph="&#xE767;" FontSize="14" />
                     <TextBlock x:Name="DemoText" Text="{local:L Key=Listen}" />
                 </StackPanel>
             </Button>
-            <ToggleButton x:Name="KeyboardToggle" AutomationProperties.AutomationId="KeyboardToggle" AutomationProperties.Name="{local:L Key=OnScreenKeyboard}" Grid.Column="4"
+            <ToggleButton x:Name="KeyboardToggle" AutomationProperties.AutomationId="KeyboardToggle" AutomationProperties.Name="{local:L Key=OnScreenKeyboard}" Grid.Column="7"
                           VerticalAlignment="Center" Width="44" Height="36" Padding="0" IsChecked="True" Click="OnKeyboardToggle" ToolTipService.ToolTip="{local:L Key=OnScreenKeyboard}">
                 <FontIcon Glyph="&#xE765;" FontSize="16" />
             </ToggleButton>
-            <Button x:Name="ViewMore" AutomationProperties.AutomationId="ViewMore" AutomationProperties.Name="{local:L Key=View}" Grid.Column="5" VerticalAlignment="Center"
-                    Width="44" Height="36" Padding="0" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="{local:L Key=Zoom}">
+            <!-- ⋯: zoom, the legend, More settings (pauses), the score tools and End. -->
+            <Button x:Name="ViewMore" AutomationProperties.AutomationId="ViewMore" AutomationProperties.Name="{local:L Key=More}" Grid.Column="8" VerticalAlignment="Center"
+                    Width="44" Height="36" Padding="0" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="{local:L Key=MoreTip}">
                 <FontIcon Glyph="&#xE712;" FontSize="16" />
+                <FlyoutBase.AttachedFlyout>
+                    <Flyout x:Name="SettingsFlyout" Placement="TopEdgeAlignedRight" Opening="OnSettingsOpening" Opened="OnSettingsOpened" Closing="OnSettingsClosing">
+                        <!-- The same panel is the settings card of the piece detail page (MainWindow.Detail.cs moves it). -->
+                        <StackPanel x:Name="SettingsPanel" Width="360" Spacing="12">
+                            <ComboBox x:Name="ScoreBox" AutomationProperties.AutomationId="ScoreBox" Header="{local:L Key=Score}" HorizontalAlignment="Stretch" SelectionChanged="OnScoreChanged" />
+                            <ComboBox x:Name="HandsBox" AutomationProperties.AutomationId="HandsBox" Header="{local:L Key=HandsH}" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="OnSettingsChanged">
+                                <ComboBoxItem Content="{local:L Key=BothShort}" />
+                                <ComboBoxItem Content="{local:L Key=RightShort}" />
+                                <ComboBoxItem Content="{local:L Key=LeftShort}" />
+                            </ComboBox>
+                            <!-- R13.2: while hands in turn is on, the hands choice is kept but shown as "In turn". -->
+                            <TextBox x:Name="HandsInTurnBox" AutomationProperties.AutomationId="HandsInTurnBox" Header="{local:L Key=HandsH}" Text="{local:L Key=InTurn}" IsReadOnly="True" Visibility="Collapsed" HorizontalAlignment="Stretch" />
+                            <StackPanel Spacing="4">
+                                <CheckBox x:Name="SectionCheck" AutomationProperties.AutomationId="SectionCheck" Content="{local:L Key=SectionCheck}" Click="OnSettingsChanged" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <NumberBox x:Name="FromBox" AutomationProperties.AutomationId="FromBox" Header="{local:L Key=From}" Value="1" Minimum="1" Width="100" SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" />
+                                    <NumberBox x:Name="FromPassBox" AutomationProperties.AutomationId="FromPassBox" Header="{local:L Key=Time}" Value="1" Minimum="1" Maximum="1" Width="80" SpinButtonPlacementMode="Compact" Visibility="Collapsed"
+                                               ToolTipService.ToolTip="{local:L Key=FromPassTip}" ValueChanged="OnSettingsChanged" />
+                                    <NumberBox x:Name="ToBox" AutomationProperties.AutomationId="ToBox" Header="{local:L Key=To}" Value="4" Minimum="1" Width="100" SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ComboBox x:Name="ModeBox" AutomationProperties.AutomationId="ModeBox" Header="{local:L Key=Mode}" SelectedIndex="0" Width="120" SelectionChanged="OnSettingsChanged"
+                                          ToolTipService.ToolTip="{local:L Key=ModeTip}">
+                                    <ComboBoxItem Content="{local:L Key=Wait}" />
+                                    <ComboBoxItem Content="{local:L Key=Tempo}" />
+                                </ComboBox>
+                                <NumberBox x:Name="GoalBox" AutomationProperties.AutomationId="GoalBox" Header="{local:L Key=CleanPasses}" Value="3" Minimum="1" Maximum="100" Width="120" SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" />
+                                <NumberBox x:Name="TempoBox" AutomationProperties.AutomationId="TempoBox" Header="{local:L Key=TempoPercent}" Value="100" Minimum="50" Maximum="120" SmallChange="5" LargeChange="10" Width="110"
+                                           SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" ToolTipService.ToolTip="{local:L Key=TempoPercentTip}" />
+                            </StackPanel>
+                            <CheckBox x:Name="ChunksCheck" AutomationProperties.AutomationId="ChunksCheck" Content="{local:L Key=PractiseInChunks}" Click="OnPractiseKindClick"
+                                      ToolTipService.ToolTip="{local:L Key=ChunksTip}" />
+                            <CheckBox x:Name="HandsInTurnCheck" AutomationProperties.AutomationId="HandsInTurnCheck" Content="{local:L Key=HandsInTurn}" Click="OnPractiseKindClick"
+                                      ToolTipService.ToolTip="{local:L Key=HandsInTurnTip}" />
+                            <CheckBox x:Name="MetronomeCheck" AutomationProperties.AutomationId="MetronomeCheck" Content="{local:L Key=Metronome}" IsChecked="False" Click="OnMetronomeClick"
+                                      ToolTipService.ToolTip="{local:L Key=MetronomeTip}" />
+                            <CheckBox x:Name="RhythmCheck" AutomationProperties.AutomationId="RhythmCheck" Content="{local:L Key=RhythmOnly}" IsChecked="False" Click="OnRhythmClick"
+                                      ToolTipService.ToolTip="{local:L Key=RhythmOnlyTip}" />
+                            <CheckBox x:Name="LadderCheck" AutomationProperties.AutomationId="LadderCheck" Content="{local:L Key=TempoLadder}" Visibility="Collapsed" Click="OnSettingsChanged"
+                                      ToolTipService.ToolTip="{local:L Key=TempoLadderTip}" />
+                            <ComboBox x:Name="SpeedBox" AutomationProperties.AutomationId="SpeedBox" Header="{local:L Key=DemoSpeed}" SelectedIndex="2" Width="120">
+                                <x:String>50%</x:String>
+                                <x:String>75%</x:String>
+                                <x:String>100%</x:String>
+                            </ComboBox>
+                            <TextBlock x:Name="PendingNote" AutomationProperties.AutomationId="PendingNote" Visibility="Collapsed" TextWrapping="Wrap"
+                                       Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource PcSecondaryTextBrush}" />
+                            <Button x:Name="SettingsDone" AutomationProperties.AutomationId="SettingsDone" Content="{local:L Key=Continue}" HorizontalAlignment="Right"
+                                    Style="{ThemeResource AccentButtonStyle}" Click="OnSettingsDone" />
+                        </StackPanel>
+                    </Flyout>
+                </FlyoutBase.AttachedFlyout>
                 <Button.Flyout>
                     <!-- Score zoom; also Ctrl + mouse wheel, pinch, Ctrl −/+ and Ctrl 0 (100%). -->
-                    <Flyout x:Name="ViewFlyout" Placement="TopEdgeAlignedRight">
+                    <Flyout x:Name="ViewFlyout" Placement="TopEdgeAlignedRight" Closed="OnViewFlyoutClosed">
                         <StackPanel Spacing="8">
                             <TextBlock Text="{local:L Key=Zoom}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
@@ -715,6 +793,28 @@
                                 <Button x:Name="ZoomInButton" AutomationProperties.AutomationId="ZoomInButton" AutomationProperties.Name="{local:L Key=ZoomIn}"
                                         Click="OnZoomIn" ToolTipService.ToolTip="{local:L Key=ZoomInTip}"><FontIcon Glyph="&#xE8A3;" FontSize="14" /></Button>
                             </StackPanel>
+                            <ToggleSwitch x:Name="LegendSwitch" AutomationProperties.AutomationId="LegendSwitch" Header="{local:L Key=ShowLegend}" IsOn="True" Toggled="OnLegendToggled" />
+                            <Button x:Name="MoreSettingsButton" AutomationProperties.AutomationId="MoreSettingsButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Click="OnMoreSettings" ToolTipService.ToolTip="{local:L Key=PracticeSettingsPauses}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE9E9;" FontSize="14" />
+                                    <TextBlock Text="{local:L Key=MoreSettings}" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="ScoreToolsButton" AutomationProperties.AutomationId="ScoreToolsButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Click="OnScoreTools">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE70F;" FontSize="14" />
+                                    <TextBlock Text="{local:L Key=ScoreTools}" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="PracticeEnd" AutomationProperties.AutomationId="PracticeEnd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Click="OnPracticeEnd">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE711;" FontSize="14" />
+                                    <TextBlock Text="{local:L Key=EndPractice}" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Flyout>
                 </Button.Flyout>

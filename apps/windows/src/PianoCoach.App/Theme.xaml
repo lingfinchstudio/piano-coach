@@ -23,9 +23,9 @@
             <Color x:Key="PcFaintTextColor">#666D7A</Color>
             <Color x:Key="PcAccentTextColor">#2F5BD3</Color>
             <Color x:Key="PcErrTextColor">#C92A2A</Color>
-            <Color x:Key="PcOkColor">#2B8A3E</Color>
+            <Color x:Key="PcOkColor">#24773A</Color>
             <Color x:Key="PcErrColor">#C92A2A</Color>
-            <Color x:Key="PcTimingColor">#D9822B</Color>
+            <Color x:Key="PcTimingColor">#9C5A14</Color>
             <Color x:Key="PcStarColor">#E3A008</Color>
             <!-- The score paper (docs/ux.md: white in light, near-black in dark with light notes) and its ink. -->
             <Color x:Key="PcScoreSurfaceColor">#FFFFFF</Color>
