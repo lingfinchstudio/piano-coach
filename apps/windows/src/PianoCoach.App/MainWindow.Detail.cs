@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         ShowScreen(Screen.Detail);
     }
 
-    /// <summary>Called by ShowScreen: the settings panel joins the page, without the score picker and Continue.</summary>
+    /// <summary>Called by ShowScreen: the settings panel joins the page, without the score picker and Continue but with hands, section and tempo.</summary>
     private void EnterDetail()
     {
         SettingsFlyout.Hide();
@@ -38,10 +38,11 @@ public sealed partial class MainWindow
         }
 
         ScoreBox.Visibility = SettingsDone.Visibility = Visibility.Collapsed;
+        ShowToolbarSettings(Visibility.Visible);
         RefreshDetail();
     }
 
-    /// <summary>More settings take the settings panel back before they open.</summary>
+    /// <summary>More settings take the settings panel back before they open, without the toolbar's hands, section and tempo.</summary>
     private void OnSettingsOpening(object sender, object e)
     {
         _settingsClosing = false;
@@ -52,6 +53,16 @@ public sealed partial class MainWindow
         }
 
         ScoreBox.Visibility = SettingsDone.Visibility = Visibility.Visible;
+        ShowToolbarSettings(Visibility.Collapsed);
+    }
+
+    /// <summary>
+    /// Hands, section and tempo are on the practice toolbar, so More leaves them out (no duplicates);
+    /// the piece page's settings card has no toolbar and shows them.
+    /// </summary>
+    private void ShowToolbarSettings(Visibility visibility)
+    {
+        HandsSettings.Visibility = SectionSettings.Visibility = TempoSettings.Visibility = visibility;
     }
 
     private void RefreshDetail()

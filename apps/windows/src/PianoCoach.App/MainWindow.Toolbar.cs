@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using PianoCoach.Practice;
 
 namespace PianoCoach.App;
@@ -101,6 +102,7 @@ public sealed partial class MainWindow
             SetChecked(HandsLeftItem, HandsBox.SelectedIndex == 2);
 
             var percent = TempoPercentSetting;
+            TempoSlider.Value = percent;
             TempoButtonText.Text = Strings.Format("ToolbarPercent", percent);
             AutomationProperties.SetName(TempoButton, RhythmOn ? Strings.Format("RhythmPercent", $"{percent}%") : Strings.Format("ToolbarTempo", TempoButtonText.Text));
 
@@ -168,13 +170,15 @@ public sealed partial class MainWindow
     /// <summary>The marked tempo of the piece in beats per minute.</summary>
     private double MarkedBpm => _score?.Timeline.Tempo ?? TempoSession.DefaultMarkedBpm;
 
-    private void OnTempoOpening(object sender, object e) => SyncTempoBpm();
+    private void OnTempoOpening(object sender, object e) => SyncTempoPopover();
 
-    private void SyncTempoBpm()
+    /// <summary>The slider and the beats per minute follow the tempo percent.</summary>
+    private void SyncTempoPopover()
     {
         _syncingToolbar = true;
         try
         {
+            TempoSlider.Value = TempoPercentSetting;
             TempoBpmBox.Value = Math.Round(MarkedBpm * TempoPercentSetting / 100);
         }
         finally
@@ -188,10 +192,26 @@ public sealed partial class MainWindow
         if (sender is Button { Tag: string tag } && int.TryParse(tag, out var percent))
         {
             TempoBox.Value = percent;
-            SyncTempoBpm();
+            SyncTempoPopover();
         }
     }
 
+    /// <summary>The slider sets the percent of the marked tempo (50–120 %).</summary>
+    private void OnTempoSliderChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncingToolbar || TempoBox is null || TempoFlyout is null || !TempoFlyout.IsOpen)
+        {
+            return; // set by SyncTempoPopover, or still loading
+        }
+
+        var percent = (int)Math.Round(e.NewValue);
+        if (percent != TempoPercentSetting)
+        {
+            TempoBox.Value = percent;
+        }
+
+        SyncTempoPopover();
+    }
     /// <summary>A tempo in beats per minute sets the percent of the marked tempo (within 50–120 %).</summary>
     private void OnTempoBpmChanged(NumberBox sender, NumberBoxValueChangedEventArgs e)
     {
@@ -206,7 +226,7 @@ public sealed partial class MainWindow
             TempoBox.Value = percent;
         }
 
-        SyncTempoBpm();
+        SyncTempoPopover();
     }
 
     // ---- Section ----
@@ -221,6 +241,9 @@ public sealed partial class MainWindow
             SectionFromBox.Maximum = SectionToBox.Maximum = ToBox.Maximum;
             SectionFromBox.Value = on ? FromBox.Value : FromBox.Minimum;
             SectionToBox.Value = on ? ToBox.Value : ToBox.Maximum;
+            SectionPassBox.Maximum = FromPassBox.Maximum;
+            SectionPassBox.Value = on && !double.IsNaN(FromPassBox.Value) ? FromPassBox.Value : 1;
+            SectionPassBox.Visibility = Shown(_fromPassNeeded);
             SectionWholeButton.IsEnabled = on;
         }
         finally
@@ -240,7 +263,7 @@ public sealed partial class MainWindow
         OnSectionOpening(sender, e);
     }
 
-    /// <summary>A measure range from the popover; the other end follows so that the range stays valid.</summary>
+    /// <summary>A measure range (and its start's time through, R8.10) from the popover; the other end follows so that the range stays valid.</summary>
     private void OnSectionRangeChanged(NumberBox sender, NumberBoxValueChangedEventArgs e)
     {
         if (_syncingToolbar || double.IsNaN(SectionFromBox.Value) || double.IsNaN(SectionToBox.Value))
@@ -250,6 +273,7 @@ public sealed partial class MainWindow
 
         var from = (int)SectionFromBox.Value;
         var to = (int)SectionToBox.Value;
+        var pass = ReferenceEquals(sender, SectionFromBox) || double.IsNaN(SectionPassBox.Value) ? 1 : (int)SectionPassBox.Value; // a new start measure starts on its first time
         if (from > to)
         {
             (from, to) = ReferenceEquals(sender, SectionFromBox) ? (from, from) : (to, to);
@@ -259,7 +283,7 @@ public sealed partial class MainWindow
         try
         {
             SectionCheck.IsChecked = true;
-            FromPassBox.Value = 1;
+            FromPassBox.Value = Math.Clamp(pass, 1, (int)FromPassBox.Maximum);
             FromBox.Value = from;
             ToBox.Value = to;
         }

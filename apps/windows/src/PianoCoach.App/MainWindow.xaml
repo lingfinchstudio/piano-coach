@@ -658,7 +658,7 @@
                     </Flyout>
                 </Button.Flyout>
             </Button>
-            <!-- Tempo: "80 %"; presets, BPM and the read-only count-in line (R14: the metronome is in More). -->
+            <!-- Tempo: "80 %"; presets, a slider, BPM and the read-only count-in line (R14: the metronome is in More). -->
             <Button x:Name="TempoButton" AutomationProperties.AutomationId="TempoButton" Grid.Column="3" VerticalAlignment="Center" Height="36"
                     ToolTipService.ToolTip="{local:L Key=TempoTip}">
                 <TextBlock x:Name="TempoButtonText" />
@@ -671,6 +671,8 @@
                                 <Button x:Name="TempoPreset90" AutomationProperties.AutomationId="TempoPreset90" Content="90 %" Tag="90" Click="OnTempoPreset" />
                                 <Button x:Name="TempoPreset100" AutomationProperties.AutomationId="TempoPreset100" Content="100 %" Tag="100" Click="OnTempoPreset" />
                             </StackPanel>
+                            <Slider x:Name="TempoSlider" AutomationProperties.AutomationId="TempoSlider" AutomationProperties.Name="{local:L Key=TempoPercent}" Minimum="50" Maximum="120" Value="100"
+                                    StepFrequency="1" SmallChange="1" LargeChange="5" TickFrequency="10" TickPlacement="Outside" ValueChanged="OnTempoSliderChanged" />
                             <NumberBox x:Name="TempoBpmBox" AutomationProperties.AutomationId="TempoBpmBox" Header="{local:L Key=BeatsPerMinute}" Minimum="1" Maximum="400" Width="140"
                                        HorizontalAlignment="Left" SpinButtonPlacementMode="Compact" ValueChanged="OnTempoBpmChanged" />
                             <TextBlock x:Name="TempoCountIn" AutomationProperties.AutomationId="TempoCountIn" Text="{local:L Key=CountInOneBar}" Style="{ThemeResource CaptionTextBlockStyle}"
@@ -692,7 +694,9 @@
                             <Button x:Name="SectionWholeButton" AutomationProperties.AutomationId="SectionWholeButton" Content="{local:L Key=WholePiece}" Click="OnSectionWhole" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <NumberBox x:Name="SectionFromBox" AutomationProperties.AutomationId="SectionFromBox" Header="{local:L Key=From}" Minimum="1" Width="100"
-                                           SpinButtonPlacementMode="Compact" ValueChanged="OnSectionRangeChanged" />
+                                           SpinButtonPlacementMode="Compact" ValueChanged="OnSectionRangeChanged" />                                <!-- R8.10: in a score with repeats or jumps, which time through the start measure the section starts on. -->
+                                <NumberBox x:Name="SectionPassBox" AutomationProperties.AutomationId="SectionPassBox" Header="{local:L Key=Time}" Minimum="1" Maximum="1" Width="80"
+                                           SpinButtonPlacementMode="Compact" Visibility="Collapsed" ToolTipService.ToolTip="{local:L Key=FromPassTip}" ValueChanged="OnSectionRangeChanged" />
                                 <NumberBox x:Name="SectionToBox" AutomationProperties.AutomationId="SectionToBox" Header="{local:L Key=To}" Minimum="1" Width="100"
                                            SpinButtonPlacementMode="Compact" ValueChanged="OnSectionRangeChanged" />
                             </StackPanel>
@@ -732,14 +736,17 @@
                         <!-- The same panel is the settings card of the piece detail page (MainWindow.Detail.cs moves it). -->
                         <StackPanel x:Name="SettingsPanel" Width="360" Spacing="12">
                             <ComboBox x:Name="ScoreBox" AutomationProperties.AutomationId="ScoreBox" Header="{local:L Key=Score}" HorizontalAlignment="Stretch" SelectionChanged="OnScoreChanged" />
-                            <ComboBox x:Name="HandsBox" AutomationProperties.AutomationId="HandsBox" Header="{local:L Key=HandsH}" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="OnSettingsChanged">
-                                <ComboBoxItem Content="{local:L Key=BothShort}" />
-                                <ComboBoxItem Content="{local:L Key=RightShort}" />
-                                <ComboBoxItem Content="{local:L Key=LeftShort}" />
-                            </ComboBox>
-                            <!-- R13.2: while hands in turn is on, the hands choice is kept but shown as "In turn". -->
-                            <TextBox x:Name="HandsInTurnBox" AutomationProperties.AutomationId="HandsInTurnBox" Header="{local:L Key=HandsH}" Text="{local:L Key=InTurn}" IsReadOnly="True" Visibility="Collapsed" HorizontalAlignment="Stretch" />
-                            <StackPanel Spacing="4">
+                            <!-- More leaves out what the toolbar already has (hands, section, tempo); the piece page's card shows them. -->
+                            <StackPanel x:Name="HandsSettings" Spacing="12">
+                                <ComboBox x:Name="HandsBox" AutomationProperties.AutomationId="HandsBox" Header="{local:L Key=HandsH}" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="OnSettingsChanged">
+                                    <ComboBoxItem Content="{local:L Key=BothShort}" />
+                                    <ComboBoxItem Content="{local:L Key=RightShort}" />
+                                    <ComboBoxItem Content="{local:L Key=LeftShort}" />
+                                </ComboBox>
+                                <!-- R13.2: while hands in turn is on, the hands choice is kept but shown as "In turn". -->
+                                <TextBox x:Name="HandsInTurnBox" AutomationProperties.AutomationId="HandsInTurnBox" Header="{local:L Key=HandsH}" Text="{local:L Key=InTurn}" IsReadOnly="True" Visibility="Collapsed" HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                            <StackPanel x:Name="SectionSettings" Spacing="4">
                                 <CheckBox x:Name="SectionCheck" AutomationProperties.AutomationId="SectionCheck" Content="{local:L Key=SectionCheck}" Click="OnSettingsChanged" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <NumberBox x:Name="FromBox" AutomationProperties.AutomationId="FromBox" Header="{local:L Key=From}" Value="1" Minimum="1" Width="100" SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" />
@@ -755,8 +762,10 @@
                                     <ComboBoxItem Content="{local:L Key=Tempo}" />
                                 </ComboBox>
                                 <NumberBox x:Name="GoalBox" AutomationProperties.AutomationId="GoalBox" Header="{local:L Key=CleanPasses}" Value="3" Minimum="1" Maximum="100" Width="120" SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" />
-                                <NumberBox x:Name="TempoBox" AutomationProperties.AutomationId="TempoBox" Header="{local:L Key=TempoPercent}" Value="100" Minimum="50" Maximum="120" SmallChange="5" LargeChange="10" Width="110"
-                                           SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" ToolTipService.ToolTip="{local:L Key=TempoPercentTip}" />
+                                <StackPanel x:Name="TempoSettings">
+                                    <NumberBox x:Name="TempoBox" AutomationProperties.AutomationId="TempoBox" Header="{local:L Key=TempoPercent}" Value="100" Minimum="50" Maximum="120" SmallChange="5" LargeChange="10" Width="110"
+                                               SpinButtonPlacementMode="Compact" ValueChanged="OnSettingsChanged" ToolTipService.ToolTip="{local:L Key=TempoPercentTip}" />
+                                </StackPanel>
                             </StackPanel>
                             <CheckBox x:Name="ChunksCheck" AutomationProperties.AutomationId="ChunksCheck" Content="{local:L Key=PractiseInChunks}" Click="OnPractiseKindClick"
                                       ToolTipService.ToolTip="{local:L Key=ChunksTip}" />

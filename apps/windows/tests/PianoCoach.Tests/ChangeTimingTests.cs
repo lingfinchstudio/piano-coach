@@ -4,7 +4,7 @@ namespace PianoCoach.Tests;
 
 /// <summary>
 /// docs/ux.md "When changes apply" (UX-1, M0 #112 R1, R11.5, R12.6, R13.5, R14.7): a plain wait session takes the goal at
-/// once and hands, section and tempo from the next pass; a ladder, chunks or hands in turn take every change at the next
+/// once and hands, section, tempo and mode from the next pass; a ladder, chunks or hands in turn take every change at the next
 /// start; the metronome at the next start (a running ladder: its next count-in).
 /// </summary>
 public class ChangeTimingTests
@@ -26,7 +26,8 @@ public class ChangeTimingTests
     [InlineData(PracticeSetting.Hands)]
     [InlineData(PracticeSetting.Section)]
     [InlineData(PracticeSetting.Tempo)]
-    public void PlainWaitSessionTakesHandsSectionAndTempoFromTheNextPass(PracticeSetting setting)
+    [InlineData(PracticeSetting.Mode)]
+    public void PlainWaitSessionTakesHandsSectionTempoAndModeFromTheNextPass(PracticeSetting setting)
     {
         Assert.Equal(ChangeApplies.NextPass, ChangeTiming.When(setting, RunKind.Wait, midPass: true, begun: true));
         Assert.Equal(ChangeApplies.Now, ChangeTiming.When(setting, RunKind.Wait, midPass: false, begun: true));
@@ -45,6 +46,7 @@ public class ChangeTimingTests
     [InlineData(PracticeSetting.Hands)]
     [InlineData(PracticeSetting.Section)]
     [InlineData(PracticeSetting.Tempo)]
+    [InlineData(PracticeSetting.Mode)]
     public void PlainTempoRunKeepsItsSettingsUntilTheNextRun(PracticeSetting setting)
     {
         Assert.Equal(ChangeApplies.NextPass, ChangeTiming.When(setting, RunKind.Tempo, midPass: true, begun: true));
@@ -112,5 +114,60 @@ public class ChangeTimingTests
         Assert.Equal(ChangeApplies.NextPass, ChangeTiming.Later(null, ChangeApplies.NextPass));
         Assert.Equal(ChangeApplies.NextStart, ChangeTiming.Later(ChangeApplies.NextPass, ChangeApplies.NextStart));
         Assert.Equal(ChangeApplies.NextStart, ChangeTiming.Later(ChangeApplies.NextStart, ChangeApplies.NextPass));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ChangeApplies.NextPass)]
+    [InlineData(ChangeApplies.NextStart)]
+    public void PlainWaitGoalChangesInPlaceAndKeepsTheWaitingChange(ChangeApplies? pending)
+    {
+        Assert.Equal(
+            new ChangeDecision(ChangeAction.GoalInPlace, pending),
+            ChangeTiming.Decide(PracticeSetting.Goal, RunKind.Wait, midPass: true, begun: true, pending));
+    }
+
+    [Fact]
+    public void AChangeThatWouldApplyAtOnceJoinsTheOneWaiting()
+    {
+        Assert.Equal(
+            new ChangeDecision(ChangeAction.SetUpAgain, null),
+            ChangeTiming.Decide(PracticeSetting.Hands, RunKind.Wait, midPass: false, begun: true, pending: null));
+        Assert.Equal(
+            new ChangeDecision(ChangeAction.Wait, ChangeApplies.NextPass),
+            ChangeTiming.Decide(PracticeSetting.Hands, RunKind.Wait, midPass: false, begun: true, ChangeApplies.NextPass));
+        Assert.Equal(
+            new ChangeDecision(ChangeAction.SetUpAgain, null),
+            ChangeTiming.Decide(PracticeSetting.Goal, RunKind.None, midPass: false, begun: false, ChangeApplies.NextPass));
+        Assert.Equal(
+            new ChangeDecision(ChangeAction.Wait, ChangeApplies.NextStart),
+            ChangeTiming.Decide(PracticeSetting.Goal, RunKind.Chunks, midPass: true, begun: true, ChangeApplies.NextPass));
+    }
+
+    /// <summary>
+    /// M0 review of #476 R1: a hands change mid-pass waits for the next pass; a goal change in More then still applies
+    /// to the pass under way, which keeps its place and streak, and the pass ends against the new goal.
+    /// </summary>
+    [Fact]
+    public void AGoalChangeAfterAWaitingHandsChangeAppliesToThePassUnderWay()
+    {
+        PracticeEvent[] events = [new(1, 1, [60]), new(1, 2, [62])];
+        var session = new PracticeSession(events, goal: 3);
+        session.Play(60, 0);
+        session.Play(62, 1); // pass 1 clean: streak 1
+        session.Play(60, 2); // pass 2 under way
+
+        var hands = ChangeTiming.Decide(PracticeSetting.Hands, RunKind.Wait, session.PassStarted, begun: true, pending: null);
+        Assert.Equal(new ChangeDecision(ChangeAction.Wait, ChangeApplies.NextPass), hands);
+
+        var goal = ChangeTiming.Decide(PracticeSetting.Goal, RunKind.Wait, session.PassStarted, begun: true, hands.Pending);
+        Assert.Equal(new ChangeDecision(ChangeAction.GoalInPlace, ChangeApplies.NextPass), goal);
+        session.SetGoal(2);
+
+        Assert.Equal(1, session.CurrentIndex);
+        Assert.Equal(2, session.Pass);
+        Assert.Equal(1, session.Streak);
+        Assert.Equal(GradeResult.GoalReached, session.Play(62, 3)); // the new goal of 2 is met by this pass
+        Assert.Equal(2, session.Streak);
     }
 }

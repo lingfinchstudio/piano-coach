@@ -108,4 +108,49 @@ public static class ChangeTiming
     /// <summary>The later of two pending changes: the next start waits longer than the next pass.</summary>
     public static ChangeApplies? Later(ChangeApplies? pending, ChangeApplies change) =>
         pending is { } p && p > change ? p : change;
+
+    /// <summary>
+    /// What a change of <paramref name="setting"/> does to the practice running, given the change already waiting.
+    /// In a plain wait session the goal always changes in place (M0 #112 R1), even while another change waits: the
+    /// waiting change, the streak and the place are kept. Any other change that would apply at once while a change
+    /// waits joins it, so the pass under way is never set up again.
+    /// </summary>
+    /// <param name="setting">The changed setting.</param>
+    /// <param name="run">The practice running.</param>
+    /// <param name="midPass">A pass (or tempo run) has started and not ended.</param>
+    /// <param name="begun">The practice has begun: a pass started, a pass ended or a ladder pass was played.</param>
+    /// <param name="pending">When the change already waiting applies, or null when none waits.</param>
+    public static ChangeDecision Decide(PracticeSetting setting, RunKind run, bool midPass, bool begun, ChangeApplies? pending)
+    {
+        var applies = When(setting, run, midPass, begun);
+        if (applies == ChangeApplies.Now && setting == PracticeSetting.Goal && run == RunKind.Wait)
+        {
+            return new ChangeDecision(ChangeAction.GoalInPlace, pending);
+        }
+
+        if (applies == ChangeApplies.Now && (pending is null || run == RunKind.None))
+        {
+            return new ChangeDecision(ChangeAction.SetUpAgain, null);
+        }
+
+        return new ChangeDecision(ChangeAction.Wait, Later(pending, applies == ChangeApplies.Now ? ChangeApplies.NextPass : applies));
+    }
 }
+
+/// <summary>What the app does with a changed setting (<see cref="ChangeTiming.Decide"/>).</summary>
+public enum ChangeAction
+{
+    /// <summary>Set the practice up again now with the new settings.</summary>
+    SetUpAgain,
+
+    /// <summary>Change the goal of the plain wait session in place, keeping its pass, streak and place.</summary>
+    GoalInPlace,
+
+    /// <summary>Keep the practice as it is; the change waits (<see cref="ChangeDecision.Pending"/>).</summary>
+    Wait,
+}
+
+/// <summary>A changed setting's action and the change that waits afterwards (null when none).</summary>
+/// <param name="Action">What to do now.</param>
+/// <param name="Pending">When the waiting change applies afterwards, or null when none waits.</param>
+public readonly record struct ChangeDecision(ChangeAction Action, ChangeApplies? Pending);

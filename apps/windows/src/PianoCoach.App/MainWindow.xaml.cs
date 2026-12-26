@@ -827,13 +827,12 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var run = CurrentRun;
-        var applies = ChangeTiming.When(SettingOf(sender), run, MidPass, RunBegun);
-        if (applies == ChangeApplies.Now && (_pending is null || run == RunKind.None))
+        var decision = ChangeTiming.Decide(SettingOf(sender), CurrentRun, MidPass, RunBegun, _pending);
+        switch (decision.Action)
         {
-            if (ReferenceEquals(sender, GoalBox) && _session is { Finished: false, ChunkSteps: null, HandStages: null })
-            {
-                // M0 #112 R1: the goal is checked when a pass ends, so it changes without losing the pass in progress.
+            case ChangeAction.GoalInPlace when _session is not null:
+                // M0 #112 R1: the goal is checked when a pass ends, so it changes without losing the pass in progress,
+                // its streak or a change waiting for the next pass.
                 _session.SetGoal(double.IsNaN(GoalBox.Value) ? PracticeSession.DefaultGoal : (int)GoalBox.Value);
                 if (_setup is not null)
                 {
@@ -841,18 +840,15 @@ public sealed partial class MainWindow : Window
                 }
 
                 Refresh();
-            }
-            else
-            {
+                break;
+            case ChangeAction.Wait:
+                // docs/ux.md "When changes apply": the pass or session in progress keeps its place and its settings.
+                _pending = decision.Pending;
+                Refresh();
+                break;
+            default:
                 NewSession();
-            }
-        }
-        else
-        {
-            // docs/ux.md "When changes apply": the pass or session in progress keeps its place and its settings; a change
-            // that would apply at once joins the one already waiting.
-            _pending = ChangeTiming.Later(_pending, applies == ChangeApplies.Now ? ChangeApplies.NextPass : applies);
-            Refresh();
+                break;
         }
     }
 
