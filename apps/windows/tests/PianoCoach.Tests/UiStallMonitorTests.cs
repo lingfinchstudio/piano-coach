@@ -26,8 +26,12 @@ public sealed class UiStallMonitorTests : IDisposable
     public void Dispose()
     {
         _queue.CompleteAdding();
-        _ui.Join(1000);
-        _queue.Dispose();
+        // A fake UI thread still blocked by a failed test keeps the queue: disposing it under the worker would crash the test host.
+        if (_ui.Join(5000))
+        {
+            _queue.Dispose();
+        }
+
         if (Directory.Exists(_dir))
         {
             Directory.Delete(_dir, recursive: true);
@@ -62,17 +66,24 @@ public sealed class UiStallMonitorTests : IDisposable
         using var release = new ManualResetEventSlim();
         using (var monitor = new UiStallMonitor(Post, log, intervalMs: 5))
         {
-            Post(() => release.Wait(5000));
-            var deadline = Environment.TickCount64 + 2000;
-            while (monitor.Stalls == 0 && Environment.TickCount64 < deadline)
+            Post(() => release.Wait(10_000));
+            try
             {
-                await Task.Delay(20);
-            }
+                var deadline = Environment.TickCount64 + 5000;
+                while (monitor.Stalls == 0 && Environment.TickCount64 < deadline)
+                {
+                    await Task.Delay(20);
+                }
 
-            var text = File.ReadAllText(log.CurrentFile);
-            Assert.Contains("UI thread stalled", text, StringComparison.Ordinal);
-            Assert.DoesNotContain("stall ended", text, StringComparison.Ordinal);
-            release.Set();
+                Assert.Equal(1, monitor.Stalls);
+                var text = File.ReadAllText(log.CurrentFile);
+                Assert.Contains("UI thread stalled", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("stall ended", text, StringComparison.Ordinal);
+            }
+            finally
+            {
+                release.Set();
+            }
         }
     }
 

@@ -51,8 +51,8 @@ internal sealed class UiStallMonitor : IDisposable
             {
                 if (!ran.Wait(ThresholdMs, _stop.Token))
                 {
-                    Interlocked.Increment(ref _stalls);
                     _log.Info($"UI thread stalled (over {ThresholdMs} ms, still blocked)");
+                    Interlocked.Increment(ref _stalls); // after the line is written, so a count means the line is there
                     ran.Wait(_stop.Token);
                     _log.Info($"UI thread stall ended after {Math.Round(Stopwatch.GetElapsedTime(posted).TotalMilliseconds)} ms");
                 }
