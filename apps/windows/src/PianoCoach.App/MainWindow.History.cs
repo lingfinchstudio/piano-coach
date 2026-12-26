@@ -261,7 +261,7 @@ public sealed partial class MainWindow
                     _historyReadFailed = true;
                     _log.Info($"Practice history could not be read: {ex.Message}");
                     ShowReadFailed(failure, ex.Message, RetryReads, "Your history is kept; try again in a moment.");
-                    HistoryStatus.Text = "The history could not be read.";
+                    HistoryStatus.Text = Strings.Get("HistoryReadFailed");
                     RefreshReadState();
                 }
                 else
@@ -280,8 +280,8 @@ public sealed partial class MainWindow
     {
         HistoryList.ItemsSource = entries.Select(e => new HistoryRow(e)).ToList();
         HistoryStatus.Text = entries.Count == 0
-            ? "No finished sessions yet. They are kept on this PC only."
-            : $"{entries.Count} finished session{(entries.Count == 1 ? "" : "s")}, kept on this PC only.";
+            ? Strings.Get("HistoryEmpty")
+            : Strings.Format(entries.Count == 1 ? "HistoryCountOne" : "HistoryCountMany", entries.Count);
         ClearHistoryButton.IsEnabled = entries.Count > 0;
         DeleteHistoryButton.IsEnabled = false;
         HistoryPlayTake.IsEnabled = false;
@@ -310,10 +310,10 @@ public sealed partial class MainWindow
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = "Clear the practice history?",
-            Content = $"This deletes every saved session of {_profile?.Name ?? "this profile"} from this PC. Other profiles and your scores are not touched.",
-            PrimaryButtonText = "Clear all",
-            CloseButtonText = "Cancel",
+            Title = Strings.Get("ClearHistoryTitle"),
+            Content = Strings.Format("ClearHistoryText", _profile?.Name ?? Strings.Get("ThisProfile")),
+            PrimaryButtonText = Strings.Get("ClearAllConfirm"),
+            CloseButtonText = Strings.Get("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await confirm.ShowAsync() != ContentDialogResult.Primary)

@@ -129,7 +129,7 @@
             <Button x:Name="DevicePill" AutomationProperties.AutomationId="DevicePill" Click="OnDevicePill" CornerRadius="16" Padding="12,5"
                     ToolTipService.ToolTip="{local:L Key=PianoConnection}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Ellipse x:Name="DeviceDot" Width="8" Height="8" VerticalAlignment="Center" Fill="{ThemeResource PcTimingBrush}" />
+                    <Ellipse x:Name="DeviceDot" Width="8" Height="8" VerticalAlignment="Center" Style="{StaticResource PcTimingDot}" />
                     <TextBlock x:Name="DevicePillText" Text="{local:L Key=NoPianoConnected}" />
                 </StackPanel>
             </Button>

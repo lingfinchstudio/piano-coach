@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace PianoCoach.Tests;
@@ -7,11 +8,12 @@ namespace PianoCoach.Tests;
 /// The colour tokens in Theme.xaml (docs/ux.md Visual style): every text token stays readable (WCAG AA, 4.5:1)
 /// on the page, card and raised-card backgrounds in light and dark, and score ink stays readable on the score paper.
 /// </summary>
-public class ThemeTests
+public partial class ThemeTests
 {
     private const double MinimumContrast = 4.5;
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly string[] Backgrounds = ["PcBgColor", "PcSurfaceColor", "PcSurface2Color"];
+    private static readonly string[] Themes = ["Light", "Default", "HighContrast"];
 
     private static readonly string ThemeFile = Path.Combine(
         Path.GetDirectoryName(FixtureTests.FixturesDir)!, "apps", "windows", "src", "PianoCoach.App", "Theme.xaml");
@@ -57,13 +59,133 @@ public class ThemeTests
         Assert.Empty(failures);
     }
 
+    /// <summary>
+    /// The exact pairs a code-built row shows: each text style's brush, resolved in the same theme as the background
+    /// it sits on. Light secondary text on a dark card (a row built before a theme switch) measured 2.75:1.
+    /// </summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Default")]
+    public void CodeTextStylesReachAaContrastInTheirTheme(string theme)
+    {
+        var colors = ThemeColors(theme);
+        var textStyles = Styles().Where(s => s.Target is "TextBlock" or "FontIcon").ToList();
+        Assert.Contains(textStyles, s => s.Key == "PcSecondaryText");
+
+        var failures = from style in textStyles
+                       let text = colors[BrushColor(theme, style.Brushes["Foreground"])]
+                       from background in Backgrounds
+                       let ratio = Contrast(text, colors[background])
+                       where ratio < MinimumContrast
+                       select $"{style.Key} on {background}: {ratio:0.00}";
+        Assert.Empty(failures);
+    }
+
+    /// <summary>
+    /// Code-built rows take their themed brushes from styles whose setters are ThemeResource references defined in
+    /// light, dark and high contrast, so rows already built follow a theme switch and the system's high-contrast colours.
+    /// </summary>
+    [Fact]
+    public void CodeStylesFollowTheThemeAndHighContrast()
+    {
+        var styles = Styles().ToList();
+        Assert.NotEmpty(styles);
+        var themes = Themes.ToDictionary(t => t, ThemeBrushes);
+        var missing = from style in styles
+                      from brush in style.Brushes
+                      from theme in themes
+                      where brush.Value is null || !theme.Value.Contains(brush.Value)
+                      select $"{style.Key}.{brush.Key} in {theme.Key}: {brush.Value ?? "not a ThemeResource"}";
+        Assert.Empty(missing);
+    }
+
+    /// <summary>
+    /// High contrast defines every Pc brush of the light theme from the user's system colours: text on the window
+    /// colour, backgrounds the window colour, never one of the app's own colours.
+    /// </summary>
+    [Fact]
+    public void HighContrastMapsEveryBrushToSystemColours()
+    {
+        var light = ThemeDictionary("Light").Elements(XmlnsDefault + "SolidColorBrush")
+            .Select(e => (string)e.Attribute(X + "Key")!)
+            .Where(k => k.StartsWith("Pc", StringComparison.Ordinal))
+            .ToList();
+        var highContrast = ThemeDictionary("HighContrast").Elements(XmlnsDefault + "SolidColorBrush").ToDictionary(
+            e => (string)e.Attribute(X + "Key")!,
+            e => SystemColor().Match((string)e.Attribute("Color")!) is { Success: true } m ? m.Groups["name"].Value : null);
+        Assert.Empty(ThemeDictionary("HighContrast").Elements(XmlnsDefault + "Color"));
+
+        string[] textColors = ["WindowText", "GrayText", "Hotlight"];
+        var wrong = from key in light
+                    let system = highContrast.GetValueOrDefault(key)
+                    let isText = key.EndsWith("TextBrush", StringComparison.Ordinal)
+                    let isBackground = key is "PcBgBrush" or "PcSurfaceBrush" or "PcSurface2Brush"
+                    where system is null
+                        || (isText && !textColors.Contains(system))
+                        || (isBackground && system != "Window")
+                    select $"{key}: {system ?? "not a system colour"}";
+        Assert.Empty(wrong);
+    }
+
+    /// <summary>Code reaches themed colours only through the styles: a brush made from a themed colour keeps its theme.</summary>
+    [Fact]
+    public void CodeNamesNoThemedColourOrBrush()
+    {
+        var themed = ThemeBrushes("Light").Concat(ThemeColors("Light").Keys).ToHashSet();
+        var appDir = Path.GetDirectoryName(ThemeFile)!;
+        var uses = Directory.EnumerateFiles(appDir, "*.cs")
+            .SelectMany(file => QuotedName().Matches(File.ReadAllText(file))
+                .Select(m => m.Groups["name"].Value)
+                .Where(themed.Contains)
+                .Select(name => $"{Path.GetFileName(file)}: {name}"))
+            .ToList();
+        Assert.Empty(uses);
+    }
+
+    private sealed record ThemeStyle(string Key, string Target, Dictionary<string, string?> Brushes);
+
+    /// <summary>The Pc styles' brush setters: property to the ThemeResource key, or null for any other value.</summary>
+    private static IEnumerable<ThemeStyle> Styles() =>
+        Root.Elements(XmlnsDefault + "Style")
+            .Where(s => s.Elements(XmlnsDefault + "Setter").Any(IsBrushSetter) && ((string)s.Attribute(X + "Key")!).StartsWith("Pc", StringComparison.Ordinal))
+            .Select(s => new ThemeStyle(
+                (string)s.Attribute(X + "Key")!,
+                (string)s.Attribute("TargetType")!,
+                s.Elements(XmlnsDefault + "Setter").Where(IsBrushSetter).ToDictionary(
+                    e => (string)e.Attribute("Property")!,
+                    e => ThemeResource().Match((string)e.Attribute("Value")!) is { Success: true } m ? m.Groups["key"].Value : null)));
+
+    private static bool IsBrushSetter(XElement setter) =>
+        (string?)setter.Attribute("Property") is "Foreground" or "Background" or "BorderBrush" or "Fill" or "Stroke";
+
+    private static HashSet<string> ThemeBrushes(string theme) =>
+        ThemeDictionary(theme).Elements(XmlnsDefault + "SolidColorBrush").Select(e => (string)e.Attribute(X + "Key")!).ToHashSet();
+
+    /// <summary>The colour token a theme's brush is made of.</summary>
+    private static string BrushColor(string theme, string? brush) =>
+        StaticResource().Match((string)ThemeDictionary(theme).Elements(XmlnsDefault + "SolidColorBrush")
+            .Single(e => (string)e.Attribute(X + "Key")! == brush).Attribute("Color")!).Groups["key"].Value;
+
+    private static XElement ThemeDictionary(string theme) =>
+        Root.Descendants(XmlnsDefault + "ResourceDictionary").Single(d => (string?)d.Attribute(X + "Key") == theme);
+
+    [GeneratedRegex(@"^\{ThemeResource (?<key>\w+)\}$")]
+    private static partial Regex ThemeResource();
+
+    [GeneratedRegex(@"^\{ThemeResource SystemColor(?<name>\w+)Color\}$")]
+    private static partial Regex SystemColor();
+
+    [GeneratedRegex(@"^\{StaticResource (?<key>\w+)\}$")]
+    private static partial Regex StaticResource();
+
+    [GeneratedRegex(@"""(?<name>Pc\w+)""")]
+    private static partial Regex QuotedName();
+
     private static XNamespace XmlnsDefault => Root.GetDefaultNamespace();
 
     private static Dictionary<string, (double R, double G, double B)> ThemeColors(string theme)
     {
-        var dictionary = Root.Descendants(XmlnsDefault + "ResourceDictionary")
-            .Single(d => (string?)d.Attribute(X + "Key") == theme);
-        return dictionary.Elements(XmlnsDefault + "Color").ToDictionary(e => (string)e.Attribute(X + "Key")!, e => Parse(e.Value));
+        return ThemeDictionary(theme).Elements(XmlnsDefault + "Color").ToDictionary(e => (string)e.Attribute(X + "Key")!, e => Parse(e.Value));
     }
 
     private static (double R, double G, double B) Parse(string hex)

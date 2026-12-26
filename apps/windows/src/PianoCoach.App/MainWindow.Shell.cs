@@ -221,7 +221,7 @@ public sealed partial class MainWindow
     {
         var connected = _connectedDevice is not null;
         DevicePillText.Text = _connectedDevice is { } d ? d.ToString() : Strings.Get("NoPianoConnected");
-        DeviceDot.Fill = ThemeTokens.Brush(connected ? "PcOkColor" : "PcTimingColor", Root);
+        DeviceDot.Style = ThemeTokens.Style(connected ? "PcOkDot" : "PcTimingDot");
         AutomationProperties.SetName(DevicePill, connected ? Strings.Format("PianoName", _connectedDevice) : Strings.Get("PianoNotConnected"));
         SyncKeyboardToPiano();
     }
@@ -284,7 +284,6 @@ public sealed partial class MainWindow
     /// <summary>A row that opens a piece's detail page: title, composer and level, and its best stars.</summary>
     private Button PieceButton(ScoreEntry entry)
     {
-        var secondary = ThemeTokens.Brush("PcSecondaryTextColor", Root);
         var best = Stars.Best(_entries, ScoreIdOf(entry));
         var details = string.Join(" · ", new[] { entry.Piece.Composer.Zh.Length > 0 ? entry.Piece.Composer.Zh : entry.Piece.Composer.En, LevelName(entry.Piece.Level) }
             .Where(p => p.Length > 0));
@@ -298,13 +297,13 @@ public sealed partial class MainWindow
             Children =
             {
                 new TextBlock { Text = entry.Both, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = details, FontSize = 12, Foreground = secondary, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = details, FontSize = 12, Style = ThemeTokens.Style("PcSecondaryText"), TextTrimming = TextTrimming.CharacterEllipsis },
             },
         });
-        var stars = new TextBlock { Text = best > 0 ? Stars.Text(best) : "", VerticalAlignment = VerticalAlignment.Center, Foreground = secondary };
+        var stars = new TextBlock { Text = best > 0 ? Stars.Text(best) : "", VerticalAlignment = VerticalAlignment.Center, Style = ThemeTokens.Style("PcSecondaryText") };
         Grid.SetColumn(stars, 1);
         grid.Children.Add(stars);
-        var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = secondary };
+        var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Style = ThemeTokens.Style("PcSecondaryIcon") };
         Grid.SetColumn(chevron, 2);
         grid.Children.Add(chevron);
         var button = new Button

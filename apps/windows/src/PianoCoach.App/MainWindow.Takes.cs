@@ -519,7 +519,7 @@ public sealed partial class MainWindow
         _demoTake = take;
         _demoCompareFrom = from;
         _demoInDemoPart = false;
-        await PlayDemoAsync(plan, compare ? "Compare" : "Play my take", "your take");
+        await PlayDemoAsync(plan, compare ? "Compare" : "Play my take", Strings.Get("YourTake"));
     }
 
     /// <summary>"Your take" or "Demo" while a take or Compare plays, else null.</summary>
@@ -535,7 +535,7 @@ public sealed partial class MainWindow
         _demoInDemoPart = true;
         _demoNotes.Clear();
         _demoPitches.Clear();
-        LastResultText.Text = "Demo";
+        LastResultText.Text = Strings.Get("DemoWord");
     }
 
     private void RefreshReportTake(bool finished)

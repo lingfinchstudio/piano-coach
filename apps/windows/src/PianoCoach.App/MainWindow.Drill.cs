@@ -23,10 +23,10 @@ public sealed partial class MainWindow
     private const int DrillWrongMs = 600;
 
     private readonly DrillTrack _noteDrill = new(Strings.Get("NoteReading"), "note reading", DrillLevels.Bank, (s, p) => s.DrillPath(p),
-        "One minute of notes to read and play.");
+        Strings.Get("NoteReadingFresh"));
 
     private readonly DrillTrack _keyDrill = new(Strings.Get("FindingKeys"), "finding keys", KeyLevels.Bank, (s, p) => s.KeysPath(p),
-        "One minute of keys to find on the piano.");
+        Strings.Get("FindingKeysFresh"));
 
     // The kind of drill on the drill screen: finding keys, else note reading.
     private bool _findingKeys;
@@ -194,13 +194,13 @@ public sealed partial class MainWindow
         void Refresh(DrillTrack track, TextBlock home, Button start, Button retry, TextBlock records)
         {
             var sets = DrillHistory.NewestFirst(SetsOf(track)).ToList();
-            home.Text = track.ReadFailed ? "Your sets could not be read. Try again to start where you left off."
-                : sets.Count > 0 ? $"Last set: {DrillHistory.Brief(sets[0], track.Bank)}" : track.Fresh;
+            home.Text = track.ReadFailed ? Strings.Get("SetsReadFailedRetry")
+                : sets.Count > 0 ? Strings.Format("LastSet", DrillBrief(sets[0], track.Bank)) : track.Fresh;
             start.IsEnabled = track.Loaded;
             retry.Visibility = track.ReadFailed ? Visibility.Visible : Visibility.Collapsed;
             retry.IsEnabled = !track.Reading;
-            records.Text = sets.Count == 0 ? "No sets yet."
-                : string.Join("\n", sets.Take(20).Select(s => $"{s.FinishedAt.ToLocalTime():yyyy-MM-dd HH:mm}    {DrillHistory.Brief(s, track.Bank)}    {s.Answered} answered"));
+            records.Text = sets.Count == 0 ? Strings.Get("NoSetsYet")
+                : string.Join("\n", sets.Take(20).Select(s => Strings.Format("DrillRecordLine", s.FinishedAt.ToLocalTime(), DrillBrief(s, track.Bank), s.Answered)));
         }
     }
 
@@ -313,7 +313,7 @@ public sealed partial class MainWindow
     /// <summary>Finding keys: the prompt in large type, answered once a frame with it has been drawn.</summary>
     private async Task<DrillShown> ShowKeysPromptAsync(DrillPrompt prompt)
     {
-        KeysPromptText.Text = prompt.Display;
+        KeysPromptText.Text = KeyPromptText(prompt.Label);
         AutomationProperties.SetName(KeysPromptText, $"Keys to find: {prompt.Display}");
         UpdateKeysCount();
         await NextFrameAsync();
@@ -340,12 +340,28 @@ public sealed partial class MainWindow
         if (_drill is { Prompt: { } p } d && d.Bank == KeyLevels.Bank)
         {
             var count = p.Pitches.Count;
-            KeysCount.Text = count > 1 ? $"{d.Found} of {count}" : "";
+            KeysCount.Text = count > 1 ? Strings.Format("NOfM", d.Found, count) : "";
         }
     }
 
     private Task<IReadOnlyList<SvgForDirect2D.Page>> RenderDrill(string xml, int width) =>
         _loader is { } loader ? loader.RenderAsync(xml, width) : throw new InvalidOperationException("Verovio is not ready.");
+
+    /// <summary>A level name of the Practice library's drills ("Bass", "Wider range") in the app language.</summary>
+    internal static string DrillLevelName(string english) => Strings.Get("Level" + string.Concat(english.Where(char.IsLetter)));
+
+    /// <summary>"Every F#" (a finding-keys prompt) or a key's name, with ♯ and ♭, in the app language.</summary>
+    private static string KeyPromptText(string label) =>
+        label.StartsWith("Every ", StringComparison.Ordinal) ? Strings.Format("EveryKey", DrillPrompt.Show(label["Every ".Length..])) : DrillPrompt.Show(label);
+
+    /// <summary>A note reading or finding keys set in one line, as on the Home card: "92 % · 1.4 s · Bass".</summary>
+    private static string DrillBrief(DrillRecord s, DrillBank bank)
+    {
+        var level = DrillLevelName(bank.Name(s.EndLevel));
+        return s.Accuracy is { } a && s.MedianMs is { } m
+            ? Strings.Format("DrillBrief", Math.Round(a * 100), m / 1000.0, level)
+            : Strings.Format("DrillBriefNoAnswers", level);
+    }
 
     private void UpdateDrillStats()
     {
@@ -354,7 +370,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        DrillLevelText.Text = $"Level {d.Level} · {d.Bank.Name(d.Level)}";
+        DrillLevelText.Text = Strings.Format("LevelHeading", d.Level, DrillLevelName(d.Bank.Name(d.Level)));
         DrillStats.Text = d.Answered == 0 ? "0" : $"{d.Answered} · {Math.Round(100.0 * d.RightFirstTry / d.Answered)} %";
     }
 
@@ -372,7 +388,7 @@ public sealed partial class MainWindow
                 UpdateKeysCount();
                 break;
             case DrillAnswer.Wrong wrong:
-                DrillPlayed.Text = $"You played {(d.Bank == KeyLevels.Bank ? DrillPrompt.Show(NoteName(wrong.Played)) : NoteName(wrong.Played))}";
+                DrillPlayed.Text = Strings.Format("YouPlayed", d.Bank == KeyLevels.Bank ? DrillPrompt.Show(NoteName(wrong.Played)) : NoteName(wrong.Played));
                 var tint = ++_drillTint;
                 DrillStaff.SetTint(DrillWrongColor);
                 UpdateDrillStats();
@@ -456,14 +472,14 @@ public sealed partial class MainWindow
         DrillSummaryPanel.Visibility = Visibility.Visible;
         DrillTime.Value = 0;
         var missed = set.MostMissed();
-        var show = track == _keyDrill ? DrillPrompt.Show : (Func<string, string>)(s => s);
-        DrillSummary.Text = set.Answered == 0 ? "No prompts answered."
+        var show = track == _keyDrill ? KeyPromptText : (Func<string, string>)(s => s);
+        DrillSummary.Text = set.Answered == 0 ? Strings.Get("NoPromptsAnswered")
             : string.Join("\n", new[]
             {
-                $"{set.Answered} answered · {Math.Round(set.Accuracy!.Value * 100)} % right at the first try",
-                $"Median {set.MedianMs!.Value / 1000.0:0.0} s",
-                $"Level reached: {track.Bank.Name(set.EndLevel)}",
-                missed.Count > 0 ? "Missed most: " + string.Join(", ", missed.Select(m => $"{show(m.Key)} · {m.Value}")) : "",
+                Strings.Format("AnsweredRightFirst", set.Answered, Math.Round(set.Accuracy!.Value * 100)),
+                Strings.Format("MedianSeconds", set.MedianMs!.Value / 1000.0),
+                Strings.Format("LevelReached", DrillLevelName(track.Bank.Name(set.EndLevel))),
+                missed.Count > 0 ? Strings.Format("MissedMost", string.Join(", ", missed.Select(m => $"{show(m.Key)} · {m.Value}"))) : "",
             }.Where(l => l.Length > 0));
         if (_profile is { } p && DrillHistory.IsValid(set))
         {
@@ -518,7 +534,7 @@ public sealed partial class MainWindow
         DrillPlaying.Visibility = Visibility.Collapsed;
         DrillSummaryPanel.Visibility = Visibility.Visible;
         DrillTime.Value = 0;
-        DrillSummary.Text = $"The note could not be drawn, so this set was stopped and not saved.\n{reason}";
+        DrillSummary.Text = Strings.Get("DrillDrawFailed") + "\n" + reason;
     }
 
     /// <summary>Leaving the drill screen: an unfinished set is dropped, nothing of it kept.</summary>

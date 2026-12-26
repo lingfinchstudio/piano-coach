@@ -149,8 +149,9 @@ public sealed partial class MainWindow
         SightStart.IsEnabled = card.StartEnabled && _loader is not null;
         SightRetry.Visibility = Shown(card.RetryShown);
         SightRetry.IsEnabled = card.RetryEnabled;
-        SightRecords.Text = records.Count == 0 ? "No excerpts yet."
-            : string.Join("\n", records.OrderByDescending(r => r.FinishedAt).Take(20).Select(SightLevels.Line));
+        SightRecords.Text = records.Count == 0 ? Strings.Get("NoExcerptsYet")
+            : string.Join("\n", records.OrderByDescending(r => r.FinishedAt).Take(20)
+                .Select(r => Strings.Format("SightRecordLine", r.FinishedAt.ToLocalTime(), r.Level, Stars.Text(r.Stars), r.Percent)));
     }
 
     // ---- The screen ----
@@ -502,7 +503,7 @@ public sealed partial class MainWindow
         }
 
         _demoTake = null;
-        await PlayDemoAsync(plan, "Listen (sight-reading report)", "the excerpt");
+        await PlayDemoAsync(plan, "Listen (sight-reading report)", Strings.Get("TheExcerpt"));
         _reportDismissed = false; // it shows again once the demo stops
         Refresh();
     }

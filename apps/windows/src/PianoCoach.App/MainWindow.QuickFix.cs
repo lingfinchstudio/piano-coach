@@ -278,11 +278,12 @@ public sealed partial class MainWindow
         }
 
         QuickFixNote.Text = _quickFixSelected is { } id && q.Note(id) is { } n
-            ? $"Measure {n.MeasureNumber}: {(n.Midi is { } m ? PitchName(m) : "rest")}, {n.Type}{(n.Dots > 0 ? " dotted" : "")}{(n.InChord ? " (in a chord)" : "")}{(q.Dirty ? " · unsaved changes" : "")}"
-            : "Click a note to fix it.";
-        QuickFixIssues.Text = _quickFixIssues.Count == 0 ? "" : "Check: " + string.Join("; ", _quickFixIssues.Take(6).Select(i =>
-            $"measure {i.MeasureNumber} has {Beats(i.Actual)} of {Beats(i.Expected)} beats ({(i.Overfull ? "too long" : "too short")})"))
-            + (_quickFixIssues.Count > 6 ? $"; {_quickFixIssues.Count - 6} more" : "");
+            ? Strings.Format("QuickFixNoteLine", n.MeasureNumber, n.Midi is { } m ? PitchName(m) : Strings.Get("RestWord"), NoteTypeName(n.Type),
+                n.Dots > 0 ? Strings.Get("DottedSuffix") : "", n.InChord ? Strings.Get("InChordSuffix") : "", q.Dirty ? Strings.Get("UnsavedSuffix") : "")
+            : Strings.Get("ClickNoteToFix");
+        QuickFixIssues.Text = _quickFixIssues.Count == 0 ? "" : Strings.Format("QuickFixCheck", string.Join("; ", _quickFixIssues.Take(6).Select(i =>
+            Strings.Format("MeasureBeats", i.MeasureNumber, Beats(i.Actual), Beats(i.Expected), Strings.Get(i.Overfull ? "TooLong" : "TooShort"))))
+            + (_quickFixIssues.Count > 6 ? Strings.Format("MoreIssues", _quickFixIssues.Count - 6) : ""));
         QuickFixUndo.IsEnabled = q.CanUndo;
         QuickFixRedo.IsEnabled = q.CanRedo;
         QuickFixSave.IsEnabled = q.Dirty;
@@ -370,11 +371,11 @@ public sealed partial class MainWindow
             var dialog = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot,
-                Title = "Save your fixes?",
-                Content = $"\"{entry.Title}\" has unsaved quick fixes.",
-                PrimaryButtonText = "Save",
-                SecondaryButtonText = "Discard",
-                CloseButtonText = "Cancel",
+                Title = Strings.Get("SaveFixesTitle"),
+                Content = Strings.Format("UnsavedFixes", entry.Title),
+                PrimaryButtonText = Strings.Get("Save"),
+                SecondaryButtonText = Strings.Get("Discard"),
+                CloseButtonText = Strings.Get("Cancel"),
                 DefaultButton = ContentDialogButton.Primary,
             };
             var answer = await dialog.ShowAsync();
@@ -426,5 +427,17 @@ public sealed partial class MainWindow
         {
             _ = RedrawFingeringAsync();
         }
+    }
+
+    /// <summary>A MusicXML note type ("quarter", "16th") in the app language; an unknown type stays as it is.</summary>
+    private static string NoteTypeName(string type)
+    {
+        if (string.IsNullOrEmpty(type))
+        {
+            return type;
+        }
+
+        var key = "NoteType" + char.ToUpperInvariant(type[0]) + type[1..];
+        return Strings.Table.ContainsKey(key) ? Strings.Get(key) : type;
     }
 }

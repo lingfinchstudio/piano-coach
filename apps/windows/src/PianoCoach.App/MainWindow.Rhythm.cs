@@ -111,16 +111,15 @@ public sealed partial class MainWindow
     }
 
     /// <summary>One measure: each event a mark at its beat, above the line when early, below when late, on it when on time, hollow when missed.</summary>
-    private Grid RhythmRow(RhythmMeasure row, int index)
+    private static Grid RhythmRow(RhythmMeasure row, int index)
     {
         var grid = new Grid { ColumnSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RhythmRowWidth) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var secondary = ThemeTokens.Brush("PcSecondaryTextColor", Root);
         var label = new TextBlock
         {
-            Text = $"m{row.Measure}{(row.Occurrence > 1 ? $" ({row.Occurrence})" : "")}",
+            Text = Strings.Format("RhythmMeasure", row.Measure) + (row.Occurrence > 1 ? $" ({row.Occurrence})" : ""),
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -130,24 +129,22 @@ public sealed partial class MainWindow
         grid.Children.Add(label);
 
         var canvas = new Canvas { Width = RhythmRowWidth, Height = RhythmRowHeight };
-        canvas.Children.Add(new Line { X1 = 0, X2 = RhythmRowWidth, Y1 = RhythmRowHeight / 2, Y2 = RhythmRowHeight / 2, Stroke = secondary, StrokeThickness = 1 });
+        canvas.Children.Add(new Line { X1 = 0, X2 = RhythmRowWidth, Y1 = RhythmRowHeight / 2, Y2 = RhythmRowHeight / 2, StrokeThickness = 1, Style = ThemeTokens.Style("PcSecondaryLine") });
         var span = Math.Max(4, Math.Ceiling(row.Marks.Count == 0 ? 0 : row.Marks.Max(m => m.Beat)));
         foreach (var m in row.Marks)
         {
             const double size = 8;
-            var brush = ThemeTokens.Brush(m.Grade switch
-            {
-                TempoGrade.OnTime => "PcOkColor",
-                TempoGrade.Missed => "PcErrColor",
-                _ => "PcTimingColor",
-            }, Root);
             var dot = new Ellipse
             {
                 Width = size,
                 Height = size,
-                Stroke = brush,
                 StrokeThickness = 1.5,
-                Fill = m.Grade == TempoGrade.Missed ? null : brush,
+                Style = ThemeTokens.Style(m.Grade switch
+                {
+                    TempoGrade.OnTime => "PcOkDot",
+                    TempoGrade.Missed => "PcErrRing",
+                    _ => "PcTimingDot",
+                }),
             };
             var y = RhythmRowHeight / 2 + m.Grade switch { TempoGrade.Early => -7, TempoGrade.Late => 7, _ => 0 } - size / 2;
             Canvas.SetLeft(dot, 4 + (m.Beat - 1) / span * (RhythmRowWidth - 8 - size));
@@ -160,7 +157,7 @@ public sealed partial class MainWindow
         grid.Children.Add(canvas);
         if (row.ExtraTaps > 0)
         {
-            var extra = new TextBlock { Text = $"+{row.ExtraTaps} extra", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = secondary };
+            var extra = new TextBlock { Text = Strings.Format("ExtraTaps", row.ExtraTaps), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Style = ThemeTokens.Style("PcSecondaryText") };
             Grid.SetColumn(extra, 2);
             grid.Children.Add(extra);
         }

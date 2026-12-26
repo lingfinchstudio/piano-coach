@@ -70,6 +70,12 @@ public sealed partial class MainWindow
         return given;
     }
 
+    /// <summary>"Count-in 4 beats · metronome on · 3 clicks": the count-in, the metronome and the clicks given so far.</summary>
+    private string TempoInfoText(int beats, bool countingIn, bool on) =>
+        Strings.Format("TempoInfo", beats, countingIn ? Strings.Get("CountingIn") : "", Strings.Get(on ? "MetronomeOnWord" : "MetronomeOffWord"),
+            Strings.Format(_metronome.Clicks == 1 ? "ClickOne" : "ClickMany", _metronome.Clicks),
+            MidiInputService.FakePianoEnabled ? Strings.Get("SilentInTestMode") : "");
+
     /// <summary>Count-in clicks given so far in the running tempo run.</summary>
     private int CountInGiven => Math.Min(_nextClick, _countInBeats);
 
@@ -148,7 +154,7 @@ public sealed partial class MainWindow
         }
         else if (given)
         {
-            LastResultText.Text = $"Count-in {_waitClick}/{plan.CountInBeats}";
+            LastResultText.Text = Strings.Format("CountInProgress", _waitClick, plan.CountInBeats);
             Refresh();
         }
     }
@@ -179,8 +185,7 @@ public sealed partial class MainWindow
         }
 
         var beats = _waitCountIn?.CountInBeats ?? (_session.Events.Count > 0 ? CountInBeats(_session.Events) : 0);
-        TempoInfo.Text = $"Count-in {beats} beats{(_waitCountIn is null ? "" : " (counting in)")} · metronome {(MetronomeOn ? "on" : "off")} · " +
-            $"{_metronome.Clicks} click{(_metronome.Clicks == 1 ? "" : "s")}{(MidiInputService.FakePianoEnabled ? " (silent in test mode)" : "")}";
+        TempoInfo.Text = TempoInfoText(beats, _waitCountIn is not null, MetronomeOn);
     }
 
     private void OnMetronomeClick(object sender, RoutedEventArgs e)

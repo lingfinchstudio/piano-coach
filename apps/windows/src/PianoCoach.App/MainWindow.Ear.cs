@@ -141,14 +141,22 @@ public sealed partial class MainWindow
     private void RefreshEarSets()
     {
         var sets = EarHistory.NewestFirst(EarSets).ToList();
-        EarHome.Text = _earReadFailed ? "Your sets could not be read. Try again to start where you left off."
-            : sets.Count > 0 ? $"Last set: {EarHistory.Brief(sets[0])}" : "Short phrases to hear and play back.";
+        EarHome.Text = _earReadFailed ? Strings.Get("SetsReadFailedRetry")
+            : sets.Count > 0 ? Strings.Format("LastSet", SetBrief(sets[0].RightFirstTry, sets[0].Answered, sets[0].EndLevel)) : Strings.Get("EarFresh");
         EarStart.IsEnabled = _earLoaded;
         EarRetry.Visibility = _earReadFailed ? Visibility.Visible : Visibility.Collapsed;
         EarRetry.IsEnabled = !_earReading;
-        EarRecords.Text = sets.Count == 0 ? "No sets yet."
-            : string.Join("\n", sets.Take(20).Select(s => $"{s.FinishedAt.ToLocalTime():yyyy-MM-dd HH:mm}    {EarHistory.Brief(s)}    {s.Replays} replay{(s.Replays == 1 ? "" : "s")}"));
+        EarRecords.Text = sets.Count == 0 ? Strings.Get("NoSetsYet")
+            : string.Join("\n", sets.Take(20).Select(s => Strings.Format(s.Replays == 1 ? "RecordLineReplay" : "RecordLineReplays",
+                s.FinishedAt.ToLocalTime(), SetBrief(s.RightFirstTry, s.Answered, s.EndLevel), s.Replays)));
     }
+
+    /// <summary>A Play it back or Intervals and chords set in one line, as on the Home card: "8/10 · Level 3".</summary>
+    private static string SetBrief(int right, int answered, int level) => Strings.Format("SetBrief", right, answered, level);
+
+    /// <summary>"Level 3 · Wider range", or "Level 2 → 3 · Wider range" when the set moved.</summary>
+    private static string LevelLine(int start, int end, string name) =>
+        start == end ? Strings.Format("LevelHeading", end, name) : Strings.Format("LevelRangeHeading", start, end, name);
 
     private void StartEar()
     {
@@ -199,7 +207,7 @@ public sealed partial class MainWindow
         }
 
         DrillPlayed.Text = "";
-        EarStarts.Text = $"Starts on {phrase.First.Name}";
+        EarStarts.Text = Strings.Format("StartsOn", phrase.First.Name);
         _ = DrillStaff.ShowAsync(null, RenderDrill);
         DrillStaff.Visibility = Visibility.Collapsed;
         UpdateEar();
@@ -376,12 +384,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        DrillLevelText.Text = $"Level {d.Level} · {EarLevels.Name(d.Level)}";
-        DrillStats.Text = $"{d.Answered} of {EarPhrases}";
+        DrillLevelText.Text = Strings.Format("LevelHeading", d.Level, DrillLevelName(EarLevels.Name(d.Level)));
+        DrillStats.Text = Strings.Format("NOfM", d.Answered, EarPhrases);
         DrillTime.Value = (double)d.Answered / EarPhrases;
         EarStatus.Foreground = new SolidColorBrush(ThemeTokens.Fixed("PcScoreInkColor"));
-        EarStatus.Text = d.Phrase is null ? "" : _earPlaying ? "Listen…" : d.Answering ? "Your turn" : "Stopped · Replay to hear it";
-        EarCount.Text = d.Answering && d.Count > 0 ? $"{d.Count} of {d.Phrase!.Pitches.Count}" : "";
+        EarStatus.Text = d.Phrase is null ? "" : Strings.Get(_earPlaying ? "ListenEllipsis" : d.Answering ? "YourTurn" : "StoppedReplay");
+        EarCount.Text = d.Answering && d.Count > 0 ? Strings.Format("NOfM", d.Count, d.Phrase!.Pitches.Count) : "";
         EarReplay.IsEnabled = d.Phrase is not null && !_earPlaying;
         EarShowNotes.IsEnabled = d.Phrase is not null && !d.NotesShown;
     }
@@ -400,7 +408,7 @@ public sealed partial class MainWindow
                 UpdateEar(); // "You played …" stays until the phrase is right or played again
                 break;
             case EarAnswer.Wrong wrong:
-                DrillPlayed.Text = $"You played {NoteName(wrong.Played)}";
+                DrillPlayed.Text = Strings.Format("YouPlayed", NoteName(wrong.Played));
                 DrillStaff.SetTint(DrillWrongColor);
                 UpdateEar();
                 break;
@@ -411,7 +419,7 @@ public sealed partial class MainWindow
                 DrillPlayed.Text = "";
                 DrillStaff.SetTint(CurrentColor);
                 UpdateEar();
-                EarStatus.Text = "Right";
+                EarStatus.Text = Strings.Get("Correct");
                 EarStatus.Foreground = new SolidColorBrush(CurrentColor);
                 var play = ++_earPlay;
                 AfterDrill(EarRightMs, () =>
@@ -437,11 +445,10 @@ public sealed partial class MainWindow
         _log.Info($"Play it back set finished: {set.RightFirstTry}/{set.Answered} right at the first try, {set.Replays} replays, level {set.StartLevel} to {set.EndLevel}");
         DrillSummary.Text = string.Join("\n", new[]
         {
-            $"{set.RightFirstTry}/{set.Answered} right at the first try",
-            $"{set.Replays} replay{(set.Replays == 1 ? "" : "s")}",
-            set.MedianMs is { } ms ? $"Median {ms / 1000.0:0.0} s" : "",
-            set.StartLevel == set.EndLevel ? $"Level {set.EndLevel} · {EarLevels.Name(set.EndLevel)}"
-                : $"Level {set.StartLevel} → {set.EndLevel} · {EarLevels.Name(set.EndLevel)}",
+            Strings.Format("RightFirstTry", set.RightFirstTry, set.Answered),
+            Strings.Format(set.Replays == 1 ? "ReplayOne" : "ReplayMany", set.Replays),
+            set.MedianMs is { } ms ? Strings.Format("MedianSeconds", ms / 1000.0) : "",
+            LevelLine(set.StartLevel, set.EndLevel, DrillLevelName(EarLevels.Name(set.EndLevel))),
         }.Where(l => l.Length > 0));
         if (_profile is { } p && EarHistory.IsValid(set))
         {

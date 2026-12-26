@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         var clean = TempoLadder.IsClean(report);
         ladder.Record(clean);
         var t = report.Timing;
-        LastResultText.Text = $"Pass {ladder.Passes} {(clean ? "clean" : "with mistakes")}: {report.WrongNoteCount} wrong, {t.Missed} missed.";
+        LastResultText.Text = Strings.Format(clean ? "LadderPassClean" : "LadderPassMistakes", ladder.Passes, report.WrongNoteCount, t.Missed);
         if (ladder.Finished)
         {
             return false;

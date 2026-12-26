@@ -80,7 +80,7 @@ public sealed partial class MainWindow
             var line = new Grid { ColumnSpacing = 12 };
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            line.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
+            line.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap, Style = ThemeTokens.Style("PcSecondaryText") });
             var row = new WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 6 };
             Grid.SetColumn(row, 1);
             line.Children.Add(row);
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
 
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
         AutomationProperties.SetAutomationId(list, "LibraryList");
-        var count = new TextBlock { Opacity = 0.8 };
+        var count = new TextBlock { Style = ThemeTokens.Style("PcSecondaryText") };
         AutomationProperties.SetAutomationId(count, "LibraryCount");
         var byPiece = new Dictionary<Piece, ScoreEntry>();
         Func<Piece, DateTimeOffset?> lastPractised = _ => null;
@@ -205,12 +205,11 @@ public sealed partial class MainWindow
     /// <summary>A list row: English title large, Chinese under it, the composer, and level, key, metre and length.</summary>
     private StackPanel LibraryRow(Piece piece, ScoreEntry entry)
     {
-        var secondary = ThemeTokens.Brush("PcSecondaryTextColor", Root);
         var panel = new StackPanel { Spacing = 1, Padding = new Thickness(0, 4, 0, 6), Tag = entry };
         panel.Children.Add(new TextBlock { Text = piece.Title.En, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         if (piece.Title.Zh != piece.Title.En)
         {
-            panel.Children.Add(new TextBlock { Text = piece.Title.Zh, Foreground = secondary });
+            panel.Children.Add(new TextBlock { Text = piece.Title.Zh, Style = ThemeTokens.Style("PcSecondaryText") });
         }
 
         var composer = piece.Composer.En.Length == 0 ? "" : piece.Composer.Zh.Length > 0 && piece.Composer.Zh != piece.Composer.En
@@ -228,7 +227,7 @@ public sealed partial class MainWindow
         }
 
         var details = string.Join(" · ", parts);
-        panel.Children.Add(new TextBlock { Text = composer.Length > 0 ? $"{composer}   ·   {details}" : details, FontSize = 12, Foreground = secondary });
+        panel.Children.Add(new TextBlock { Text = composer.Length > 0 ? $"{composer}   ·   {details}" : details, FontSize = 12, Style = ThemeTokens.Style("PcSecondaryText") });
         AutomationProperties.SetName(panel, $"{entry.Both} — {(composer.Length > 0 ? composer + " — " : "")}{details}");
         return panel;
     }

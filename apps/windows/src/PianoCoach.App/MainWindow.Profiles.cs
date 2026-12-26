@@ -115,7 +115,7 @@ public sealed partial class MainWindow
             }
 
             Show(InfoBarSeverity.Error, "Could not read the profiles", ex.Message);
-            HistoryStatus.Text = "The history could not be read.";
+            HistoryStatus.Text = Strings.Get("HistoryReadFailed");
             return;
         }
 
@@ -148,7 +148,7 @@ public sealed partial class MainWindow
             _historyLoaded = false;
             _historyReadFailed = false;
             HistoryList.ItemsSource = null;
-            HistoryStatus.Text = "Loading…";
+            HistoryStatus.Text = Strings.Get("Loading");
             ApplyProfileZoom(p);
         }
 
@@ -290,7 +290,7 @@ public sealed partial class MainWindow
         var list = new ComboBox { Header = Strings.Get("Profile"), HorizontalAlignment = HorizontalAlignment.Stretch };
         var name = new TextBox { Header = Strings.Get("Name"), MaxLength = Profiles.MaxNameLength };
         var add = new Button { Content = Strings.Get("AddAsNew") };
-        var save = new Button { Content = "Save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var save = new Button { Content = Strings.Get("Save"), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         var delete = new Button { Content = Strings.Get("DeleteEllipsis") };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var progress = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
@@ -311,7 +311,7 @@ public sealed partial class MainWindow
         async Task ShowProgress(Profile p)
         {
             var asked = ++progressFor;
-            progress.Text = $"Reading {p.Name}'s practice…";
+            progress.Text = Strings.Format("ReadingPractice", p.Name);
             string text;
             try
             {
@@ -401,11 +401,11 @@ public sealed partial class MainWindow
             if (!confirmDelete)
             {
                 confirmDelete = true;
-                delete.Content = $"Really delete {p.Name} and their history?";
+                delete.Content = Strings.Format("ReallyDelete", p.Name);
                 return;
             }
 
-            await Run(() => _profiles.DeleteAsync(p.Id), $"Deleted {p.Name}.", _ => null);
+            await Run(() => _profiles.DeleteAsync(p.Id), Strings.Format("DeletedName", p.Name), _ => null);
             if (_profileList.All(x => x.Id != p.Id))
             {
                 PieceSettingsStore.Forget(p.Id);

@@ -83,7 +83,7 @@ public sealed partial class MainWindow
                 FontSize = 10,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Foreground = ThemeTokens.Brush("PcAccentTextColor", Root),
+                Style = ThemeTokens.Style("PcAccentText"),
             });
         }
 
@@ -151,7 +151,7 @@ public sealed partial class MainWindow
                 : null;
         }
 
-        ReportEvenness.Text = ms is { } v ? $"Evenness ±{v} ms" : "";
+        ReportEvenness.Text = ms is { } v ? Strings.Format("Evenness", v) : "";
         ReportEvenness.Visibility = Shown(ms is not null);
     }
 }

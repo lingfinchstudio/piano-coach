@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     The app's visual tokens (docs/ux.md Visual style): every colour, radius, spacing and type size the app uses.
-    XAML refers to the brushes with ThemeResource; code reads the colours through ThemeTokens.cs.
+    XAML refers to the brushes with ThemeResource. Code gives the elements it builds one of the Pc styles at the end,
+    whose ThemeResource setters follow a live theme switch and high contrast (ThemeTokens.Style); it reads only the
+    fixed score colours as values.
     "Default" is the dark theme (it is also the fallback). Keys ending in "TextColor" are text on bg, surface and
     surface-2 and must reach 4.5:1 on each (ThemeTests).
 -->
@@ -163,5 +165,30 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource PcCardRadius}" />
         <Setter Property="Padding" Value="{StaticResource PcCardPadding}" />
+    </Style>
+
+    <!-- Themed parts of rows built in code; a theme switch re-resolves their brushes. -->
+    <Style x:Key="PcSecondaryText" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource PcSecondaryTextBrush}" />
+    </Style>
+    <Style x:Key="PcAccentText" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{ThemeResource PcAccentTextBrush}" />
+    </Style>
+    <Style x:Key="PcSecondaryIcon" TargetType="FontIcon">
+        <Setter Property="Foreground" Value="{ThemeResource PcSecondaryTextBrush}" />
+    </Style>
+    <Style x:Key="PcSecondaryLine" TargetType="Line">
+        <Setter Property="Stroke" Value="{ThemeResource PcSecondaryTextBrush}" />
+    </Style>
+    <Style x:Key="PcOkDot" TargetType="Ellipse">
+        <Setter Property="Stroke" Value="{ThemeResource PcOkBrush}" />
+        <Setter Property="Fill" Value="{ThemeResource PcOkBrush}" />
+    </Style>
+    <Style x:Key="PcTimingDot" TargetType="Ellipse">
+        <Setter Property="Stroke" Value="{ThemeResource PcTimingBrush}" />
+        <Setter Property="Fill" Value="{ThemeResource PcTimingBrush}" />
+    </Style>
+    <Style x:Key="PcErrRing" TargetType="Ellipse">
+        <Setter Property="Stroke" Value="{ThemeResource PcErrBrush}" />
     </Style>
 </ResourceDictionary>

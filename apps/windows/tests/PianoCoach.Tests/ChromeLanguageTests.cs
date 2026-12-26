@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using PianoCoach.App;
+using PianoCoach.Practice;
 
 namespace PianoCoach.Tests;
 
@@ -23,13 +24,21 @@ public partial class ChromeLanguageTests
     [
         "Piano", "Coach", "MIDI", "MusicXML", "musicxml", "mxl", "xml", "PDF", "PNG", "JPG", "TIFF", "MB",
         "Audiveris", "MuseScore", "mlh", "Esc", "Space", "Ctrl", "Shift", "Insert", "Delete", "N", "R", "D", "H", "Z", "Y", "S",
+        "USB", "dpi", "Windows", "Verovio",
     ];
 
     /// <summary>XAML attributes that show text.</summary>
     private static readonly HashSet<string> LabelAttributes =
     [
-        "Text", "Content", "Header", "PlaceholderText", "ToolTipService.ToolTip", "OnContent", "OffContent", "AutomationProperties.Name",
+        "Text", "Content", "Header", "Title", "PlaceholderText", "ToolTipService.ToolTip", "OnContent", "OffContent", "AutomationProperties.Name",
+        "PrimaryButtonText", "SecondaryButtonText", "CloseButtonText", "Message",
     ];
+
+    /// <summary>
+    /// Literal labels that stay as they are in either language: the app's name, and the import form's example values
+    /// for the English composer and the tag keys (data, typed in that form).
+    /// </summary>
+    private static readonly HashSet<string> LiteralLabels = ["Piano Coach", "Traditional", "folk, hands-together"];
 
     [Fact]
     public void EveryStringHasBothLanguagesWithTheSamePlaceholders()
@@ -40,6 +49,16 @@ public partial class ChromeLanguageTests
             .Select(e => e.Key)
             .ToList();
         Assert.Empty(broken);
+    }
+
+    [Fact]
+    public void LevelAndIntervalNamesHaveAString()
+    {
+        var levels = DrillLevels.Names.Concat(KeyLevels.Names).Concat(EarLevels.Names).Concat(IntervalLevels.Names)
+            .Select(n => "Level" + string.Concat(n.Where(char.IsLetter)));
+        var intervals = EarItem.All.Select(i => "Interval" + string.Concat(i.Label.Where(char.IsLetterOrDigit)));
+        var missing = levels.Concat(intervals).Where(k => !Strings.Table.ContainsKey(k)).ToList();
+        Assert.Empty(missing);
     }
 
     [Fact]
@@ -77,7 +96,7 @@ public partial class ChromeLanguageTests
             .SelectMany(file => XDocument.Load(file).Descendants()
                 .SelectMany(e => e.Attributes()
                     .Where(a => LabelAttributes.Contains(a.Name.LocalName) && LatinWord().IsMatch(a.Value)
-                        && !a.Value.StartsWith('{') && a.Value != "Piano Coach")
+                        && !a.Value.StartsWith('{') && !LiteralLabels.Contains(a.Value))
                     .Select(a => $"{Path.GetFileName(file)}: {a.Name.LocalName}=\"{a.Value}\"")))
             .ToList();
         Assert.Empty(literal);
@@ -112,11 +131,232 @@ public partial class ChromeLanguageTests
     }
 
     [Fact]
+    public void CodeLabelsComeFromTheStringTable()
+    {
+        var literal = Directory.EnumerateFiles(AppDir, "*.cs")
+            .Where(file => Path.GetFileName(file) != "Strings.cs")
+            .SelectMany(file => LiteralLabelsIn(File.ReadAllText(file)).Select(label => $"{Path.GetFileName(file)}: {label}"))
+            .ToList();
+        Assert.Empty(literal);
+    }
+
+    [Fact]
+    public void CodeLabelCheckFindsLiteralsInLabelsOnly()
+    {
+        const string code = """
+            save.Content = "Save"; // a label
+            a.Text = Strings.Get("Save"); b.Text = $"{n} note{(n == 1 ? "" : "s")}";
+            c.Header = new TextBlock { Text = Strings.Format("Level", n), Style = (Style)Resources["BodyStyle"] };
+            d.Title = "♩ = " + n; e.TextWrapping = TextWrapping.Wrap; f.Message = x ? "\uE710" : "Traditional";
+            """;
+        Assert.Equal(["Save", "s", " note"], LiteralLabelsIn(code));
+    }
+
+    [Fact]
     public void CheckFindsLiteralsAndIgnoresComments()
     {
         const string code = "// 曲库 comment\n/* 设置 */ var a = \"Library\"; var b = $\"最佳 {x} Best\"; var c = '\"';";
         Assert.Equal(["Library", "最佳 {x} Best"], StringLiterals(code));
     }
+
+    /// <summary>
+    /// The visible text of string literals with letters assigned to a label property, unless the literal is a
+    /// <see cref="Strings"/> key, a resource key or an allowed <see cref="LiteralLabels"/> entry. An object created in
+    /// the assignment is skipped: its own label properties are matched on their own.
+    /// </summary>
+    private static List<string> LiteralLabelsIn(string code)
+    {
+        var literals = Literals(code);
+        var masked = code.ToCharArray();
+        foreach (var l in literals.Where(l => l.Depth == 0))
+        {
+            Array.Fill(masked, ' ', l.Start, l.End - l.Start);
+        }
+
+        var plain = new string(masked);
+        var found = new List<string>();
+        foreach (Match m in LabelAssignment().Matches(plain))
+        {
+            var start = m.Index + m.Length;
+            if (plain.AsSpan(start).TrimStart().StartsWith("new ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var end = ExpressionEnd(plain, start);
+            found.AddRange(literals
+                .Where(l => l.Start >= start && l.End <= end && LatinWord().IsMatch(Escape().Replace(l.Visible, ""))
+                    && !IsKey(plain, l.Start) && !LiteralLabels.Contains(l.Visible))
+                .Select(l => l.Visible));
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Whether the literal at <paramref name="at"/> is a key: inside the first argument of Strings.Get or
+    /// Strings.Format (through conditionals and grouping parentheses), or an indexer such as a resource lookup.
+    /// </summary>
+    private static bool IsKey(string code, int at)
+    {
+        var depth = 0;
+        for (var i = at - 1; i >= 0; i--)
+        {
+            switch (code[i])
+            {
+                case ')' or ']' or '}':
+                    depth++;
+                    break;
+                case '(' or '[' or '{' when depth > 0:
+                    depth--;
+                    break;
+                case '[':
+                    return true;
+                case '(':
+                    var before = code[..i].TrimEnd();
+                    if (before.EndsWith("Strings.Get", StringComparison.Ordinal) || before.EndsWith("Strings.Format", StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+
+                    if (before.Length > 0 && (char.IsLetterOrDigit(before[^1]) || before[^1] == '_'))
+                    {
+                        return false;
+                    }
+
+                    break;
+                case '{' or ',' or ';':
+                    return false;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Where the expression starting at <paramref name="i"/> ends: a top-level ',' or ';', or an unmatched bracket.</summary>
+    private static int ExpressionEnd(string code, int i)
+    {
+        var depth = 0;
+        for (; i < code.Length; i++)
+        {
+            switch (code[i])
+            {
+                case '(' or '[' or '{':
+                    depth++;
+                    break;
+                case ')' or ']' or '}' when depth == 0:
+                    return i;
+                case ')' or ']' or '}':
+                    depth--;
+                    break;
+                case ',' or ';' when depth == 0:
+                    return i;
+            }
+        }
+
+        return i;
+    }
+
+    /// <summary>
+    /// Every string literal (nested ones in interpolation holes too, at depth 1 or more) with its span, including the
+    /// quotes and prefix, and its text outside interpolation holes. Comments and char literals are skipped.
+    /// </summary>
+    private static List<Literal> Literals(string code)
+    {
+        var literals = new List<Literal>();
+        Scan(code, 0, code.Length, 0, literals);
+        return literals;
+    }
+
+    private static int Scan(string code, int i, int stop, int depth, List<Literal> literals, bool hole = false)
+    {
+        var braces = 0;
+        while (i < stop)
+        {
+            var c = code[i];
+            if (c == '/' && i + 1 < code.Length && code[i + 1] == '/')
+            {
+                i = code.IndexOf('\n', i) is var end and >= 0 ? end : code.Length;
+            }
+            else if (c == '/' && i + 1 < code.Length && code[i + 1] == '*')
+            {
+                i = code.IndexOf("*/", i + 2, StringComparison.Ordinal) is var end and >= 0 ? end + 2 : code.Length;
+            }
+            else if (c == '\'')
+            {
+                i = SkipCharLiteral(code, i);
+            }
+            else if (c == '"' || (c is '$' or '@' && i + 1 < code.Length && code[i + 1] is '"' or '$' or '@'))
+            {
+                i = ReadLiteral(code, i, depth, literals);
+            }
+            else if (hole && c == '{')
+            {
+                braces++;
+                i++;
+            }
+            else if (hole && c == '}' && braces-- == 0)
+            {
+                return i;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return i;
+    }
+
+    private static int ReadLiteral(string code, int start, int depth, List<Literal> literals)
+    {
+        var i = start;
+        var verbatim = false;
+        var interpolated = false;
+        for (; code[i] != '"'; i++)
+        {
+            verbatim |= code[i] == '@';
+            interpolated |= code[i] == '$';
+        }
+
+        var visible = new StringBuilder();
+        for (i++; i < code.Length; i++)
+        {
+            var c = code[i];
+            if (!verbatim && c == '\\')
+            {
+                visible.Append(code, i, Math.Min(2, code.Length - i));
+                i++;
+            }
+            else if (c == '"' && verbatim && i + 1 < code.Length && code[i + 1] == '"')
+            {
+                visible.Append('"');
+                i++;
+            }
+            else if (c == '"' || (!verbatim && c == '\n'))
+            {
+                break;
+            }
+            else if (interpolated && c is '{' or '}' && i + 1 < code.Length && code[i + 1] == c)
+            {
+                visible.Append(c);
+                i++;
+            }
+            else if (interpolated && c == '{')
+            {
+                i = Scan(code, i + 1, code.Length, depth + 1, literals, hole: true);
+            }
+            else
+            {
+                visible.Append(c);
+            }
+        }
+
+        literals.Add(new Literal(start, Math.Min(i + 1, code.Length), depth, visible.ToString()));
+        return i + 1;
+    }
+
+    private sealed record Literal(int Start, int End, int Depth, string Visible);
 
     private static HashSet<string> Placeholders(string text) =>
         PlaceholderPattern().Matches(text).Select(m => m.Groups["index"].Value).ToHashSet();
@@ -204,6 +444,12 @@ public partial class ChromeLanguageTests
 
     [GeneratedRegex(@"\{(?<index>\d+)(?:[:,][^}]*)?\}")]
     private static partial Regex PlaceholderPattern();
+
+    [GeneratedRegex(@"\b(?:Text|Content|Header|Title|PlaceholderText|PrimaryButtonText|SecondaryButtonText|CloseButtonText|Message)\s*=(?![=>])")]
+    private static partial Regex LabelAssignment();
+
+    [GeneratedRegex(@"\\(?:u[0-9A-Fa-f]{4}|.)")]
+    private static partial Regex Escape();
 
     [GeneratedRegex(@"(?:Strings\.(?:Get|Format)\(""|\{local:L Key=)(?<key>\w+)")]
     private static partial Regex KeyUse();

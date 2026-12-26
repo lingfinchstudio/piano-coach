@@ -340,6 +340,34 @@ function Shot([string]$Name, [int]$Settle = 0) {
     $g.Dispose(); $bmp.Dispose()
     Write-Host "  screenshot $path"
 }
+# WCAG contrast of an element's text as drawn: its most common pixel is the background, its text the pixel farthest from it.
+# Returns the ratio and the background's relative luminance.
+function Text-Contrast([string]$Id) {
+    $e = Find $Id
+    Start-Sleep -Milliseconds 800
+    $h = [IntPtr]$script:Window.Current.NativeWindowHandle
+    $w = New-Object PcWin+RECT
+    [void][PcWin]::GetWindowRect($h, [ref]$w)
+    $b = $e.Current.BoundingRectangle
+    $bmp = New-Object System.Drawing.Bitmap ($w.R - $w.L), ($w.B - $w.T)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $dc = $g.GetHdc()
+    [void][PcWin]::PrintWindow($h, $dc, 2)
+    $g.ReleaseHdc($dc)
+    function Lum($c) {
+        $l = foreach ($v in $c.R, $c.G, $c.B) { $v = $v / 255.0; if ($v -le 0.04045) { $v / 12.92 } else { [math]::Pow(($v + 0.055) / 1.055, 2.4) } }
+        0.2126 * $l[0] + 0.7152 * $l[1] + 0.0722 * $l[2]
+    }
+    $counts = @{}
+    $pixels = for ($y = [int]($b.Top - $w.T); $y -lt [int]($b.Bottom - $w.T); $y++) {
+        for ($x = [int]($b.Left - $w.L); $x -lt [int]($b.Right - $w.L); $x++) { $c = $bmp.GetPixel($x, $y); $counts[$c.ToArgb()]++; $c }
+    }
+    $g.Dispose(); $bmp.Dispose()
+    $bg = Lum ([System.Drawing.Color]::FromArgb(($counts.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1).Key))
+    $best = 1.0
+    foreach ($c in $pixels) { $l = Lum $c; $best = [math]::Max($best, ([math]::Max($l, $bg) + 0.05) / ([math]::Min($l, $bg) + 0.05)) }
+    [pscustomobject]@{ Ratio = [math]::Round($best, 2); Background = $bg }
+}
 function Check([bool]$Ok, [string]$What) {
     if (-not $Ok) { throw "Check failed: $What`n  status: $(Text 'DeviceStatus')`n  activity: $(Text 'MidiActivity')`n  progress: $(Text 'ProgressText')`n  report: $(Text 'ReportText')" }
     Write-Host "ok - $What"
@@ -527,20 +555,25 @@ try {
     (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 10 'the practice to pause' | Out-Null
     Start-Sleep -Seconds 3
+    # The controls the restart rounds below use are looked up while the piano is held: under load each search of the
+    # window takes seconds, long enough for the piano to end the run before the round restarts it.
+    $progressText = Find 'ProgressText'
+    $practiceBack = Find-Once 'PracticeBack'
     (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice to resume' | Out-Null
     # 2b (M0 #399 R1): practice started again from the piece page (same score, same window size) while the piano plays.
     # Leaving practice does not pause it, so notes recolour the score behind Detail: its canvas is loaded, visible and
     # sized under a collapsed page, and drawing feedback into it there crashed the app natively. Stops once the goal is
-    # reached before a round.
-    for ($round = 1; $round -le 3 -and (Text 'ProgressText') -notlike 'Finished*'; $round++) {
-        Click 'PracticeBack'
-        Wait-Until { Find-Once 'DetailStart' } 15 "the piece page (round $round)" | Out-Null
+    # reached before a round, or in the last pass the goal needs: the piano's script ends there, and a goal reached
+    # while the test walks to the piece page makes Start begin a new attempt with no notes left to play.
+    for ($round = 1; $round -le 3 -and $progressText.Current.Name -notmatch '^Finished|clean streak 2/3'; $round++) {
+        $practiceBack.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $detailStart = Wait-Until { $e = Find-Once 'DetailStart'; if ($e -and $e.Current.IsEnabled) { $e } } 15 "the piece page (round $round)"
         # No reads of practice controls here: Find would go back to the practice page.
         Start-Sleep -Milliseconds 1500
-        Click 'DetailStart'
-        $at = Wait-Until { $t = Text 'ProgressText'; if ($t -like 'Pass*' -or $t -like 'Finished*') { $t } } 15 "practice from the piece page (round $round)"
-        $moved = Wait-Until { $t = Text 'ProgressText'; if ($t -ne $at) { $t } } 30 "the notes to advance practice (round $round)"
+        $detailStart.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $at = Wait-Until { $t = $progressText.Current.Name; if ($t -like 'Pass*' -or $t -like 'Finished*') { $t } } 15 "practice from the piece page (round $round)"
+        $moved = Wait-Until { $t = $progressText.Current.Name; if ($t -ne $at) { $t } } 30 "the notes to advance practice (round $round)"
         Check (-not $proc.HasExited -and [bool]$moved) "practice started again from the piece page runs on with the piano's notes (round ${round}: $moved)"
     }
     Shot 'r1-restart-from-detail' 800
@@ -1184,10 +1217,21 @@ try {
     Check ([bool]$zoomed) 'Settings › Display sets the score zoom'
     Select-Item 'ZoomDefaultBox' '100%'
     Wait-Until { if ((Find 'ScoreScroller').Current.HelpText -match 'zoom 100%') { $true } } 30 'Display zoom back to 100%' | Out-Null
+    # M0 #472 R1: rows built in one theme follow a live switch. The Library's count line is built once, in the light
+    # theme here; after the switch to dark it must be readable on the dark page.
+    Select-Item 'ThemeBox' 'Light'
+    Wait-Until { (Get-Content (Join-Path $historyDir 'display.json') -Raw | ConvertFrom-Json).theme -eq 'light' } 15 'the light theme to be saved' | Out-Null
+    Go-Page 'Library'
+    Wait-Until { @(Library-Rows).Count -gt 0 } 15 'the light library rows' | Out-Null
+    $light = Text-Contrast 'LibraryCount'
     Select-Item 'ThemeBox' 'Dark'
     $theme = Wait-Until { $j = Get-Content (Join-Path $historyDir 'display.json') -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json; if ($j.theme -eq 'dark') { $j.theme } } 15 'the dark theme to be saved'
     Check ($theme -eq 'dark') 'Settings › Display switches to the dark theme and saves it'
     Shot 'w24-display-dark' 1000
+    Go-Page 'Library'
+    $dark = Text-Contrast 'LibraryCount'
+    Shot 'w24-library-dark' 500
+    Check ($light.Background -gt 0.5 -and $dark.Background -lt 0.1 -and $light.Ratio -ge 4.5 -and $dark.Ratio -ge 4.5) "secondary text built in light stays readable after a switch to dark (light $($light.Ratio):1, dark $($dark.Ratio):1)"
     Select-Item 'ThemeBox' 'System'
     Wait-Until { (Get-Content (Join-Path $historyDir 'display.json') -Raw | ConvertFrom-Json).theme -eq 'system' } 15 'the system theme to be saved' | Out-Null
     Click 'DeleteScoreItem'

@@ -324,10 +324,10 @@ public sealed partial class MainWindow
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = Root.RequestedTheme,
-            Title = perf.Sight is null ? "End the performance?" : "End the excerpt?",
-            Content = "It will not be saved.",
-            PrimaryButtonText = "End",
-            CloseButtonText = "Keep playing",
+            Title = Strings.Get(perf.Sight is null ? "EndPerformanceTitle" : "EndExcerptTitle"),
+            Content = Strings.Get("WillNotBeSaved"),
+            PrimaryButtonText = Strings.Get("End"),
+            CloseButtonText = Strings.Get("KeepPlaying"),
             DefaultButton = ContentDialogButton.Close,
         };
         _perfDialog = dialog;
@@ -473,8 +473,8 @@ public sealed partial class MainWindow
         PerformLine.Text = sight ? SightLine(stage)
             : stage switch
             {
-                PerformStage.Reading => "Reading your settings for this piece…",
-                PerformStage.ReadFailed => "Your settings for this piece could not be read.",
+                PerformStage.Reading => Strings.Get("ReadingPieceSettings"),
+                PerformStage.ReadFailed => Strings.Get("PieceSettingsReadFailed"),
                 _ => PerformSetupText(),
             };
         PerformBegin.Visibility = Shown(stage is PerformStage.Reading or PerformStage.Ready);
