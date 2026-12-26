@@ -216,6 +216,17 @@ its toggle hides it (≥ 75 %).
   FP-10 sends notes to any PC but plays MIDI only from a PC it is paired with (it silently drops other writes), so on
   the first connect the app pairs it itself ("Just Works", no PIN) and checks with one acknowledged All Notes Off; it
   then shows as a paired device in Windows. If pairing fails, the demo plays on the PC and the app says why.
+  Once paired, Windows may also attach its own Bluetooth MIDI driver ("FP-10 (Bluetooth MIDI IN)"). The list still
+  shows one **FP-10 (Bluetooth)** entry (`PianoPortMerge` matches the port to the piano by container, address or name;
+  a Bluetooth port is never labelled USB). Connect then opens the direct link and Windows' port together and keeps
+  the first that delivers a key (`InputPathSelector`); the log says `first message … using <path>`.
+- **Connected but no notes:** if the piano delivers nothing for 10 s while practice takes notes, or you play the
+  on-screen keyboard while it is connected, a notice says so and lists what to try: press a key firmly; disconnect
+  the piano from other phones or tablets (the FP-10 takes one Bluetooth MIDI connection); turn the piano's Bluetooth
+  off and on; reconnect; use a USB cable; or remove the FP-10 in Windows Bluetooth settings and connect again from
+  the app. The app log (Settings ▸ log folder) shows where input stops, in DEBUG lines per note: the raw bytes per
+  path (`… raw …`), the decoded note (`Input N: On C4 velocity 80`), and its grade or why it was ignored
+  (`Graded C4: EventCompleted, event 0 …` / `Ignored C4: a demo is playing`). Dropped bytes are logged with their reason.
 
 ### Fake piano (testing without hardware)
 

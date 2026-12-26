@@ -60,6 +60,20 @@ public sealed class InputConnections<TDevice, TLink> : IDisposable
     /// <summary>A sustain pedal value (0–127) and the connection it arrived on. Raised on the device's thread.</summary>
     public event Action<int, int>? PedalReceived;
 
+    /// <summary>
+    /// Any channel message (a key, the pedal, any control) arrived on the current connection, before it is decoded:
+    /// the piano is heard even if nothing in it is a note. Raised on the device's thread.
+    /// </summary>
+    public event Action<int>? ChannelMessageReceived;
+
+    /// <summary>
+    /// Where diagnostic lines go (written at debug level): every message dropped before decoding and why, at most one
+    /// line per reason every few seconds (<see cref="LogThrottle"/>). Null writes nothing.
+    /// </summary>
+    public Action<string>? Diagnostic { get; set; }
+
+    private readonly LogThrottle _dropLog = new(TimeSpan.FromSeconds(5));
+
     /// <summary>The connected device went away. Raised once, on the device's thread.</summary>
     public event Action<TDevice>? ConnectionLost;
 
@@ -186,13 +200,34 @@ public sealed class InputConnections<TDevice, TLink> : IDisposable
 
     private void Emit(int connection, byte[] message)
     {
-        if (MidiParser.ParseMidi1(message) is { } note && _gate.IsCurrent(connection))
+        if (!_gate.IsCurrent(connection))
+        {
+            Drop(connection, message, "stale", "the connection is no longer the current one");
+            return;
+        }
+        if (message.Length > 0 && InputPathSelector.IsChannelMessage(message[0]))
+        {
+            ChannelMessageReceived?.Invoke(connection);
+        }
+        if (MidiParser.ParseMidi1(message) is { } note)
         {
             NoteReceived?.Invoke(connection, note);
         }
-        else if (MidiParser.ParsePedal(message) is { } pedal && _gate.IsCurrent(connection))
+        else if (MidiParser.ParsePedal(message) is { } pedal)
         {
             PedalReceived?.Invoke(connection, pedal);
+        }
+        else
+        {
+            Drop(connection, message, MidiParser.WhyNotDecoded(message, out var reason), reason);
+        }
+    }
+
+    private void Drop(int connection, byte[] message, string kind, string reason)
+    {
+        if (Diagnostic is { } log && _dropLog.Next($"{connection}:{kind}", $"Input {connection}: ignored {Convert.ToHexString(message)}: {reason}") is { } line)
+        {
+            log(line);
         }
     }
 

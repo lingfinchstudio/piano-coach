@@ -96,6 +96,7 @@ public sealed partial class MainWindow : Window
         _tempoTimer = DispatcherQueue.CreateTimer();
         _tempoTimer.Interval = TimeSpan.FromMilliseconds(10);
         _tempoTimer.Tick += (_, _) => _log.Guard("Tempo tick", OnTempoTick, ReportFailure);
+        InitSilentPianoHint();
         // A note's time is taken when it arrives (tempo mode grades timing). Input is handed out in arrival order
         // before time advances (timer, report, pause, start), so no window closes before a note that arrived in it.
         _played = new InputInbox<QueuedInput>(() => Now);
@@ -128,6 +129,7 @@ public sealed partial class MainWindow : Window
             _log.Debug($"On-screen key: {NoteName(pitch)}");
             _played.Add(new QueuedInput(-1, null, pitch));
             Advance();
+            OnScreenKeyForSilence();
         };
         Keyboard.NoteReleased += _echo.NoteOff;
         DrillKeyboard.NotePressed += pitch =>
@@ -1135,6 +1137,7 @@ public sealed partial class MainWindow : Window
     {
         if (!_input.IsCurrent(connection))
         {
+            _log.Debug($"Ignored {NoteName(note.Pitch)} from connection {connection}: it is no longer the current one");
             return; // R2.3: queued from a connection that was closed, switched or lost
         }
         Keyboard.SetDown(note.Pitch, note.IsPlayedNote);
@@ -1181,17 +1184,20 @@ public sealed partial class MainWindow : Window
 
         if (_demo.Active || _selection.Loading)
         {
+            _log.Debug($"Ignored {NoteName(pitch)}: {(_demo.Active ? "a demo is playing" : "a score is loading")}");
             return;
         }
 
         if (_tempo is not null)
         {
+            _log.Debug($"Played {NoteName(pitch)} in tempo mode");
             OnTempoPlayed(_tempo, pitch, time);
             return;
         }
 
         if (_session is null)
         {
+            _log.Debug($"Ignored {NoteName(pitch)}: no practice is running");
             return;
         }
 
@@ -1201,7 +1207,12 @@ public sealed partial class MainWindow : Window
         var step = stepNow?.Step;
         var stage = stageNow?.Stage;
         var before = _session.Finished ? null : _session.CurrentEvent;
+        var indexBefore = _session.CurrentIndex;
+        var why = PracticeInputGate.WhyIgnored(false, false, true, _session.Paused, _session.Finished);
         var result = _session.Play(pitch, time);
+        _log.Debug(why is null
+            ? $"Graded {NoteName(pitch)}: {result}, event {indexBefore} (m. {before?.Measure}) -> {_session.CurrentIndex}"
+            : $"Ignored {NoteName(pitch)}: {why}");
         RecordWaitResult(_session, before, stepNow, stageNow, result, time);
         _lastWrong = result == GradeResult.Wrong ? pitch : null;
         LastResultText.Text = result switch
@@ -1832,14 +1843,12 @@ public sealed partial class MainWindow : Window
         DeviceStatus.Text = Strings.Get("LookingForDevices");
         try
         {
-            var usb = MidiInputService.FindUsbAsync();
-            var ble = MidiInputService.ScanBluetoothAsync(TimeSpan.FromSeconds(5));
+            var (pianos, scanError) = await MidiInputService.FindPianosAsync(TimeSpan.FromSeconds(5));
             var found = new List<MidiDeviceEntry> { MidiInputService.ComputerKeyboardDevice };
-            found.AddRange(await usb);
-            try { found.AddRange(await ble); }
-            catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+            found.AddRange(pianos);
+            if (scanError is not null)
             {
-                DeviceStatus.Text = Strings.Format("BluetoothScanFailed", ex.Message);
+                DeviceStatus.Text = Strings.Format("BluetoothScanFailed", scanError.Message);
             }
             DeviceBox.ItemsSource = found;
             if (found.Count == 1)
@@ -1889,6 +1898,7 @@ public sealed partial class MainWindow : Window
         UpdateConnectButton();
         DeviceStatus.Text = Strings.Format("ConnectingTo", device);
         StopDemoOnPiano("switching device");
+        StopWatchingForSilence();
         _echo.ReleaseAll();
         var previousOut = _connectedOut;
         try
@@ -1926,6 +1936,7 @@ public sealed partial class MainWindow : Window
             _receivedNotes = 0;
             MidiActivity.Text = Strings.Get(device.Kind == MidiDeviceKind.ComputerKeyboard ? "WaitingLetterKey" : "WaitingPianoKey");
             Notice.IsOpen = false;
+            WatchForSilence(device);
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or TimeoutException)
         {
@@ -1940,6 +1951,7 @@ public sealed partial class MainWindow : Window
             var why = ex is TimeoutException
                 ? Strings.Format("DeviceNoAnswer", device, MidiInputService.OpenTimeout(device)?.TotalSeconds)
                 : ex.Message;
+            _log.Info($"Connect {device} failed: {ex.GetType().Name}: {ex.Message}");
             DeviceStatus.Text = Strings.Format("CouldNotConnect", device, why);
             Show(InfoBarSeverity.Error, Strings.Format("CouldNotConnectTitle", device), why);
         }
@@ -1959,6 +1971,7 @@ public sealed partial class MainWindow : Window
         var before = fake?.Received.Count ?? 0;
         StopDemoOnPiano("disconnect");
         _input.Disconnect();
+        StopWatchingForSilence();
         _echo.ReleaseAll();
         UpdateKeyMap();
         ReportUnconfirmedRelease(_connectedOut);
@@ -2095,6 +2108,7 @@ public sealed partial class MainWindow : Window
         UpdateKeyMap();
         var demoStopped = _demo.Active && _demoPiano is not null;
         StopDemoOnPiano("piano lost");
+        StopWatchingForSilence();
         _connectedDevice = null;
         UpdateConnectButton();
         MidiActivity.Text = _connectedFake?.Received is [.., [0xB0, 123, 0]] ? Strings.Get("LostAllNotesOff") : "";

@@ -888,6 +888,74 @@ try {
     if ((Find 'PauseButton').Current.Name -eq 'Pause') { (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
     Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 10 'the practice to pause' | Out-Null
 
+    # User bug "弹奏没有反应，不会进行下一个" (wait mode, piano connected, a demo, then nothing moved): with a piano connected,
+    # a demo that ends hands the practice back, and the piano's first Note On is graded and moves the cursor on. With a
+    # connected piano that sends nothing, the on-screen keyboard moves it on in the same way. The log names each stage
+    # of a note: the decoded input, then the grade.
+    function Practice-Log { (Get-ChildItem (Join-Path $historyDir 'logs') -Filter 'app-*.log' | Sort-Object Name | Get-Content -Raw) -join "`n" }
+    function Cursor-At { (Text 'ProgressText') -replace ' · paused$', '' }
+    function Start-Fresh-Pass([string]$What) {
+        Click 'RestartButton'
+        Wait-Until { (Text 'ProgressText') -like 'Pass 1*' } 15 "a fresh pass ($What)" | Out-Null
+        if ((Find 'PauseButton').Current.Name -eq 'Resume') { (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
+        Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 "the practice to run ($What)" | Out-Null
+    }
+    Start-Fresh-Pass 'a piano after a demo'
+    $first = Cursor-At
+    Click 'DemoButton'
+    Wait-Until { (Text 'DemoButton') -eq 'Stop listening' } 30 'the demo before connecting' | Out-Null
+    Select-Device 'Fake piano (test)'
+    Click 'ConnectButton'
+    Wait-Until { (Text 'DeviceStatus') -like 'Connected: Fake piano (test).*' } 15 'the piano connected during the demo' | Out-Null
+    $heldInDemo = (Text 'DemoButton') -eq 'Stop listening' -and (Cursor-At) -eq $first
+    $pauseAfter = Find 'PauseButton'
+    Wait-Until { (Text 'DemoButton') -eq 'Listen' } 120 'the demo to end' | Out-Null
+    $moved = Wait-Until { $c = Cursor-At; if ($c -ne $first -and $c -like 'Pass 1*') { $c } } 20 "the piano's first note after the demo to move the cursor on"
+    # Hold the piano at once (it plays on through the pass) and leave it.
+    $pauseAfter.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Click 'DisconnectButton'
+    Wait-Until { (Text 'DeviceStatus') -notlike 'Connected*' } 15 'the piano disconnected' | Out-Null
+    $log = Practice-Log
+    $firstPitch = if ($first -match ': (\S+)$') { $Matches[1] } else { '?' }
+    Check ($heldInDemo -and [bool]$moved -and $log -match 'Practice resumed: demo ended') "with a piano connected, a demo hands the practice back when it ends and the piano's first note moves the cursor on ($first -> $moved)"
+    Check (($log -match "Input \d+: On $([regex]::Escape($firstPitch)) velocity") -and ($log -match "Graded $([regex]::Escape($firstPitch)): (Match|EventCompleted), event 0 ")) "the log names the decoded note (Input N: On $firstPitch) and its grade (Graded $firstPitch`: EventCompleted, event 0)"
+
+    # The same with a connected piano that sends nothing: the on-screen keyboard (folded while a piano is connected) is
+    # shown and its keys, clicked like a user, play the first event.
+    Start-Fresh-Pass 'the on-screen keyboard after a demo'
+    Select-Device 'Fake piano, performs (test)'
+    Click 'ConnectButton'
+    Wait-Until { (Text 'DeviceStatus') -like 'Connected: Fake piano, performs (test).*' } 15 'the silent piano connected' | Out-Null
+    $first = Cursor-At
+    Click 'DemoButton'
+    Wait-Until { (Text 'DemoButton') -eq 'Stop listening' } 30 'the demo on the silent piano' | Out-Null
+    Wait-Until { (Text 'DemoButton') -eq 'Listen' } 120 'the demo on the silent piano to end' | Out-Null
+    Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Pause') { $true } } 10 'the practice handed back after the demo' | Out-Null
+    $keysToggle = (Find 'KeyboardToggle').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    $wasFolded = $keysToggle.Current.ToggleState -eq 'Off'
+    if ($wasFolded) { $keysToggle.Toggle(); Start-Sleep -Milliseconds 1200 }
+    $names = @{ 'C' = 0; 'C#' = 1; 'D' = 2; 'D#' = 3; 'E' = 4; 'F' = 5; 'F#' = 6; 'G' = 7; 'G#' = 8; 'A' = 9; 'A#' = 10; 'B' = 11 }
+    $pitches = @(if ($first -match ': ([^:]+)$') { $Matches[1] -split ' ' | ForEach-Object { if ($_ -match '^([A-G]#?)(-?\d+)$') { 12 * ([int]$Matches[2] + 1) + $names[$Matches[1]] } } })
+    $keys = (Find 'Keyboard').Current.BoundingRectangle
+    [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle); Start-Sleep -Milliseconds 300
+    foreach ($pitch in $pitches) {
+        # White keys only lie under the black keys' lower edge: click the bottom of the key's column.
+        $white = @(21..($pitch - 1) | Where-Object { @(1, 3, 6, 8, 10) -notcontains ($_ % 12) }).Count
+        $x = if (@(1, 3, 6, 8, 10) -contains ($pitch % 12)) { $keys.X + ($white * $keys.Width / 52) } else { $keys.X + (($white + 0.5) * $keys.Width / 52) }
+        $y = if (@(1, 3, 6, 8, 10) -contains ($pitch % 12)) { $keys.Y + ($keys.Height * 0.3) } else { $keys.Y + ($keys.Height * 0.85) }
+        [PcWin]::ClickAt([int]$x, [int]$y)
+        Start-Sleep -Milliseconds 300
+    }
+    $moved = Wait-Until { $c = Cursor-At; if ($c -ne $first -and $c -like 'Pass 1*') { $c } } 15 'the on-screen keys to move the cursor on'
+    $firstName = if ($first -match ': ([^:]+)$') { $Matches[1] } else { '?' }
+    Shot 'no-input-on-screen-after-demo' 500
+    Check ([bool]$moved -and $pitches.Count -gt 0 -and (Practice-Log) -match 'On-screen key') "with a silent piano connected, after a demo the on-screen keys of the first event ($firstName) move the cursor on ($first -> $moved)"
+    if ($wasFolded) { $keysToggle.Toggle(); Start-Sleep -Milliseconds 500 }
+    Click 'DisconnectButton'
+    Wait-Until { (Text 'DeviceStatus') -notlike 'Connected*' } 15 'the silent piano disconnected' | Out-Null
+    Start-Fresh-Pass 'before the dropped connection'
+    (Find 'PauseButton').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Wait-Until { if ((Find-Once 'PauseButton').Current.Name -eq 'Resume') { $true } } 10 'the practice to pause again' | Out-Null
     # 4. A dropped connection is reported.
     Select-Device 'Fake piano, drops after playing (test)'
     Click 'ConnectButton'

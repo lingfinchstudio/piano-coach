@@ -692,6 +692,8 @@ internal static class Strings
         ["NDemoOnPcBody"] = ("已连接 {0}，但 {1}。示范改在这台电脑上播放；重新连接钢琴后再试。", "{0} is connected, but {1}. The demo plays on this PC instead; reconnect the piano to try again."),
         ["NDemoUnavailable"] = ("示范不可用", "Demo unavailable"),
         ["NPianoDisconnected"] = ("钢琴已断开", "Piano disconnected"),
+        ["NPianoSilent"] = ("已连接钢琴，但收不到按键信号", "Piano connected, but no key signals arrive"),
+        ["NPianoSilentBody"] = ("{0} 已连接，但还没有收到任何按键。可以试试：用力按一个键；把钢琴从其他手机或平板上断开（例如 Roland Piano App 或我们的 iOS 应用，FP-10 同一时间只接受一个蓝牙 MIDI 连接）；把钢琴的蓝牙关掉再打开；断开后重新连接；改用 USB 线；或在 Windows 蓝牙设置中删除这台钢琴，再从本应用连接。", "{0} is connected, but no key has arrived yet. Try: press a key firmly; disconnect the piano from other phones or tablets (such as the Roland Piano App or our iOS app; the FP-10 takes only one Bluetooth MIDI connection at a time); turn the piano's Bluetooth off and on; disconnect and connect again; use a USB cable; or remove the piano in Windows Bluetooth settings and connect it again from this app."),
         ["NPianoOutFailed"] = ("钢琴 MIDI 输出失败", "Piano MIDI out failed"),
         ["NPianoOutFailedBody"] = ("{0} 不再接收 MIDI：{1}。示范已停止；再按“听”可在这台电脑上播放。重新连接钢琴即可再次在钢琴上播放示范。", "{0} stopped accepting MIDI: {1}. The demo stopped; press Listen again to play it on this PC. Reconnect the piano to play the demo on it again."),
         ["NNotesMaySound"] = ("音符可能仍在发声", "Notes may still sound"),

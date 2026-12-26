@@ -580,7 +580,7 @@
         <StackPanel x:Name="KeyboardPanel" Grid.Row="1" Spacing="4" Margin="0,8,0,0">
             <TextBlock x:Name="KeyMapText" AutomationProperties.AutomationId="KeyMapText" TextWrapping="Wrap" FontSize="12" Visibility="Collapsed"
                        Foreground="{ThemeResource PcSecondaryTextBrush}" />
-            <local:KeyboardView x:Name="Keyboard" Height="120" />
+            <local:KeyboardView x:Name="Keyboard" AutomationProperties.AutomationId="Keyboard" AutomationProperties.Name="{local:L Key=OnScreenKeyboard}" Height="120" />
         </StackPanel>
 
         <!--
