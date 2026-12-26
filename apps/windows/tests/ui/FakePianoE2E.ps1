@@ -105,13 +105,20 @@ public static class PcWin {
     mouse_event(2 /* LEFTDOWN */, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60);
     mouse_event(4 /* LEFTUP */, 0, 0, 0, UIntPtr.Zero);
   }
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+  // A real mouse move (SetCursorPos alone does not send pointer moves to a captured drag).
+  static void MoveTo(int x, int y) {
+    SetCursorPos(x, y);
+    int w = Math.Max(1, GetSystemMetrics(0 /* SM_CXSCREEN */) - 1), h = Math.Max(1, GetSystemMetrics(1 /* SM_CYSCREEN */) - 1);
+    mouse_event(0x8001 /* MOVE | ABSOLUTE */, x * 65535 / w, y * 65535 / h, 0, UIntPtr.Zero);
+  }
   // A real left-button drag between screen points (physical pixels), in small steps like a hand on a mouse.
   public static void DragFromTo(int x1, int y1, int x2, int y2) {
     NeedDesktop();
     SetCursorPos(x1, y1); System.Threading.Thread.Sleep(100);
     mouse_event(2 /* LEFTDOWN */, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(100);
     for (int i = 1; i <= 12; i++) {
-      SetCursorPos(x1 + ((x2 - x1) * i / 12), y1 + ((y2 - y1) * i / 12)); System.Threading.Thread.Sleep(40);
+      MoveTo(x1 + ((x2 - x1) * i / 12), y1 + ((y2 - y1) * i / 12)); System.Threading.Thread.Sleep(40);
     }
     System.Threading.Thread.Sleep(100);
     mouse_event(4 /* LEFTUP */, 0, 0, 0, UIntPtr.Zero);

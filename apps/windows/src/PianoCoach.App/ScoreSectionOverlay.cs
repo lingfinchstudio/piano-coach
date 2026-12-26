@@ -183,6 +183,13 @@ internal sealed class ScoreSectionOverlay
         _active = false;
         _surface.ReleasePointerCapture(e.Pointer);
         e.Handled = true;
+        // The release point ends the drag even if no move reached it.
+        if (_hit(e.GetCurrentPoint(_surface).Position, true) is { } id && id != _last)
+        {
+            _last = id;
+            Moved?.Invoke(id);
+        }
+
         Released?.Invoke();
     }
 
