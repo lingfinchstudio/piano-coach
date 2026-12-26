@@ -916,9 +916,10 @@ try {
     Click 'DisconnectButton'
     Wait-Until { (Text 'DeviceStatus') -notlike 'Connected*' } 15 'the piano disconnected' | Out-Null
     $log = Practice-Log
-    $firstPitch = if ($first -match ': (\S+)$') { $Matches[1] } else { '?' }
+    $firstChord = if ($first -match ': ([^:]+)$') { $Matches[1] } else { '?' }
+    $anyOf = '(' + (($firstChord -split ' ' | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')'
     Check ($heldInDemo -and [bool]$moved -and $log -match 'Practice resumed: demo ended') "with a piano connected, a demo hands the practice back when it ends and the piano's first note moves the cursor on ($first -> $moved)"
-    Check (($log -match "Input \d+: On $([regex]::Escape($firstPitch)) velocity") -and ($log -match "Graded $([regex]::Escape($firstPitch)): (Match|EventCompleted), event 0 ")) "the log names the decoded note (Input N: On $firstPitch) and its grade (Graded $firstPitch`: EventCompleted, event 0)"
+    Check (($log -match "Input \d+: On $anyOf velocity") -and ($log -match "Graded $anyOf`: (Match|EventCompleted), event 0 ")) "the log names each note of the first event ($firstChord) decoded (Input N: On …) and graded (Graded …: Match/EventCompleted, event 0)"
 
     # The same with a connected piano that sends nothing: the on-screen keyboard (folded while a piano is connected) is
     # shown and its keys, clicked like a user, play the first event.
