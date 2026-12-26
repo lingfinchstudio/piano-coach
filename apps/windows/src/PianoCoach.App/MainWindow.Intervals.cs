@@ -254,7 +254,7 @@ public sealed partial class MainWindow
         _earPlaying = false;
         if (_earFailure is { } failure)
         {
-            StopIntervals($"The prompt could not be played, so this set was stopped and not saved.\n{failure.Message}");
+            StopIntervals(Strings.Format("NPromptNotPlayed", failure.Message));
             return;
         }
 

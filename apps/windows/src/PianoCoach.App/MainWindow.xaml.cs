@@ -353,7 +353,7 @@ public sealed partial class MainWindow : Window
                     Content = new TextBlock
                     {
                         Text = Strings.Format("CouldNotSaveTo", UnsavedWhat(unsaved), string.Join(Strings.Get("AndJoin"), unsaved.Select(OwnerOf).Distinct()))
-                            + string.Join(" ", unsaved.Select(u => u.Error).Distinct()),
+                            + string.Join(" ", unsaved.Select(u => Strings.Message(u.Error)).Distinct()),
                         TextWrapping = TextWrapping.Wrap,
                     },
                     PrimaryButtonText = Strings.Get("Retry"),
@@ -1674,7 +1674,7 @@ public sealed partial class MainWindow : Window
         if (pianoOut is null && _input.Connected is { } connected && (_input.ConnectedOutProblem ?? _connectedOutFault) is { } problem)
         {
             Show(InfoBarSeverity.Warning, Strings.Get("NDemoOnPc"),
-                Strings.Format("NDemoOnPcBody", connected, problem));
+                Strings.Format("NDemoOnPcBody", connected, Strings.Message(problem)));
         }
 
         _demoStoppedBy = "end";
@@ -1992,7 +1992,7 @@ public sealed partial class MainWindow : Window
             _connectedOut = _input.ConnectedOut;
             _connectedOutFault = null;
             DeviceStatus.Text = Strings.Format("ConnectedDevice", device) + (_connectedOut is not null ? Strings.Get("DemoOnPiano")
-                : _input.ConnectedOutProblem is { } problem ? Strings.Format("DemoOnPcProblem", problem)
+                : _input.ConnectedOutProblem is { } problem ? Strings.Format("DemoOnPcProblem", Strings.Message(problem))
                 : Strings.Get(device.Kind == MidiDeviceKind.ComputerKeyboard ? "PlayLetterKeys" : "NoMidiIn"));
             if (_input.ConnectedKeyboard is { } keys)
             {
@@ -2183,7 +2183,7 @@ public sealed partial class MainWindow : Window
         // The link closed its output before this runs; its release error is reported whether or not a demo was playing.
         var closed = _connectedOut;
         _connectedOut = null;
-        Show(InfoBarSeverity.Warning, Strings.Get("NPianoDisconnected"), PianoOut.LossNotice(device.ToString(), demoStopped, closed));
+        Show(InfoBarSeverity.Warning, Strings.Get("NPianoDisconnected"), PianoOut.LossNotice(device.ToString(), demoStopped, closed, Strings.LossNotice));
         OnPianoLost(device, lostAt);
     }
 
@@ -2196,7 +2196,7 @@ public sealed partial class MainWindow : Window
         }
         StopDemoOnPiano("piano MIDI out failed");
         _connectedOut = null;
-        _connectedOutFault = $"it stopped accepting MIDI ({error.Message})";
+        _connectedOutFault = Strings.Format("NStoppedAcceptingMidi", error.Message);
         Show(InfoBarSeverity.Error, Strings.Get("NPianoOutFailed"),
             Strings.Format("NPianoOutFailedBody", device, error.Message));
     }
@@ -2225,7 +2225,7 @@ public sealed partial class MainWindow : Window
     {
         Notice.Severity = severity;
         Notice.Title = title;
-        Notice.Message = message;
+        Notice.Message = Strings.Message(message);
         Notice.ActionButton = null;
         Notice.Content = null;
         Notice.IsOpen = true;
@@ -2241,7 +2241,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void ShowOpenFailed(ScoreEntry entry, string cause)
     {
-        Show(InfoBarSeverity.Error, Strings.Get("CantOpenPiece"), $"{entry.Title}: {cause}");
+        Show(InfoBarSeverity.Error, Strings.Get("CantOpenPiece"), $"{entry.Title}: {Strings.Message(cause)}");
         var again = new Button { Content = Strings.Get("TryAgain") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(again, "NoticeRetry");
         again.Click += (_, _) =>

@@ -23,6 +23,7 @@ public sealed partial class MainWindow
     private int _waitClick;
     private double _waitCountInMs;
     private long _waitCountInTick;
+    private readonly CountInLine _countInLine = new(Strings.Chinese);
     private DispatcherQueueTimer? _countInTimer;
 
     private bool MetronomeOn => MetronomeCheck.IsChecked == true;
@@ -154,7 +155,7 @@ public sealed partial class MainWindow
         }
         else if (given)
         {
-            LastResultText.Text = Strings.Format("CountInProgress", _waitClick, plan.CountInBeats);
+            LastResultText.Text = _countInLine.Show(_waitClick, plan.CountInBeats);
             Refresh();
         }
     }
@@ -168,10 +169,7 @@ public sealed partial class MainWindow
         }
 
         StopWaitCountIn();
-        if (LastResultText.Text.StartsWith("Count-in", StringComparison.Ordinal))
-        {
-            LastResultText.Text = "";
-        }
+        LastResultText.Text = _countInLine.End(LastResultText.Text);
 
         Refresh();
     }

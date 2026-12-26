@@ -279,7 +279,7 @@ public sealed partial class MainWindow
         _earPlaying = false;
         if (_earFailure is { } failure)
         {
-            StopEar($"The phrase could not be played, so this set was stopped and not saved.\n{failure.Message}");
+            StopEar(Strings.Format("NPhraseNotPlayed", failure.Message));
             return;
         }
 

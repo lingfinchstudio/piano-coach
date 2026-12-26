@@ -326,8 +326,8 @@ public sealed partial class MainWindow
     private static bool IsPdf(string path) => string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase);
 
     private static string IncompleteMessage(Enlarged? enlarged) => enlarged is not null
-        ? "This image's resolution is too low to recognise reliably, so it was not added. Please use a clearer image (a scan or PDF at 300 dpi)."
-        : "Audiveris recognised only part of the score, so it was not added. Please use a clearer image (a scan or PDF at 300 dpi).";
+        ? Strings.Get("NOmrLowResolutionBody")
+        : Strings.Get("NOmrIncompleteBody");
 
     private static string ReadLog(string? log)
     {
@@ -470,7 +470,7 @@ public sealed partial class MainWindow
         var path = Path.Combine(dir, Path.GetFileNameWithoutExtension(source) + ".tif");
         try
         {
-            report("Preparing the PDF pages…");
+            report(Strings.Get("NPreparingPdf"));
             var pdf = await PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(source));
             if (pdf.PageCount == 0)
             {
@@ -486,7 +486,7 @@ public sealed partial class MainWindow
                 for (uint i = 0; i < pdf.PageCount; i++)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    report(pdf.PageCount > 1 ? $"Preparing page {i + 1} of {pdf.PageCount}…" : "Preparing the page…");
+                    report(pdf.PageCount > 1 ? Strings.Format("NPreparingPageOf", i + 1, pdf.PageCount) : Strings.Get("NPreparingPage"));
                     using var page = pdf.GetPage(i);
 
                     // Size is in device-independent pixels, 96 per inch.
@@ -583,7 +583,7 @@ public sealed partial class MainWindow
             double? interline = reported;
             if (interline is null)
             {
-                report("Checking the image resolution…");
+                report(Strings.Get("NCheckingResolution"));
                 var pixels = await Pixels(decoder, new BitmapTransform());
                 interline = await Task.Run(() => OmrResolution.EstimateInterline(Gray(pixels), width, height), cancel);
             }
@@ -596,8 +596,8 @@ public sealed partial class MainWindow
 
             var (toWidth, toHeight) = OmrResolution.Scaled(width, height, factor);
             report(darken
-                ? "Audiveris could not find the staves: darkening the faint staff lines and reading the image again…"
-                : $"The staff lines are about {interline:0} pixels apart: enlarging the image to {toWidth} × {toHeight} pixels so Audiveris can read it…");
+                ? Strings.Get("NDarkening")
+                : Strings.Format("NEnlarging", interline, toWidth, toHeight));
             var scaled = await Pixels(decoder, new BitmapTransform
             {
                 ScaledWidth = (uint)toWidth,
@@ -720,17 +720,17 @@ public sealed partial class MainWindow
                     if (left.Count > 0)
                     {
                         var where = string.Join(", ", left).ToLowerInvariant();
-                        repairs.Add($"{label}: a 1st/2nd-ending bracket was read at {where} without a repeat sign; it was left out, so those measures play once.");
+                        repairs.Add(Strings.Format("NEndingLeftOut", label, where));
                     }
                 }
                 else
                 {
-                    problems.Add($"{label} has no notes to practise.");
+                    problems.Add(Strings.Format("NNoNotesToPractise", label));
                 }
             }
             catch (Exception ex) when (ex is ScoreImportException or FormatException or IOException or UnauthorizedAccessException)
             {
-                problems.Add($"{label} could not be read: {ex.Message}");
+                problems.Add(Strings.Format("NLabelNotRead", label, ex.Message));
             }
         }
 
@@ -750,7 +750,7 @@ public sealed partial class MainWindow
             _ => Strings.Format("NCouldNotReadName", name),
         };
         var panel = new StackPanel { Spacing = 8, MaxWidth = 520 };
-        panel.Children.Add(new TextBlock { Text = result.Message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        panel.Children.Add(new TextBlock { Text = Strings.Message(result.Message), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
         if (result is { Code: OmrResult.StepTimeout, TimedOut: { } late })
         {
             panel.Children.Add(new TextBlock
@@ -772,7 +772,7 @@ public sealed partial class MainWindow
 
         foreach (var error in result.Errors.Where(er => !result.Message.Contains(er, StringComparison.Ordinal)).Take(8))
         {
-            panel.Children.Add(new TextBlock { Text = "• " + error, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+            panel.Children.Add(new TextBlock { Text = "• " + Strings.Message(error), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
         }
 
         if (result.Code is "failed" or "no-output" or OmrResult.LowResolution or OmrResult.Incomplete)
@@ -817,7 +817,7 @@ public sealed partial class MainWindow
                 IsClosable = false,
                 Severity = InfoBarSeverity.Error,
                 Title = Strings.Get("SomeNotRead"),
-                Message = string.Join("\n", problems.Take(6)),
+                Message = string.Join("\n", problems.Take(6).Select(Strings.Message)),
             });
         }
 
@@ -835,7 +835,7 @@ public sealed partial class MainWindow
 
         if (result.Warnings.Count > 0)
         {
-            panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational, Message = string.Join("\n", result.Warnings.Take(4)) });
+            panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational, Message = string.Join("\n", result.Warnings.Take(4).Select(Strings.Message)) });
         }
 
         var form = new ImportForm(stem, ScoreFacts.Read(scores[0].Text).Composer);

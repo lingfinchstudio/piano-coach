@@ -365,7 +365,7 @@ public sealed class MidiInputService : IDisposable
         var properties = characteristic.CharacteristicProperties;
         if (!properties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse) && !properties.HasFlag(GattCharacteristicProperties.Write))
         {
-            link.OutProblem = "its MIDI characteristic does not accept writes";
+            link.OutProblem = Strings.Get("NNoMidiWrites");
             return;
         }
         var check = await characteristic.WriteValueWithResultAsync(

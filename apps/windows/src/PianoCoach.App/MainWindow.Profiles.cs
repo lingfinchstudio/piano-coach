@@ -265,7 +265,7 @@ public sealed partial class MainWindow
         var s = ProfileProgress.Summarize(entries, DateOnly.FromDateTime(DateTime.Now), TimeZoneInfo.Local);
         if (s.Sessions == 0)
         {
-            return $"{p.Name} has no finished sessions yet.";
+            return Strings.Format("NNoSessionsYet", p.Name);
         }
 
         static string Plural(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
@@ -324,12 +324,12 @@ public sealed partial class MainWindow
                 text = ProfileProgressText(p, state.Entries);
                 if (setAside.TryGetValue(p.Id, out var kept))
                 {
-                    text = $"⚠ {p.Name}'s practice history could not be read. It was kept as {kept} in {HistoryDir} and a new history was started.\n\n{text}";
+                    text = Strings.Format("NProfileHistoryKept", p.Name, kept, HistoryDir, text);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                text = $"{p.Name}'s practice history could not be read: {ex.Message}";
+                text = Strings.Format("NProfileHistoryUnreadable", p.Name, ex.Message);
             }
 
             if (asked == progressFor && !_closed)

@@ -51,11 +51,11 @@ public sealed partial class MainWindow
             if (doc.RootElement.ValueKind != JsonValueKind.Object
                 || !doc.RootElement.TryGetProperty("theme", out var t) || t.ValueKind != JsonValueKind.String)
             {
-                return (ElementTheme.Default, "it has no theme");
+                return (ElementTheme.Default, Strings.Get("NThemeMissing"));
             }
 
             var i = Array.IndexOf(ThemeNames, t.GetString());
-            return i >= 0 ? (Themes[i], null) : (ElementTheme.Default, $"unknown theme \"{t.GetString()}\"");
+            return i >= 0 ? (Themes[i], null) : (ElementTheme.Default, Strings.Format("NThemeUnknown", t.GetString()));
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

@@ -32,7 +32,7 @@ public sealed class Metronome(bool silent) : IDisposable
             var synth = await MidiSynthesizer.CreateAsync();
             if (synth is null)
             {
-                return "The Windows MIDI synthesizer is not available, so the metronome is silent.";
+                return Strings.Get("NMetronomeNoSynth");
             }
 
             if (_disposed || _synth is not null)
@@ -48,7 +48,7 @@ public sealed class Metronome(bool silent) : IDisposable
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
-            return "Metronome is silent: " + ex.Message;
+            return Strings.Format("NMetronomeSilent", ex.Message);
         }
     }
 

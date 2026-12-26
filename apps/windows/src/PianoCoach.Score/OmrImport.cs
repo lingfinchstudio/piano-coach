@@ -284,7 +284,7 @@ public static class OmrRunner
         var last = detail.Split('\n').LastOrDefault(l => l.Trim().Length > 0)?.Trim();
         return OmrResult.Failure(
             OmrResult.WrapperFailed,
-            $"The recognition script stopped (exit code {process.ExitCode}) with {python}{(last is null ? "." : $": {last}")}");
+            $"The recognition script stopped (exit code {process.ExitCode}) with \"{python}\"{(last is null ? "." : $": {last}")}");
     }
 
     private static void Kill(Process process)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace PianoCoach.App;
 
@@ -693,7 +694,88 @@ internal static class Strings
         ["NPreviewSystems"] = ("乐谱预览：前 {0} 行", "Score preview: the first {0} systems"),
         ["NPreviewUnavailable"] = ("乐谱预览：不可用（{0}）", "Score preview: unavailable ({0})"),
         ["NPreviewLoading"] = ("乐谱预览：载入中", "Score preview: loading"),
+
+        // Library messages, recovery texts and OMR progress.
+        ["NMetronomeNoSynth"] = ("Windows MIDI 合成器不可用，所以节拍器没有声音。", "The Windows MIDI synthesizer is not available, so the metronome is silent."),
+        ["NMetronomeSilent"] = ("节拍器没有声音：{0}", "Metronome is silent: {0}"),
+        ["NNoMidiWrites"] = ("它的 MIDI 特征不接受写入", "its MIDI characteristic does not accept writes"),
+        ["NStoppedAcceptingMidi"] = ("它不再接受 MIDI（{0}）", "it stopped accepting MIDI ({0})"),
+        ["NLossGone"] = ("{0} 已断开连接。", "{0} is no longer connected."),
+        ["NLossDemo"] = ("钢琴上的示范已停止。", " The demo on it stopped."),
+        ["NLossUnconfirmed"] = ("无法确认它的音已全部松开（{0}）；如果有音一直在响，请关掉钢琴再打开。", " Releasing its notes could not be confirmed ({0}); if a note keeps sounding, switch the piano off and on."),
+        ["NLossContinue"] = ("选择设备并按“连接”继续。屏幕键盘仍可使用。", " Pick a device and press Connect to continue. The on-screen keyboard still works."),
+        ["NThemeMissing"] = ("里面没有主题", "it has no theme"),
+        ["NThemeUnknown"] = ("未知主题“{0}”", "unknown theme \"{0}\""),
+        ["NPhraseNotPlayed"] = ("乐句无法播放，所以这组练习已停止，没有保存。\n{0}", "The phrase could not be played, so this set was stopped and not saved.\n{0}"),
+        ["NPromptNotPlayed"] = ("题目无法播放，所以这组练习已停止，没有保存。\n{0}", "The prompt could not be played, so this set was stopped and not saved.\n{0}"),
+        ["NOmrLowResolutionBody"] = ("这张图片的分辨率太低，无法可靠识别，所以没有添加。请使用更清晰的图片（300 dpi 的扫描件或 PDF）。", "This image's resolution is too low to recognise reliably, so it was not added. Please use a clearer image (a scan or PDF at 300 dpi)."),
+        ["NOmrIncompleteBody"] = ("Audiveris 只识别出曲谱的一部分，所以没有添加。请使用更清晰的图片（300 dpi 的扫描件或 PDF）。", "Audiveris recognised only part of the score, so it was not added. Please use a clearer image (a scan or PDF at 300 dpi)."),
+        ["NPreparingPdf"] = ("正在准备 PDF 页面…", "Preparing the PDF pages…"),
+        ["NPreparingPageOf"] = ("正在准备第 {0} 页，共 {1} 页…", "Preparing page {0} of {1}…"),
+        ["NPreparingPage"] = ("正在准备页面…", "Preparing the page…"),
+        ["NCheckingResolution"] = ("正在检查图片分辨率…", "Checking the image resolution…"),
+        ["NDarkening"] = ("Audiveris 找不到谱表：正在加深较淡的谱线并重新识别…", "Audiveris could not find the staves: darkening the faint staff lines and reading the image again…"),
+        ["NEnlarging"] = ("谱线间距约 {0:0} 像素：正在把图片放大到 {1} × {2} 像素，以便 Audiveris 识别…", "The staff lines are about {0:0} pixels apart: enlarging the image to {1} × {2} pixels so Audiveris can read it…"),
+        ["NEndingLeftOut"] = ("{0}：在 {1} 读到第 1/2 结尾括线，但没有反复记号；已略去，这些小节只弹一次。", "{0}: a 1st/2nd-ending bracket was read at {1} without a repeat sign; it was left out, so those measures play once."),
+        ["NNoNotesToPractise"] = ("{0} 没有可以练习的音符。", "{0} has no notes to practise."),
+        ["NLabelNotRead"] = ("{0} 无法读取：{1}", "{0} could not be read: {1}"),
+        ["NNoSessionsYet"] = ("{0} 还没有完成的练习。", "{0} has no finished sessions yet."),
+        ["NProfileHistoryKept"] = ("⚠ {0} 的练习记录无法读取。它已另存为 {2} 中的 {1}，并开始了新的记录。\n\n{3}", "⚠ {0}'s practice history could not be read. It was kept as {1} in {2} and a new history was started.\n\n{3}"),
+        ["NProfileHistoryUnreadable"] = ("无法读取 {0} 的练习记录：{1}", "{0}'s practice history could not be read: {1}"),
+        ["NSightUnreadable"] = ("无法读取你的视奏记录。", "Your sight-reading could not be read."),
+        ["NMakingExcerpt"] = ("正在生成新的片段…", "Making a new excerpt…"),
+        ["NExcerptReady"] = ("{0} 级 · ♩ = {1} · 先看一遍，然后按开始", "Level {0} · ♩ = {1} · look it over, then Begin"),
     };
+
+    /// <summary>
+    /// What the libraries (PianoCoach.Input, .Score, .Practice and tools/omr) write in English, as (Chinese, English)
+    /// templates whose {n} holes match any text: <see cref="Message(string?)"/> shows such a message in the app
+    /// language. The first matching template wins, so a more specific one comes before a general one.
+    /// </summary>
+    internal static IReadOnlyList<(string Zh, string En)> Messages { get; } =
+    [
+        ("它没有回应测试用的 MIDI 写入", "it did not answer a test MIDI write"),
+        ("即使已经配对，它仍拒绝来自这台电脑的 MIDI", "it refuses MIDI from this PC even though it is paired"),
+        ("它只接受已配对电脑的 MIDI，而配对没有成功", "it only takes MIDI from a paired PC and pairing did not succeed"),
+        ("它拒绝了测试用的 MIDI 写入（ATT 错误 {0}）", "it rejected a test MIDI write (ATT error {0})"),
+        ("测试用的 MIDI 写入失败（{0}）", "a test MIDI write failed ({0})"),
+        ("无法查找它的 MIDI 输出（{0}）", "its MIDI out could not be looked up ({0})"),
+        ("无法打开它的 MIDI 输出“{0}”（可能有其他应用正在使用）", "its MIDI out \"{0}\" could not be opened (another app may be using it)"),
+        ("无法打开它的 MIDI 输出“{0}”（{1}）", "its MIDI out \"{0}\" could not be opened ({1})"),
+        ("找不到 MuseScore 4。请从 {0} 免费安装（或运行：{1}），或把 {2} 设为 {3} 的完整路径。", "MuseScore 4 was not found. Install it free from {0} (or: {1}), or set {2} to the full path of {3}."),
+        ("找不到 Audiveris。请从 {0} 安装 Audiveris 5.11 或更高版本（{1}），或把 {2} 设为 {3} 的完整路径。", "Audiveris was not found. Install Audiveris 5.11 or later from {0} ({1}), or set {2} to the full path of {3}."),
+        ("找不到 Audiveris。请从 {0} 安装 Audiveris 5.11 或更高版本（免费、开源）：在 Windows 上运行 {1}（已包含 Java）。如果装在别处，请把环境变量 {2} 设为 {3} 的完整路径。（{4}）", "Audiveris was not found. Install Audiveris 5.11 or later (free, open source) from {0}: on Windows run {1} (it includes Java). If you installed it somewhere else, set the {2} environment variable to the full path of {3}. ({4})"),
+        ("找不到 Audiveris。请从 {0} 安装 Audiveris 5.11 或更高版本（免费、开源）：在 Windows 上运行 {1}（已包含 Java）。如果装在别处，请把环境变量 {2} 设为 {3} 的完整路径。", "Audiveris was not found. Install Audiveris 5.11 or later (free, open source) from {0}: on Windows run {1} (it includes Java). If you installed it somewhere else, set the {2} environment variable to the full path of {3}."),
+        ("识别图片需要 Python 3.10 或更高版本。请从 {0} 安装（勾选“{1}”），或运行：{2}", "Recognising images needs Python 3.10 or later. Install it from {0} (tick \"{1}\") or run: {2}"),
+        ("找不到识别脚本：{0}。请重新安装 Piano Coach。", "The recognition script is missing: {0}. Reinstall Piano Coach."),
+        ("识别已取消。", "Recognition was cancelled."),
+        ("识别脚本用 {1} 运行时停止了（退出代码 {0}）：{2}", "The recognition script stopped (exit code {0}) with \"{1}\": {2}"),
+        ("识别脚本用 {1} 运行时停止了（退出代码 {0}）。", "The recognition script stopped (exit code {0}) with \"{1}\"."),
+        ("找不到文件：{0}", "The file was not found: {0}"),
+        ("Audiveris 只能读取 {0} 文件，不能读取 {1}。", "Audiveris reads {0} files, not {1}."),
+        ("Audiveris 没有在 {0} 秒内完成，已被停止。", "Audiveris did not finish within {0} seconds and was stopped."),
+        ("Audiveris 没有生成 MusicXML：{0}", "Audiveris produced no MusicXML: {0}"),
+        ("Audiveris 无法识别这份曲谱：{0}", "Audiveris could not read the score: {0}"),
+        ("Audiveris 没有安装 OCR 语言，所以不会读取标题、歌词和文字指示（音符不受影响）。", "Audiveris has no OCR language installed, so titles, lyrics and text directions are not read (the notes are not affected)."),
+        ("{1} 行谱表中有 {0} 行没有音符。", "{0} of {1} staves have no notes."),
+        ("Audiveris 没有识别出任何小节。", "Audiveris recognised no measures."),
+        ("没有识别出拍号。", "No time signature was recognised."),
+        ("这一页有 {0} 行谱表，但只识别出 {1} 个小节。", "The page has {0} staves, but only {1} measure(s) were recognised."),
+        ("Audiveris 在这一页找到 {0} 个谱行，但只识别出 {1} 个小节。", "Audiveris found {0} systems on the page, but only {1} measure(s) were recognised."),
+        ("文件是空的。", "The file is empty."),
+        ("文件大于 20 MB。", "The file is larger than 20 MB."),
+        ("这份曲谱超过 {0} 个小节。", "The score has more than {0} measures."),
+        ("这个文件不是 MusicXML（.musicxml、.xml 或 .mxl）。", "The file is not MusicXML (.musicxml, .xml or .mxl)."),
+        ("历史记录文件仍在使用中（可能有另一个 Piano Coach 窗口在用）。", "The history file is still busy (another Piano Coach window may be using it)."),
+        ("认音符的记录仍在使用中（可能有另一个 Piano Coach 窗口在用）。", "The note reading sets are still busy (another Piano Coach window may be using them)."),
+        ("听音弹奏的记录仍在使用中（可能有另一个 Piano Coach 窗口在用）。", "The Play it back sets are still busy (another Piano Coach window may be using them)."),
+        ("音程与和弦的记录仍在使用中（可能有另一个 Piano Coach 窗口在用）。", "The Intervals and chords sets are still busy (another Piano Coach window may be using them)."),
+        ("视奏记录仍在使用中（可能有另一个 Piano Coach 窗口在用）。", "Sight-reading is still busy (another Piano Coach window may be using it)."),
+        ("录音仍在使用中（可能有另一个 Piano Coach 窗口在用）。", "The takes are still busy (another Piano Coach window may be using them)."),
+        ("这次演奏无法存入练习记录，所以它的录音也没有保留：{0}", "The performance could not be saved to the history, so its take is not kept either: {0}"),
+        ("这个文件不是有效的 MusicXML：{0}", "The file is not valid MusicXML: {0}"),
+        ("这份曲谱有 {0} 个小节；Piano Coach 最多打开 {1} 个小节的曲谱。", "The score has {0} measures; Piano Coach opens scores of up to {1}."),
+    ];
 
     /// <summary>The language for a test-mode override ("zh" or "en") or else the UI culture.</summary>
     internal static bool IsChinese(string? languageOverride, CultureInfo uiCulture) => languageOverride switch
@@ -712,6 +794,44 @@ internal static class Strings
 
     /// <summary>The composite format string for <paramref name="key"/> filled with <paramref name="args"/>.</summary>
     public static string Format(string key, params object?[] args) => string.Format(CultureInfo.CurrentCulture, Get(key), args);
+
+    /// <summary>The wording of a lost piano's notice (PianoOut.LossNotice) in the app language.</summary>
+    public static PianoCoach.Input.LossNoticeText LossNotice => new(Get("NLossGone"), Get("NLossDemo"), Get("NLossUnconfirmed"), Get("NLossContinue"));
+
+    /// <summary>A library message (see <see cref="Messages"/>) in the app language; any other text as it is.</summary>
+    public static string Message(string? text) => Message(text, Chinese);
+
+    /// <summary>A library message in Chinese, or <paramref name="text"/> unchanged in English or when no template matches.</summary>
+    internal static string Message(string? text, bool chinese)
+    {
+        if (string.IsNullOrEmpty(text) || !chinese)
+        {
+            return text ?? "";
+        }
+
+        foreach (var (zh, pattern) in MessagePatterns.Value)
+        {
+            var match = pattern.Match(text);
+            if (match.Success)
+            {
+                var holes = new object?[pattern.GetGroupNames().Count(n => n.StartsWith('h'))];
+                for (var n = 0; n < holes.Length; n++)
+                {
+                    holes[n] = match.Groups["h" + n.ToString(CultureInfo.InvariantCulture)].Value;
+                }
+
+                return string.Format(CultureInfo.CurrentCulture, zh, holes);
+            }
+        }
+
+        return text;
+    }
+
+    /// <summary>Each message template as an anchored pattern with one capture per {n}, in hole order.</summary>
+    private static readonly Lazy<(string Zh, Regex Pattern)[]> MessagePatterns = new(() =>
+        Messages.Select(m => (m.Zh, new Regex(
+            "^" + Regex.Replace(Regex.Escape(m.En), @"\\\{(\d+)}", h => $"(?<h{h.Groups[1].Value}>.*?)") + "$",
+            RegexOptions.Singleline | RegexOptions.CultureInvariant))).ToArray());
 
     /// <summary>Data with a Chinese and an English name (levels, tags) in the app language; English when there is no Chinese.</summary>
     public static string Pick(string zh, string en) => Chinese && zh.Length > 0 ? zh : en;

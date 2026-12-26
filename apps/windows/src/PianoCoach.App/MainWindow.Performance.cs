@@ -485,9 +485,9 @@ public sealed partial class MainWindow
 
     /// <summary>"Level 2 · ♩ = 66 · look it over, then Begin", or why it cannot begin.</summary>
     private string SightLine(PerformStage? stage) =>
-        _sightReads.Failed ? "Your sight-reading could not be read."
-        : stage == PerformStage.Reading || _perf?.Sight is not { } excerpt ? "Making a new excerpt…"
-        : $"Level {excerpt.Level} · ♩ = {excerpt.TempoBpm} · look it over, then Begin";
+        _sightReads.Failed ? Strings.Get("NSightUnreadable")
+        : stage == PerformStage.Reading || _perf?.Sight is not { } excerpt ? Strings.Get("NMakingExcerpt")
+        : Strings.Format("NExcerptReady", excerpt.Level, excerpt.TempoBpm);
 
     /// <summary>"Whole piece · both hands · 90 % (♩ = 108)".</summary>
     private string PerformSetupText()
