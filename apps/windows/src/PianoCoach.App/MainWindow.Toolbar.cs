@@ -108,8 +108,7 @@ public sealed partial class MainWindow
 
             var section = SectionCheck.IsChecked == true && !double.IsNaN(FromBox.Value) && !double.IsNaN(ToBox.Value);
             SectionButtonText.Text = section ? Strings.Format("ToolbarSectionRange", (int)FromBox.Value, (int)ToBox.Value) : Strings.Get("WholePiece");
-            var sectionName = section ? Strings.Format("MeasureRange", (int)FromBox.Value, (int)ToBox.Value) : Strings.Get("WholePiece");
-            AutomationProperties.SetName(SectionButton, Strings.Format("ToolbarSection", sectionName));
+            AutomationProperties.SetName(SectionButton, Strings.Format("ToolbarSection", SectionName(ChosenSection())));
 
             var pending = PendingText();
             foreach (var note in new[] { PendingStatus, PendingNote, HandsPending, TempoPending, SectionPending })
@@ -125,6 +124,8 @@ public sealed partial class MainWindow
         {
             _syncingToolbar = false;
         }
+
+        SyncSectionOnScore();
 
         static void SetChecked(RadioButton item, bool on)
         {

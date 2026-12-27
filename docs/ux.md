@@ -83,7 +83,18 @@ are global (A32/W33/AN31).
   B handle to adjust. The section shows as a chip ("第 9–12 小节 ×"); × returns to the whole piece. This works the
   same on the piece page and the practice screen. Mistake hotspots are lightly tinted on the piece page's score. In a
   score with repeats or jumps (R8.10) a tap gives `fromOccurrence` 1 unless the player picks a later time from the
-  measure's menu, and the chip names it ("第 5 小节（第 2 次）" / "m. 5 (time 2)"); a drag follows performance order.
+  measure's menu, and the chip names it ("第 5 小节（第 2 次）" / "m. 5 (time 2)"; a longer section "第 5–8 小节（从第 2
+  次）" / "m. 5–8 (from time 2)"); a drag follows performance order. The measure's menu opens with a right-click, or a
+  press and hold by touch. A handle grabbed and let go on its own measure keeps its time through; moved, it takes the
+  play inside the section, before or at the end it keeps (m. 1–3 from time 2: A moved to m. 2 starts at m. 2's
+  second time).
+  - **Notes and measures.** A click or tap on a notehead (within about one staff space) belongs to the note, for
+    fingering and quick fix; anywhere else in the measure selects the section.
+  - **Touch.** A touch drag scrolls the score. Tap a measure, then tap another to end the section there (tap A, then
+    tap B; the chip says "再点一个小节作为结尾" / "tap another measure to end there"); tap the A or B handle, then tap
+    the measure it moves to. The chip's tooltip explains mouse and touch ("起止把手" / "A/B handles").
+  - **Piece page.** Its preview selects only the measures it shows; the whole score is selectable on the practice
+    screen.
 - **When changes apply.** One rule per setting; the toolbar never changes the note being played. These follow the
   accepted Windows behaviour (M0 #112 R1, `FakePianoE2E.ps1` "settings changed mid-pass never drop the pass") and R11.5,
   R12.6, R13.5, R14.7:
