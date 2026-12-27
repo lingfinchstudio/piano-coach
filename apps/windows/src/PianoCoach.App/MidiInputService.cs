@@ -251,6 +251,24 @@ public sealed class MidiInputService : IDisposable
         if (gatt.IsCompletedSuccessfully)
         {
             Log.Info($"Connect {name}: {GattPath} open{(port.IsCompletedSuccessfully ? $", {PortPath} open too" : "")}");
+            if (link.BleOut is null && port.IsCompletedSuccessfully)
+            {
+                // The piano did not take MIDI over the direct route (an unpaired FP-10 drops it); Windows' out port of the
+                // paired piano may still play the demo on it, and a working route to the piano beats the PC speaker.
+                var (portOut, portProblem) = await OpenPortOutAsync(portId);
+                link.UsbOut = portOut;
+                link.Attempt.EnsureCurrent();
+                var route = DemoOutChoice.Choose(directAccepted: false, windowsPortOpened: portOut is not null);
+                Log.Info($"Connect {name}: demo out {route}: {GattPath} refused ({link.OutProblem}){(portOut is null ? $", {PortPath} out: {portProblem}" : "")}");
+                if (portOut is not null)
+                {
+                    link.OutProblem = null;
+                }
+            }
+            else
+            {
+                Log.Info($"Connect {name}: demo out {DemoOutChoice.Choose(link.BleOut is not null, false)}{(link.OutProblem is { } problem ? $" ({problem})" : "")}");
+            }
             return;
         }
         if (!port.IsCompletedSuccessfully)
@@ -263,6 +281,7 @@ public sealed class MidiInputService : IDisposable
         Log.Info($"Connect {name}: {GattPath} {(gatt.IsFaulted ? $"failed: {gatt.Exception!.GetBaseException().Message}" : "still not open")}; using {PortPath}");
         (link.UsbOut, link.OutProblem) = await OpenPortOutAsync(portId);
         link.Attempt.EnsureCurrent();
+        Log.Info($"Connect {name}: demo out {DemoOutChoice.Choose(false, link.UsbOut is not null)}{(link.OutProblem is { } outProblem ? $" ({outProblem})" : "")}");
     }
 
     /// <summary>
@@ -592,6 +611,8 @@ public sealed class MidiInputService : IDisposable
         link.Attempt.EnsureCurrent();
         link.OutProblem = BleMidiOutCheck.Problem(check.Status == GattCommunicationStatus.Success,
             check.Status != GattCommunicationStatus.Unreachable, check.ProtocolError, paired, check.Status.ToString());
+        Log.Info($"Input {connection}: {GattPath} MIDI out check: {check.Status}{(check.ProtocolError is { } error ? $" (protocol error {error})" : "")}, paired {paired}: "
+            + (link.OutProblem is null ? "the demo can play on the piano over it" : $"not over it: {link.OutProblem}"));
         if (link.OutProblem is null)
         {
             link.BleOut = BlePianoOut.Create(characteristic);

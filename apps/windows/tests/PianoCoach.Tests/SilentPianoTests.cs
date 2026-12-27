@@ -481,7 +481,8 @@ public class SilentPianoTests
         foreach (var chinese in new[] { true, false })
         {
             var body = PianoCoach.App.Strings.Format(chinese, "NDriverHoldsBody", "FP-10", "FP-10 (Bluetooth)");
-            Assert.Contains(chinese ? "蓝牙和其他设备中删除 FP-10" : "Remove FP-10 in Windows Settings > Bluetooth & devices", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "目前占用着 FP-10，在这台电脑上它不传送任何按键" : "currently holds the FP-10 and delivers no notes on this PC", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "蓝牙和其他设备中删除 FP-10 后，本应用就能直接连接它" : "Removing FP-10 in Windows Settings > Bluetooth & devices lets Piano Coach connect to it directly", body, StringComparison.Ordinal);
             Assert.Contains(chinese ? "再次连接“FP-10 (Bluetooth)”" : "connect 'FP-10 (Bluetooth)' here again", body, StringComparison.Ordinal);
             Assert.Contains(chinese ? "不会再次配对" : "won't pair it again", body, StringComparison.Ordinal);
         }
@@ -512,8 +513,14 @@ public class SilentPianoTests
         Assert.Equal([new NoteMessage(NoteKind.On, 64, 80, 0), new NoteMessage(NoteKind.Off, 64, 0, 0)], notes);
     }
 
-    private static TimeSpan Seconds(double s) => TimeSpan.FromSeconds(s);
-    /// <summary>A link with two routes, like a Bluetooth piano read directly and through Windows' MIDI port.</summary>
+    [Theory]
+    [InlineData(true, true, DemoOutRoute.Direct)]
+    [InlineData(false, true, DemoOutRoute.WindowsPort)] // paired FP-10: Windows' BLE out port played the demo (2b612b9)
+    [InlineData(false, false, DemoOutRoute.Pc)] // unpaired FP-10 over the direct route: it drops the writes
+    public void AWorkingRouteToThePianoIsNeverReplacedByThePcSpeaker(bool directAccepted, bool windowsPortOpened, DemoOutRoute expected) =>
+        Assert.Equal(expected, DemoOutChoice.Choose(directAccepted, windowsPortOpened));
+
+    private static TimeSpan Seconds(double s) => TimeSpan.FromSeconds(s);    /// <summary>A link with two routes, like a Bluetooth piano read directly and through Windows' MIDI port.</summary>
     private sealed class RouteLink(InputAttempt attempt) : IDisposable
     {
         public InputAttempt Attempt { get; } = attempt;

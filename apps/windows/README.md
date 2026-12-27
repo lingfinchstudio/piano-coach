@@ -216,7 +216,9 @@ its toggle hides it (≥ 75 %).
   app never pairs the piano and never changes Windows' Bluetooth settings: the FP-10 sends notes to an unpaired PC.
 - **Known limit, demo over Bluetooth:** the FP-10 plays MIDI only from a PC it is paired with (it silently drops other
   writes). The app checks with one acknowledged All Notes Off; when the piano refuses it, the demo plays on the PC and
-  the connection status says why. Over USB the demo plays on the piano as before. (Earlier builds paired the piano on
+  the connection status and the log (`demo out Pc`) say why. While the piano is paired and Windows has its own
+  Bluetooth MIDI OUT port, the demo plays on the piano through that port instead (`demo out WindowsPort`; a working
+  route to the piano is never replaced by the PC, `DemoOutChoice`). Over USB the demo plays on the piano as before. (Earlier builds paired the piano on
   the first connect; a bond lets Windows attach its own Bluetooth MIDI driver, which keeps the piano from the app; see
   below.)
 - **Paired by Windows:** Windows may then show its own "FP-10 (Bluetooth MIDI IN)" port. The list still shows one
@@ -225,9 +227,10 @@ its toggle hides it (≥ 75 %).
   link, and keeps the first that delivers a key (`InputPathSelector`); the log says `first message … using <path>`.
 - **Windows' driver holds the piano (seen on a real FP-10):** while the piano stays paired with Windows, Windows'
   in-box Bluetooth MIDI driver keeps its MIDI service to itself: the app's direct lookup is refused (`AccessDenied`,
-  logged with the status) and Windows' own port, under Windows MIDI Services, delivers no notes. No app-only route
+  logged with the status) and Windows' own input port, under Windows MIDI Services, delivers no notes (a standalone
+  probe on the user's PC, app closed, received nothing in 45 s of playing). No app-only route
   exists while the pairing remains. The app says so right after connecting (`SilentPianoAdvice.DriverHoldsPiano`):
-  remove FP-10 in Windows Settings > Bluetooth & devices (the notice's button only opens that page), then connect
+  the driver currently holds the piano and delivers no notes on this PC; removing FP-10 in Windows Settings > Bluetooth & devices (the notice's button only opens that page) lets the app connect directly: connect
   **FP-10 (Bluetooth)** here again; the app will not pair it again. Windows' port is still tried meanwhile.
 - **Connected but no notes:** if no key played on the piano arrives (controls and the pedal do not count) for 10 s while
   practice takes notes, or you play the on-screen keyboard while it is connected, a notice says so and lists what to
