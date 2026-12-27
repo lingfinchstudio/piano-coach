@@ -35,7 +35,7 @@ public partial class ChromeLanguageTests
     [
         "THIRD-PARTY-NOTICES.TXT", "verovio.dll", "verovio", "README", "LGPL", "GPL", "jsonxx", "pugixml", "midifile", "miniz-cpp",
         "tuning-library", "dirent", "CRC", "SIL OFL", "Direct2D", "SVG", "Alexander Holm", "kHz", "Ogg Vorbis", "WASAPI",
-        "PDMX", "MuseScore.com", "Microsoft", "NuGet",
+        "PDMX", "MuseScore.com", "Microsoft", "NuGet", "Roland Piano App", "FP-10", "iOS",
     ];
 
     /// <summary>XAML attributes that show text.</summary>

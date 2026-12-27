@@ -12,7 +12,14 @@ namespace PianoCoach.App;
 
 public enum MidiDeviceKind { Usb, Bluetooth, Fake, ComputerKeyboard }
 
-public sealed record MidiDeviceEntry(MidiDeviceKind Kind, string Id, string Name, ulong BluetoothAddress = 0)
+/// <summary>
+/// A device in the list. A Bluetooth piano has its address and, once Windows paired it, the MIDI port Windows' own
+/// Bluetooth MIDI driver made for it (<paramref name="WindowsPortId"/>); both routes are opened on connect, the direct
+/// one preferred, and the one that delivers notes first is used (<see cref="InputPathSelector"/>). <paramref name="BluetoothAddress"/> is 0 if only that
+/// port is known.
+/// </summary>
+public sealed record MidiDeviceEntry(MidiDeviceKind Kind, string Id, string Name, ulong BluetoothAddress = 0, string? WindowsPortId = null,
+    bool Paired = false)
 {
     public override string ToString() => $"{Name} ({Kind switch { MidiDeviceKind.Usb => "USB", MidiDeviceKind.Bluetooth => Strings.Get("NBluetooth"), MidiDeviceKind.ComputerKeyboard => "QWERTY", _ => "test" }})";
 }
@@ -30,7 +37,7 @@ public sealed class MidiInputService : IDisposable
     private const int ServiceAttempts = 4;
     private static readonly TimeSpan ServiceRetryDelay = TimeSpan.FromSeconds(1.5);
 
-    private readonly InputConnections<MidiDeviceEntry, Link> _core = new();
+    private readonly InputConnections<MidiDeviceEntry, Link> _core = new() { Diagnostic = line => AppLog.Current.Debug(line) };
 
     /// <summary>A note and the connection it arrived on.</summary>
     public event Action<int, NoteMessage>? NoteReceived
@@ -46,6 +53,13 @@ public sealed class MidiInputService : IDisposable
         remove => _core.PedalReceived -= value;
     }
 
+    /// <summary>A key was played on a connection (the piano is heard), before decoding; also while it is still opening.</summary>
+    public event Action<int>? PlayedNoteReceived
+    {
+        add => _core.PlayedNoteReceived += value;
+        remove => _core.PlayedNoteReceived -= value;
+    }
+
     public event Action<MidiDeviceEntry>? ConnectionLost
     {
         add => _core.ConnectionLost += value;
@@ -56,17 +70,98 @@ public sealed class MidiInputService : IDisposable
 
     public bool IsCurrent(int connection) => _core.IsCurrent(connection);
 
-    public static async Task<IReadOnlyList<MidiDeviceEntry>> FindUsbAsync()
+    /// <summary>The connected device's connection number, or null if none is connected.</summary>
+    public int? ConnectedConnection => _core.ConnectedConnection;
+
+    private const string ContainerProperty = "System.Devices.ContainerId";
+    private const string AepContainerProperty = "System.Devices.Aep.ContainerId";
+    private const string AepAddressProperty = "System.Devices.Aep.DeviceAddress";
+    private const string PortPath = "Windows MIDI port";
+    private const string GattPath = "Bluetooth MIDI service";
+
+    /// <summary>How long Windows may take to open a MIDI port before it is given up (seen hanging on a Bluetooth MIDI port).</summary>
+    private static readonly TimeSpan PortOpenTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>How long a Bluetooth piano's direct route may take once its Windows MIDI port is open; then the port alone is used.</summary>
+    private static readonly TimeSpan GattGrace = TimeSpan.FromSeconds(20);
+
+    private static readonly LogThrottle RawLog = new(TimeSpan.FromSeconds(5));
+
+    private static AppLog Log => AppLog.Current;
+
+    /// <summary>
+    /// Lists the pianos: MIDI ports, paired Bluetooth MIDI devices and a Bluetooth scan of <paramref name="scan"/>, one
+    /// entry per piano (<see cref="PianoPortMerge"/>): a Bluetooth piano Windows also made a MIDI port for is one
+    /// Bluetooth entry, never a "USB" one. A failed Bluetooth scan is returned, with the devices found otherwise.
+    /// </summary>
+    public static async Task<(IReadOnlyList<MidiDeviceEntry> Devices, Exception? ScanError)> FindPianosAsync(TimeSpan scan)
     {
-        var found = await DeviceInformation.FindAllAsync(MidiInPort.GetDeviceSelector());
-        return [.. found.Select(d => new MidiDeviceEntry(MidiDeviceKind.Usb, d.Id, d.Name))];
+        var portsTask = FindPortsAsync();
+        var pairedTask = FindPairedBluetoothAsync();
+        var scannedTask = ScanBluetoothAsync(scan);
+        var ports = await portsTask;
+        var paired = await pairedTask;
+        IReadOnlyList<BlePianoInfo> scanned = [];
+        Exception? scanError = null;
+        try
+        {
+            scanned = await scannedTask;
+        }
+        catch (Exception e) when (e is InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            scanError = e;
+        }
+        var devices = PianoPortMerge.Merge(ports, paired, scanned).Select(p => !p.Bluetooth
+            ? new MidiDeviceEntry(MidiDeviceKind.Usb, p.WindowsPortId!, p.Name)
+            : new MidiDeviceEntry(MidiDeviceKind.Bluetooth,
+                p.Address != 0 ? p.Address.ToString("X12", CultureInfo.InvariantCulture) : p.WindowsPortId!, p.Name, p.Address, p.WindowsPortId, p.Paired)).ToList();
+        Log.Info($"Devices: {ports.Count} MIDI ports ({string.Join("; ", ports.Select(p => $"{p.Name} = {p.Id}, container {p.Container}"))}), "
+            + $"{paired.Count} paired Bluetooth ({string.Join("; ", paired.Select(p => $"{p.Name} {p.Address:X12}, container {p.Container}"))}), "
+            + $"{scanned.Count} scanned ({string.Join("; ", scanned.Select(p => $"{p.Name} {p.Address:X12}"))}) -> "
+            + string.Join("; ", devices.Select(d => $"{d} [{d.BluetoothAddress:X12}{(d.WindowsPortId is null ? "" : ", Windows port")}{(d.Paired ? ", paired" : "")}]")));
+        return (devices, scanError);
+    }
+
+    private static async Task<IReadOnlyList<MidiPortInfo>> FindPortsAsync()
+    {
+        var found = await DeviceInformation.FindAllAsync(MidiInPort.GetDeviceSelector(), [ContainerProperty]);
+        return [.. found.Select(d => new MidiPortInfo(d.Id, d.Name, d.Properties.TryGetValue(ContainerProperty, out var c) && c is Guid g ? g : null))];
+    }
+
+    /// <summary>The Bluetooth LE devices paired with Windows, with their device containers (to recognise their MIDI ports).</summary>
+    private static async Task<IReadOnlyList<BlePianoInfo>> FindPairedBluetoothAsync()
+    {
+        try
+        {
+            var found = await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true),
+                [AepContainerProperty, AepAddressProperty, ContainerProperty]);
+            var paired = new List<BlePianoInfo>();
+            foreach (var d in found)
+            {
+                var text = d.Properties.TryGetValue(AepAddressProperty, out var a) && a is string s ? s : d.Id[^Math.Min(17, d.Id.Length)..];
+                if (!ulong.TryParse(text.Replace(":", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal),
+                    NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var address))
+                {
+                    continue;
+                }
+                Guid? container = d.Properties.TryGetValue(AepContainerProperty, out var c) && c is Guid g ? g
+                    : d.Properties.TryGetValue(ContainerProperty, out var c2) && c2 is Guid g2 ? g2 : null;
+                paired.Add(new BlePianoInfo(address, d.Name, container));
+            }
+            return paired;
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException)
+        {
+            Log.Info($"Paired Bluetooth devices could not be listed: {e.Message}");
+            return [];
+        }
     }
 
     /// <summary>
     /// Scans BLE advertisements for <paramref name="duration"/> and lists devices offering the MIDI service (03B80E5A-…).
     /// Unfiltered on purpose: the name can arrive in a packet without the service UUID (see <see cref="BleScanResults"/>).
     /// </summary>
-    public static async Task<IReadOnlyList<MidiDeviceEntry>> ScanBluetoothAsync(TimeSpan duration)
+    private static async Task<IReadOnlyList<BlePianoInfo>> ScanBluetoothAsync(TimeSpan duration)
     {
         var results = new BleScanResults();
         var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
@@ -81,12 +176,11 @@ public sealed class MidiInputService : IDisposable
         {
             watcher.Stop();
         }
-        var found = new List<MidiDeviceEntry>();
+        var found = new List<BlePianoInfo>();
         foreach (var (address, advertised) in results.MidiDevices())
         {
             var name = advertised ?? await CachedNameAsync(address);
-            found.Add(new MidiDeviceEntry(MidiDeviceKind.Bluetooth, address.ToString("X12", CultureInfo.InvariantCulture),
-                string.IsNullOrEmpty(name) ? Strings.Format("NMidiDeviceAt", address) : name, address));
+            found.Add(new BlePianoInfo(address, string.IsNullOrEmpty(name) ? Strings.Format("NMidiDeviceAt", address) : name));
         }
         return found;
     }
@@ -118,11 +212,77 @@ public sealed class MidiInputService : IDisposable
             MidiDeviceKind.ComputerKeyboard => OpenKeys(link),
             // Off the UI thread: a Windows MIDI or Bluetooth call that blocks (seen with the FP-10's Windows BLE MIDI
             // port) must not freeze the window, and the timeout and Disconnect must still work.
-            MidiDeviceKind.Usb => Task.Run(() => OpenUsbAsync(link)),
+            MidiDeviceKind.Usb => Task.Run(() => OpenPortAsync(link, device.Id, openOut: true)),
+            MidiDeviceKind.Bluetooth when device.BluetoothAddress == 0 => Task.Run(() => OpenPortAsync(link, device.WindowsPortId ?? device.Id, openOut: true)),
+            MidiDeviceKind.Bluetooth when device.WindowsPortId is { } port => Task.Run(() => OpenBothAsync(link, port)),
             _ => Task.Run(() => OpenBluetoothAsync(link)),
         },
         link => link.Fake?.Start(),
         OpenTimeout(device));
+
+    /// <summary>
+    /// Opens both routes of a Bluetooth piano Windows made a MIDI port for: the direct one over its MIDI service and
+    /// Windows' port. Connected once either is open (the port alone if the direct route fails or still waits
+    /// <see cref="GattGrace"/> later); the first to deliver a note is used from then on (<see cref="InputPathSelector"/>).
+    /// The direct route is preferred: it is waited for <see cref="GattGrace"/> even after the port opened. The demo plays
+    /// over the direct route (if the piano takes MIDI from this PC; the app never pairs it), else over the port.
+    /// </summary>
+    private static async Task OpenBothAsync(Link link, string portId)
+    {
+        var gatt = OpenBluetoothAsync(link);
+        var port = OpenPortAsync(link, portId, openOut: false);
+        var gattSettled = gatt.ContinueWith(_ => { }, TaskScheduler.Default);
+        var portSettled = port.ContinueWith(_ => { }, TaskScheduler.Default);
+        await Task.WhenAny(gattSettled, portSettled);
+        if (!gatt.IsCompleted && port.IsCompletedSuccessfully)
+        {
+            await Task.WhenAny(gattSettled, Task.Delay(GattGrace));
+        }
+        else
+        {
+            await portSettled; // bounded by PortOpenTimeout
+        }
+        link.Attempt.EnsureCurrent();
+        var name = link.Device.Name;
+        if (port.IsFaulted)
+        {
+            Log.Info($"Connect {name}: {PortPath} failed: {port.Exception!.GetBaseException().Message}");
+        }
+        if (gatt.IsCompletedSuccessfully)
+        {
+            Log.Info($"Connect {name}: {GattPath} open{(port.IsCompletedSuccessfully ? $", {PortPath} open too" : "")}");
+            if (link.BleOut is null && port.IsCompletedSuccessfully)
+            {
+                // The piano did not take MIDI over the direct route (an unpaired FP-10 drops it); Windows' out port of the
+                // paired piano may still play the demo on it, and a working route to the piano beats the PC speaker.
+                var (portOut, portProblem) = await OpenPortOutAsync(portId);
+                link.UsbOut = portOut;
+                link.Attempt.EnsureCurrent();
+                var route = DemoOutChoice.Choose(directAccepted: false, windowsPortOpened: portOut is not null);
+                Log.Info($"Connect {name}: demo out {route}: {GattPath} refused ({link.OutProblem}){(portOut is null ? $", {PortPath} out: {portProblem}" : "")}");
+                if (portOut is not null)
+                {
+                    link.OutProblem = null;
+                }
+            }
+            else
+            {
+                Log.Info($"Connect {name}: demo out {DemoOutChoice.Choose(link.BleOut is not null, false)}{(link.OutProblem is { } problem ? $" ({problem})" : "")}");
+            }
+            return;
+        }
+        if (!port.IsCompletedSuccessfully)
+        {
+            await gatt; // both failed: the direct route's error says more (or the attempt's time limit ends it)
+            return;
+        }
+        // The direct route goes on opening without the connection waiting for it; it owns what it sets up from now on.
+        _ = LateRoute.Own(gatt, () => link.Attempt.IsCurrent, link.ReleaseBluetooth, line => Log.Info($"Input {link.Attempt.Connection}: {GattPath} {line}"));
+        Log.Info($"Connect {name}: {GattPath} {(gatt.IsFaulted ? $"failed: {gatt.Exception!.GetBaseException().Message}" : "still not open")}; using {PortPath}");
+        (link.UsbOut, link.OutProblem) = await OpenPortOutAsync(portId);
+        link.Attempt.EnsureCurrent();
+        Log.Info($"Connect {name}: demo out {DemoOutChoice.Choose(false, link.UsbOut is not null)}{(link.OutProblem is { } outProblem ? $" ({outProblem})" : "")}");
+    }
 
     /// <summary>
     /// How long opening <paramref name="device"/> may take (looking up the piano, its MIDI service, pairing, turning on
@@ -215,6 +375,12 @@ public sealed class MidiInputService : IDisposable
     /// </summary>
     public string? ConnectedOutProblem => _core.ConnectedLink?.OutProblem;
 
+    /// <summary>Whether the connected Bluetooth piano is bonded to Windows (the app itself never pairs it).</summary>
+    public bool ConnectedPaired => _core.ConnectedLink?.Paired ?? false;
+
+    /// <summary>Why the connected piano's direct Bluetooth route was refused (the GATT status), or null.</summary>
+    public string? ConnectedGattRefusal => _core.ConnectedLink?.GattRefusal;
+
     /// <summary>The connected fake piano, if the current device is one.</summary>
     public FakePiano? ConnectedFakePiano => _core.ConnectedLink?.Fake?.Piano;
 
@@ -253,39 +419,91 @@ public sealed class MidiInputService : IDisposable
         return Task.CompletedTask;
     }
 
-    private static async Task OpenUsbAsync(Link link)
+    /// <summary>
+    /// Opens a Windows MIDI in port (a cabled piano, or the port Windows' Bluetooth MIDI driver made for a Bluetooth one)
+    /// as one route of <paramref name="link"/>; with <paramref name="openOut"/> also the same device's MIDI out.
+    /// </summary>
+    private static async Task OpenPortAsync(Link link, string portId, bool openOut)
     {
         var device = link.Device;
-        link.UsbPort = await MidiInPort.FromIdAsync(device.Id)
-            ?? throw new InvalidOperationException($"Could not open {device.Name}. Another app may be using it.");
+        var opening = MidiInPort.FromIdAsync(portId).AsTask();
+        MidiInPort? opened;
+        try
+        {
+            opened = await opening.WaitAsync(PortOpenTimeout);
+        }
+        catch (TimeoutException)
+        {
+            _ = opening.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                {
+                    t.Result?.Dispose();
+                }
+                _ = t.Exception;
+            }, TaskScheduler.Default);
+            throw new InvalidOperationException(
+                $"Windows did not open the MIDI port of {device.Name} within {PortOpenTimeout.TotalSeconds:0} seconds.");
+        }
+        link.UsbPort = opened ?? throw new InvalidOperationException($"Could not open {device.Name}. Another app may be using it.");
         link.Attempt.EnsureCurrent();
-        link.UsbMessage = (_, a) => link.Attempt.Emit(a.Message.RawData.ToArray());
+        var connection = link.Attempt.Connection;
+        link.UsbMessage = (_, a) =>
+        {
+            var bytes = a.Message.RawData.ToArray();
+            RawLine(connection, PortPath, bytes, bytes.Length > 0 && bytes[0] >= 0xF8);
+            link.Deliver(PortPath, bytes);
+        };
         link.UsbPort.MessageReceived += link.UsbMessage;
+        link.Selector.Opened(PortPath);
         link.UsbWatcher = DeviceInformation.CreateWatcher(MidiInPort.GetDeviceSelector());
         link.UsbAdded = (_, _) => { };
         link.UsbRemoved = (_, u) =>
         {
-            if (u.Id == device.Id)
+            if (u.Id == portId)
             {
-                link.Attempt.Lost();
+                Log.Info($"Input {connection}: {PortPath} of {device.Name} removed");
+                if (link.Selector.Gone(PortPath))
+                {
+                    link.Attempt.Lost();
+                }
             }
         };
-        (link.UsbOut, link.OutProblem) = await OpenUsbOutAsync(device);
-        link.Attempt.EnsureCurrent();
+        if (openOut)
+        {
+            (link.UsbOut, link.OutProblem) = await OpenPortOutAsync(portId);
+            link.Attempt.EnsureCurrent();
+        }
         link.UsbWatcher.Added += link.UsbAdded;
         link.UsbWatcher.Removed += link.UsbRemoved;
         link.UsbWatcher.Start();
     }
 
-    /// <summary>The MIDI out port of the same device as the input <paramref name="device"/> (<see cref="PianoOutSelection"/>).</summary>
-    private static Task<PianoOutResult> OpenUsbOutAsync(MidiDeviceEntry device)
+    /// <summary>
+    /// Stage (a) of the input log: the bytes a device callback handed over, before any decoding or gate. Real-time bytes
+    /// (clock, active sensing) arrive several times a second and are counted rather than each written.
+    /// </summary>
+    private static void RawLine(int connection, string path, byte[] bytes, bool realTime)
     {
-        const string container = "System.Devices.ContainerId";
+        var line = $"Input {connection}: raw {Convert.ToHexString(bytes)} on {path}";
+        if (!realTime)
+        {
+            Log.Debug(line);
+        }
+        else if (RawLog.Next($"{connection}:{path}:real-time", line + " (real-time)") is { } held)
+        {
+            Log.Debug(held);
+        }
+    }
+
+    /// <summary>The MIDI out port of the same device as the input port <paramref name="portId"/> (<see cref="PianoOutSelection"/>).</summary>
+    private static Task<PianoOutResult> OpenPortOutAsync(string portId)
+    {
         static MidiPortInfo Info(DeviceInformation d) =>
-            new(d.Id, d.Name, d.Properties.TryGetValue(container, out var c) && c is Guid g ? g : null);
+            new(d.Id, d.Name, d.Properties.TryGetValue(ContainerProperty, out var c) && c is Guid g ? g : null);
         return PianoOutSelection.OpenAsync(
-            async () => Info(await DeviceInformation.CreateFromIdAsync(device.Id, [container])),
-            async () => [.. (await DeviceInformation.FindAllAsync(MidiOutPort.GetDeviceSelector(), [container])).Select(Info)],
+            async () => Info(await DeviceInformation.CreateFromIdAsync(portId, [ContainerProperty])),
+            async () => [.. (await DeviceInformation.FindAllAsync(MidiOutPort.GetDeviceSelector(), [ContainerProperty])).Select(Info)],
             async port => await MidiOutPort.FromIdAsync(port.Id) is { } opened ? new UsbPianoOut(opened) : null);
     }
 
@@ -298,6 +516,12 @@ public sealed class MidiInputService : IDisposable
         link.BleSession = await GattSession.FromDeviceIdAsync(link.BleDevice.BluetoothDeviceId);
         link.Attempt.EnsureCurrent();
         link.BleSession.MaintainConnection = true;
+        // Input never pairs: the FP-10 sends notes to an unpaired PC, and a bond lets Windows attach its own Bluetooth MIDI
+        // driver, which then holds the piano's MIDI service (seen on the FP-10: the lookup below is denied). An unpaired
+        // FP-10 refuses the demo, which then plays on the PC with the reason shown. Pairing is read from Windows' list of
+        // paired devices (the one discovery uses), or from the device itself.
+        var paired = device.Paired || link.BleDevice.DeviceInformation.Pairing.IsPaired;
+        link.Paired = paired;
 
         // Right after a previous connection to the same piano closes, Windows reconnects in a flapping state for a
         // couple of seconds and reports no services (seen on the FP-10). Retry briefly before giving up.
@@ -308,7 +532,7 @@ public sealed class MidiInputService : IDisposable
             // Every service object handed out is ours to dispose, used or not, whatever happens next.
             foreach (var service in services.Services)
             {
-                link.BleServices.Add(service);
+                link.AddBleService(service);
             }
             link.Attempt.EnsureCurrent();
             if ((services.Status == GattCommunicationStatus.Success && services.Services.Count > 0) || attempt == ServiceAttempts)
@@ -320,31 +544,39 @@ public sealed class MidiInputService : IDisposable
         }
         if (services.Status != GattCommunicationStatus.Success || services.Services.Count == 0)
         {
+            link.GattRefusal = services.Status.ToString();
+            Log.Info($"Input {link.Attempt.Connection}: {GattPath} MIDI service lookup of {device.Name}: {services.Status}, {services.Services.Count} services (paired {paired})");
             throw new InvalidOperationException($"{device.Name} has no MIDI service ({services.Status}).");
         }
         var characteristics = await services.Services[0].GetCharacteristicsForUuidAsync(BleMidiParser.CharacteristicUuid, BluetoothCacheMode.Uncached);
         link.Attempt.EnsureCurrent();
         if (characteristics.Status != GattCommunicationStatus.Success || characteristics.Characteristics.Count == 0)
         {
+            link.GattRefusal = characteristics.Status.ToString();
+            Log.Info($"Input {link.Attempt.Connection}: {GattPath} MIDI I/O characteristic lookup of {device.Name}: {characteristics.Status} (paired {paired})");
             throw new InvalidOperationException($"{device.Name} has no MIDI I/O characteristic ({characteristics.Status}).");
         }
 
         var characteristic = characteristics.Characteristics[0];
-        // The FP-10 drops MIDI from a PC it is not paired with, so pair here ("Just Works", no Windows Settings step).
-        var paired = await PairAsync(link.BleDevice);
-        link.Attempt.EnsureCurrent();
         var parser = new BleMidiParser();
+        var connection = link.Attempt.Connection;
         link.BleCharacteristic = characteristic;
         link.BleValueChanged = (_, a) =>
         {
+            var packet = a.CharacteristicValue.ToArray();
             List<byte[]> messages;
             lock (parser)
             {
-                messages = [.. parser.Feed(a.CharacteristicValue.ToArray())];
+                messages = [.. parser.Feed(packet)];
+            }
+            RawLine(connection, GattPath, packet, messages.Count > 0 && messages.All(m => m.Length > 0 && m[0] >= 0xF8));
+            if (messages.Count == 0)
+            {
+                Log.Debug($"Input {connection}: packet {Convert.ToHexString(packet)} on {GattPath} held no complete message");
             }
             foreach (var message in messages)
             {
-                link.Attempt.Emit(message);
+                link.Deliver(GattPath, message);
             }
         };
         characteristic.ValueChanged += link.BleValueChanged;
@@ -354,11 +586,17 @@ public sealed class MidiInputService : IDisposable
         {
             throw new InvalidOperationException($"{device.Name} refused MIDI notifications ({status}).");
         }
+        link.Selector.Opened(GattPath);
+        Log.Info($"Input {connection}: {GattPath} of {device.Name} notifying (paired {paired})");
         link.BleStatusChanged = (d, _) =>
         {
             if (d.ConnectionStatus == BluetoothConnectionStatus.Disconnected)
             {
-                link.Attempt.Lost();
+                Log.Info($"Input {connection}: {device.Name} disconnected its Bluetooth link");
+                if (link.Selector.Gone(GattPath))
+                {
+                    link.Attempt.Lost();
+                }
             }
         };
         link.BleDevice.ConnectionStatusChanged += link.BleStatusChanged;
@@ -373,38 +611,11 @@ public sealed class MidiInputService : IDisposable
         link.Attempt.EnsureCurrent();
         link.OutProblem = BleMidiOutCheck.Problem(check.Status == GattCommunicationStatus.Success,
             check.Status != GattCommunicationStatus.Unreachable, check.ProtocolError, paired, check.Status.ToString());
+        Log.Info($"Input {connection}: {GattPath} MIDI out check: {check.Status}{(check.ProtocolError is { } error ? $" (protocol error {error})" : "")}, paired {paired}: "
+            + (link.OutProblem is null ? "the demo can play on the piano over it" : $"not over it: {link.OutProblem}"));
         if (link.OutProblem is null)
         {
             link.BleOut = BlePianoOut.Create(characteristic);
-        }
-    }
-
-    /// <summary>Pairs an unpaired piano that offers "Just Works" pairing; true if it is paired afterwards.</summary>
-    private static async Task<bool> PairAsync(BluetoothLEDevice device)
-    {
-        var pairing = device.DeviceInformation.Pairing;
-        if (pairing.IsPaired)
-        {
-            return true;
-        }
-        if (!pairing.CanPair)
-        {
-            return false;
-        }
-        void Confirm(DeviceInformationCustomPairing _, DevicePairingRequestedEventArgs a) => a.Accept();
-        pairing.Custom.PairingRequested += Confirm;
-        try
-        {
-            var result = await pairing.Custom.PairAsync(DevicePairingKinds.ConfirmOnly, DevicePairingProtectionLevel.Encryption);
-            return result.Status is DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired;
-        }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            return false;
-        }
-        finally
-        {
-            pairing.Custom.PairingRequested -= Confirm;
         }
     }
 
@@ -413,10 +624,37 @@ public sealed class MidiInputService : IDisposable
     public void Dispose() => _core.Dispose();
 
     /// <summary>The resources and callbacks of one connection; released together, at most once.</summary>
-    private sealed class Link(MidiDeviceEntry device, InputAttempt attempt) : IDisposable
+    private sealed class Link : IDisposable
     {
-        public MidiDeviceEntry Device { get; } = device;
-        public InputAttempt Attempt { get; } = attempt;
+        private readonly LogThrottle _ignoredLog = new(TimeSpan.FromSeconds(5));
+        private readonly object _resources = new();
+
+        public Link(MidiDeviceEntry device, InputAttempt attempt)
+        {
+            Device = device;
+            Attempt = attempt;
+            Selector.PathChosen += (path, first) => Log.Info(
+                $"Input {attempt.Connection}: first message {Convert.ToHexString(first)} from {device.Name} on {path}; using {path}");
+        }
+
+        public MidiDeviceEntry Device { get; }
+        public InputAttempt Attempt { get; }
+
+        /// <summary>Which of the piano's routes delivers (one route for most devices; two for a Bluetooth piano Windows made a port for).</summary>
+        public InputPathSelector Selector { get; } = new();
+
+        /// <summary>One complete MIDI message from <paramref name="path"/>: passed on if that route is the one used.</summary>
+        public void Deliver(string path, byte[] message)
+        {
+            if (Selector.Offer(path, message))
+            {
+                Attempt.Emit(message);
+            }
+            else if (_ignoredLog.Next(path, $"Input {Attempt.Connection}: ignored {Convert.ToHexString(message)} on {path}: {Selector.Chosen} is used") is { } line)
+            {
+                Log.Debug(line);
+            }
+        }
         public MidiInPort? UsbPort { get; set; }
         public TypedEventHandler<MidiInPort, MidiMessageReceivedEventArgs>? UsbMessage { get; set; }
         public DeviceWatcher? UsbWatcher { get; set; }
@@ -433,6 +671,12 @@ public sealed class MidiInputService : IDisposable
         public PianoOut? UsbOut { get; set; }
         public PianoOut? BleOut { get; set; }
         public string? OutProblem { get; set; }
+
+        /// <summary>The Bluetooth piano was already bonded to Windows when its MIDI service was opened.</summary>
+        public bool Paired { get; set; }
+
+        /// <summary>The status of the direct route's MIDI service or characteristic lookup when it failed (e.g. AccessDenied).</summary>
+        public string? GattRefusal { get; set; }
         public bool FakeRefuses { get; set; }
 
         public PianoOut? Out => FakeRefuses ? null : Fake?.Out ?? UsbOut ?? BleOut;
@@ -442,6 +686,35 @@ public sealed class MidiInputService : IDisposable
         /// finish and set more resources, which the next call releases.
         /// </summary>
         public void Dispose()
+        {
+            lock (_resources)
+            {
+                DisposeLocked();
+            }
+        }
+
+        /// <summary>
+        /// Releases the direct Bluetooth route only (its MIDI out, notifications, service, session and device), leaving
+        /// Windows' port and everything else open: for a route that opened late or failed (<see cref="LateRoute"/>).
+        /// </summary>
+        public void ReleaseBluetooth()
+        {
+            lock (_resources)
+            {
+                ReleaseBluetoothLocked();
+            }
+        }
+
+        /// <summary>Keeps a service object handed out while opening, to be released with the link.</summary>
+        public void AddBleService(GattDeviceService service)
+        {
+            lock (_resources)
+            {
+                BleServices.Add(service);
+            }
+        }
+
+        private void DisposeLocked()
         {
             // First, while the device is still open: release the piano's notes and send All Notes Off.
             UsbOut?.Dispose();
@@ -476,6 +749,13 @@ public sealed class MidiInputService : IDisposable
                 UsbPort.Dispose();
                 UsbPort = null;
             }
+            ReleaseBluetoothLocked();
+        }
+
+        private void ReleaseBluetoothLocked()
+        {
+            BleOut?.Dispose();
+            BleOut = null;
             if (BleCharacteristic is not null && BleValueChanged is not null)
             {
                 BleCharacteristic.ValueChanged -= BleValueChanged;

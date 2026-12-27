@@ -33,6 +33,13 @@ public sealed partial class KeyboardView : UserControl
         IsTabStop = true;
     }
 
+    /// <summary>
+    /// Exposes the keyboard to UI Automation (its bounds and AutomationId), so UI tests can click a key like a user. Keys
+    /// are 52 equal white keys from A0 to C8, with black keys over their boundaries.
+    /// </summary>
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() =>
+        new Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer(this);
+
     /// <summary>Letters of the computer keys that play these pitches (W17), drawn on the keys; empty to remove them.</summary>
     public void SetLabels(IReadOnlyDictionary<int, char> labels)
     {

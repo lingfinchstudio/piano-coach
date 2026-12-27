@@ -26,10 +26,13 @@ public sealed class InputAttempt
     /// <summary>The device of this connection went away.</summary>
     public void Lost() => _lost(Connection);
 
+    /// <summary>Whether this attempt's connection is still the current one (not replaced, disconnected or lost).</summary>
+    public bool IsCurrent => _isCurrent(Connection);
+
     /// <summary>Throws <see cref="OperationCanceledException"/> if the attempt was replaced, e.g. during an await.</summary>
     public void EnsureCurrent()
     {
-        if (!_isCurrent(Connection))
+        if (!IsCurrent)
         {
             throw new OperationCanceledException();
         }
@@ -60,6 +63,21 @@ public sealed class InputConnections<TDevice, TLink> : IDisposable
     /// <summary>A sustain pedal value (0–127) and the connection it arrived on. Raised on the device's thread.</summary>
     public event Action<int, int>? PedalReceived;
 
+    /// <summary>
+    /// A key was played (a Note On with velocity above 0) on the current connection, before the app's own filtering: the
+    /// piano is heard. Controls, the pedal and real-time bytes do not count (a port may send a volume control by itself
+    /// when it opens). Also raised while the connection is still opening. Raised on the device's thread.
+    /// </summary>
+    public event Action<int>? PlayedNoteReceived;
+
+    /// <summary>
+    /// Where diagnostic lines go (written at debug level): every message dropped before decoding and why, at most one
+    /// line per reason every few seconds (<see cref="LogThrottle"/>). Null writes nothing.
+    /// </summary>
+    public Action<string>? Diagnostic { get; set; }
+
+    private readonly LogThrottle _dropLog = new(TimeSpan.FromSeconds(5));
+
     /// <summary>The connected device went away. Raised once, on the device's thread.</summary>
     public event Action<TDevice>? ConnectionLost;
 
@@ -81,6 +99,18 @@ public sealed class InputConnections<TDevice, TLink> : IDisposable
             lock (_lock)
             {
                 return _link;
+            }
+        }
+    }
+
+    /// <summary>The number of the connected device's connection (as passed with its messages), or null if none is connected.</summary>
+    public int? ConnectedConnection
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _link is null ? null : _connection;
             }
         }
     }
@@ -186,13 +216,34 @@ public sealed class InputConnections<TDevice, TLink> : IDisposable
 
     private void Emit(int connection, byte[] message)
     {
-        if (MidiParser.ParseMidi1(message) is { } note && _gate.IsCurrent(connection))
+        if (!_gate.IsCurrent(connection))
+        {
+            Drop(connection, message, "stale", "the connection is no longer the current one");
+            return;
+        }
+        if (InputPathSelector.IsPlayedNote(message))
+        {
+            PlayedNoteReceived?.Invoke(connection);
+        }
+        if (MidiParser.ParseMidi1(message) is { } note)
         {
             NoteReceived?.Invoke(connection, note);
         }
-        else if (MidiParser.ParsePedal(message) is { } pedal && _gate.IsCurrent(connection))
+        else if (MidiParser.ParsePedal(message) is { } pedal)
         {
             PedalReceived?.Invoke(connection, pedal);
+        }
+        else
+        {
+            Drop(connection, message, MidiParser.WhyNotDecoded(message, out var reason), reason);
+        }
+    }
+
+    private void Drop(int connection, byte[] message, string kind, string reason)
+    {
+        if (Diagnostic is { } log && _dropLog.Next($"{connection}:{kind}", $"Input {connection}: ignored {Convert.ToHexString(message)}: {reason}") is { } line)
+        {
+            log(line);
         }
     }
 

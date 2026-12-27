@@ -32,6 +32,33 @@ public static class MidiParser
         };
     }
 
+    /// <summary>The kind of a message that is neither a note nor the sustain pedal, and why it is not used.</summary>
+    public static string WhyNotDecoded(ReadOnlySpan<byte> message, out string reason)
+    {
+        if (message.Length == 0 || (message[0] & 0x80) == 0)
+        {
+            reason = "no status byte (running status must be resolved before this point)";
+            return "no-status";
+        }
+        if (message[0] >= 0xF8)
+        {
+            reason = "system real-time (clock or active sensing)";
+            return "real-time";
+        }
+        if (message[0] >= 0xF0)
+        {
+            reason = "system common or SysEx";
+            return "system";
+        }
+        if ((message[0] & 0xF0) is 0x80 or 0x90 && message.Length < 3)
+        {
+            reason = "a note message cut short";
+            return "short";
+        }
+        reason = "a channel message other than a note or the sustain pedal";
+        return "other";
+    }
+
     /// <summary>The value (0–127) of a MIDI 1.0 sustain pedal message (control change 64), or null for any other message.</summary>
     public static int? ParsePedal(ReadOnlySpan<byte> message) =>
         message.Length >= 3 && (message[0] & 0xF0) == 0xB0 && (message[1] & 0x7F) == 64 ? message[2] & 0x7F : null;

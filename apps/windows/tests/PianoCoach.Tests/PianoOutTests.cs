@@ -11,7 +11,7 @@ public class PianoOutTests
     public void ABluetoothPianoThatRefusesMidiFromAnUnpairedPcIsReported()
     {
         Assert.Null(BleMidiOutCheck.Problem(success: true, reachable: true, protocolError: null, paired: true));
-        Assert.Equal("it only takes MIDI from a paired PC and pairing did not succeed",
+        Assert.Equal("it only takes MIDI from a paired PC, and this app does not pair it (key input works without pairing)",
             BleMidiOutCheck.Problem(success: false, reachable: true, BleMidiOutCheck.InsufficientAuthentication, paired: false));
         Assert.Equal("it refuses MIDI from this PC even though it is paired",
             BleMidiOutCheck.Problem(success: false, reachable: true, BleMidiOutCheck.InsufficientEncryption, paired: true));

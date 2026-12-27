@@ -326,6 +326,30 @@ public sealed record LossNoticeText(string Lost, string DemoStopped, string Unco
 /// <summary>The piano's MIDI out for a connection, or why it has none: absent (<see cref="Problem"/> null) or failed.</summary>
 public sealed record PianoOutResult(PianoOut? Out, string? Problem);
 
+/// <summary>Where a Bluetooth piano's demo plays.</summary>
+public enum DemoOutRoute
+{
+    /// <summary>Written over the app's direct Bluetooth route (the piano acknowledged the check write).</summary>
+    Direct,
+
+    /// <summary>Over the MIDI out port Windows' Bluetooth MIDI driver made for the paired piano (seen working on the FP-10).</summary>
+    WindowsPort,
+
+    /// <summary>No working route to the piano (e.g. the direct route of an unpaired FP-10, which drops writes): on this PC, with the reason shown.</summary>
+    Pc,
+}
+
+/// <summary>
+/// Chooses where a Bluetooth piano's demo plays: a working route to the piano is never replaced by the PC speaker. The
+/// direct route is used if the piano acknowledged its check write; otherwise Windows' out port if it opened; only with
+/// neither does the demo play on the PC.
+/// </summary>
+public static class DemoOutChoice
+{
+    public static DemoOutRoute Choose(bool directAccepted, bool windowsPortOpened) =>
+        directAccepted ? DemoOutRoute.Direct : windowsPortOpened ? DemoOutRoute.WindowsPort : DemoOutRoute.Pc;
+}
+
 /// <summary>Finds and opens the MIDI out port of the same device as a selected MIDI input.</summary>
 public static class PianoOutSelection
 {
