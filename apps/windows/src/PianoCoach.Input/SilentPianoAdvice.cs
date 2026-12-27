@@ -23,12 +23,18 @@ public static class SilentPianoAdvice
     public static SilentPianoCause Cause(bool bluetooth, bool paired, bool windowsMidiPort) =>
         bluetooth && paired && windowsMidiPort ? SilentPianoCause.WindowsDriverMayHoldPiano : SilentPianoCause.Unknown;
 
+    /// <summary>The first suggestion for a silent piano, also counting a refused direct route (<see cref="DriverHoldsPiano"/>).</summary>
+    /// <param name="gattStatus">The direct route's failed lookup status name, or null if it was not refused.</param>
+    public static SilentPianoCause Cause(bool bluetooth, bool paired, bool windowsMidiPort, string? gattStatus) =>
+        bluetooth && DriverHoldsPiano(gattStatus, paired, windowsMidiPort) ? SilentPianoCause.WindowsDriverMayHoldPiano
+            : Cause(bluetooth, paired, windowsMidiPort);
+
     /// <summary>
-    /// Whether to say at connect time, without waiting for silence, that Windows' Bluetooth MIDI driver holds the piano:
-    /// the direct route's MIDI service or characteristic lookup was refused with AccessDenied (seen on a real FP-10 bound
-    /// to the driver), or the piano was Unreachable although it is paired, and Windows has its own MIDI port for it. That
-    /// driver keeps the MIDI service to itself while the pairing remains; removing the piano in Windows Settings (the
-    /// user's step; the app never unpairs) frees it.
+    /// Whether Windows' Bluetooth MIDI driver probably holds the piano's MIDI service: the direct route's service or
+    /// characteristic lookup was refused with AccessDenied (seen on a real FP-10 bound to the driver), or the piano was
+    /// Unreachable although it is paired, and Windows has its own MIDI port for it. Windows' port may still deliver
+    /// notes, so at connect time this only means the direct route is unavailable; the advice to remove the pairing waits
+    /// for silence (<see cref="SilentPianoWatcher"/>). Whether removing it frees the piano is unverified on a real FP-10.
     /// </summary>
     /// <param name="gattStatus">The failed lookup's GattCommunicationStatus name, or null if the lookup succeeded.</param>
     public static bool DriverHoldsPiano(string? gattStatus, bool paired, bool windowsMidiPort) =>

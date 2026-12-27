@@ -283,10 +283,15 @@ public class SilentPianoTests
     {
         foreach (var chinese in new[] { true, false })
         {
-            var body = PianoCoach.App.Strings.Format(chinese, "NPianoSilentDriverBody", "FP-10 (Bluetooth)");
-            Assert.Contains("FP-10 (Bluetooth)", body, StringComparison.Ordinal);
+            var body = PianoCoach.App.Strings.Format(chinese, "NPianoSilentDriverBody", "FP-10 (Bluetooth)", "FP-10");
             Assert.Contains(chinese ? "蓝牙 MIDI 驱动可能" : "Bluetooth MIDI driver may be holding the piano", body, StringComparison.Ordinal);
-            Assert.Contains(chinese ? "设置 > 蓝牙中删除 FP-10" : "remove FP-10 in Windows Settings > Bluetooth, then reconnect here", body, StringComparison.Ordinal);
+            // Unverified on a real FP-10: the step is offered as something to try, never as a promised fix.
+            Assert.Contains(chinese ? "蓝牙和其他设备中删除 FP-10 后，本应用可能就能直接连接它，可以试试"
+                : "Removing FP-10 in Windows Settings > Bluetooth & devices may let Piano Coach connect to it directly; try it", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "再次连接“FP-10 (Bluetooth)”" : "connect 'FP-10 (Bluetooth)' here again", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "不会再次配对" : "won't pair it again", body, StringComparison.Ordinal);
+            Assert.DoesNotContain(chinese ? "不传送任何按键" : "delivers no notes", body, StringComparison.Ordinal);
+            Assert.DoesNotContain(chinese ? "后，本应用就能直接连接" : "lets Piano Coach connect", body, StringComparison.Ordinal);
         }
     }
 
@@ -476,16 +481,59 @@ public class SilentPianoTests
         Assert.Equal(holds, SilentPianoAdvice.DriverHoldsPiano(status, paired, windowsPort));
 
     [Fact]
-    public void TheDriverHoldNoticeGivesTheUsersStepInBothLanguages()
+    public void TheConnectNoticeOnlySaysTheDirectRouteIsUnavailableAndWindowsPortIsTried()
     {
         foreach (var chinese in new[] { true, false })
         {
-            var body = PianoCoach.App.Strings.Format(chinese, "NDriverHoldsBody", "FP-10", "FP-10 (Bluetooth)");
-            Assert.Contains(chinese ? "目前占用着 FP-10，在这台电脑上它不传送任何按键" : "currently holds the FP-10 and delivers no notes on this PC", body, StringComparison.Ordinal);
-            Assert.Contains(chinese ? "蓝牙和其他设备中删除 FP-10 后，本应用就能直接连接它" : "Removing FP-10 in Windows Settings > Bluetooth & devices lets Piano Coach connect to it directly", body, StringComparison.Ordinal);
-            Assert.Contains(chinese ? "再次连接“FP-10 (Bluetooth)”" : "connect 'FP-10 (Bluetooth)' here again", body, StringComparison.Ordinal);
-            Assert.Contains(chinese ? "不会再次配对" : "won't pair it again", body, StringComparison.Ordinal);
+            var title = PianoCoach.App.Strings.Get("NDirectRefused", chinese);
+            var body = PianoCoach.App.Strings.Format(chinese, "NDirectRefusedBody", "FP-10 (Bluetooth)", "AccessDenied");
+            Assert.Contains(chinese ? "正在试用 Windows 的端口" : "trying Windows' port", title, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "拒绝了本应用的直接蓝牙连接（AccessDenied）" : "refused the app's direct Bluetooth route (AccessDenied)", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "收到按键后这条提示会消失" : "this notice closes once a key arrives", body, StringComparison.Ordinal);
+            // Windows' port may still work: no claim that input is dead, and no pairing advice before silence.
+            Assert.DoesNotContain(chinese ? "不传送任何按键" : "delivers no notes", body, StringComparison.Ordinal);
+            Assert.DoesNotContain(chinese ? "删除" : "Remov", body, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void ARefusedDirectRouteWithAWorkingWindowsPortShowsNoNoNotesAdvice()
+    {
+        // Review R4: AccessDenied on the direct route, but Windows' port delivers the player's notes.
+        var watcher = new SilentPianoWatcher(Seconds(10));
+        var cause = SilentPianoAdvice.Cause(bluetooth: true, paired: true, windowsMidiPort: true, gattStatus: "AccessDenied");
+        Assert.Equal(SilentPianoCause.WindowsDriverMayHoldPiano, cause);
+        watcher.Connected(1, Seconds(0), cause, directRouteRefused: true);
+        watcher.TakingNotes(true, Seconds(0));
+        Assert.Equal(PianoInputNotice.DirectRouteRefused, watcher.Notice(Seconds(1))); // connect time: only "trying the port"
+        watcher.Heard(1);
+        for (var s = 1; s <= 60; s += 5)
+        {
+            watcher.OnScreenKey();
+            Assert.Equal(PianoInputNotice.None, watcher.Notice(Seconds(s))); // the port works: no advice, ever
+        }
+    }
+
+    [Fact]
+    public void TheDriverAdviceComesOnlyWithSilenceAndClearsOnAPlayedNote()
+    {
+        var watcher = new SilentPianoWatcher(Seconds(10));
+        watcher.Connected(1, Seconds(0), SilentPianoCause.WindowsDriverMayHoldPiano, directRouteRefused: true);
+        watcher.TakingNotes(true, Seconds(0));
+        Assert.Equal(PianoInputNotice.DirectRouteRefused, watcher.Notice(Seconds(9)));
+        Assert.Equal(PianoInputNotice.SilentDriverMayHoldPiano, watcher.Notice(Seconds(10)));
+        watcher.Heard(1); // the first played note arrives while the advice shows
+        Assert.Equal(PianoInputNotice.None, watcher.Notice(Seconds(11)));
+    }
+
+    [Fact]
+    public void AnAcceptedDirectRouteGivesNoConnectNotice()
+    {
+        var watcher = new SilentPianoWatcher(Seconds(10));
+        watcher.Connected(1, Seconds(0), SilentPianoAdvice.Cause(true, false, false, null), directRouteRefused: false);
+        watcher.TakingNotes(true, Seconds(0));
+        Assert.Equal(PianoInputNotice.None, watcher.Notice(Seconds(5)));
+        Assert.Equal(PianoInputNotice.Silent, watcher.Notice(Seconds(10)));
     }
 
     [Fact]
