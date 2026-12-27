@@ -137,6 +137,146 @@ public class SectionPickerTests
         Assert.Equal(new ScoreSection(5, 9, 1), fur.MoveEnd(new ScoreSection(9, 12), Written("fur-elise", 5)));
     }
 
+    // M0 R1 on #478: a handle that has not moved keeps its time through; a moved one stays inside the span.
+    [Fact]
+    public void AStartHandleOnALaterTimeKeepsItUnlessMovedAndStaysInsideTheSpan()
+    {
+        var picker = Picker("fur-elise");
+        var later = new ScoreSection(1, 3, 2);
+        Assert.Equal("1.2 2.2 3.2", Practised("fur-elise", later));
+        Assert.Equal(later, picker.MoveStart(later, Written("fur-elise", 1)));
+        var moved = picker.MoveStart(later, Written("fur-elise", 2));
+        Assert.Equal(new ScoreSection(2, 3, 2), moved);
+        Assert.Equal("2.2 3.2", Practised("fur-elise", moved!));
+
+        // A section ending in the repeat: A moved to m. 1 starts on the play before the kept end (1.2, not 1.1).
+        var across = new ScoreSection(7, 2, 1);
+        Assert.Equal("7.1 8.1 0.2 1.2 2.2", Practised("fur-elise", across));
+        var start = picker.MoveStart(across, Written("fur-elise", 1));
+        Assert.Equal(new ScoreSection(1, 2, 2), start);
+        Assert.Equal("1.2 2.2", Practised("fur-elise", start!));
+
+        var gesture = new SectionGesture(picker);
+        gesture.Press(later, Written("fur-elise", 1), SectionHandle.Start, shift: false);
+        Assert.Equal(later, gesture.Preview);
+        Assert.Equal(later, gesture.Release());
+        gesture.Press(later, Written("fur-elise", 1), SectionHandle.Start, shift: false);
+        gesture.Move(Written("fur-elise", 2));
+        Assert.Equal(new ScoreSection(2, 3, 2), gesture.Release());
+        // Moved away and back to its own measure: unchanged.
+        gesture.Press(later, Written("fur-elise", 1), SectionHandle.Start, shift: false);
+        gesture.Move(Written("fur-elise", 2));
+        gesture.Move(Written("fur-elise", 1));
+        Assert.Equal(later, gesture.Release());
+    }
+
+    [Fact]
+    public void AnEndHandleOnALaterTimeKeepsItUnlessMovedAndStaysAfterTheStart()
+    {
+        var picker = Picker("fur-elise");
+        var later = new ScoreSection(1, 3, 2);
+        Assert.Equal(later, picker.MoveEnd(later, Written("fur-elise", 3)));
+        var shorter = picker.MoveEnd(later, Written("fur-elise", 2));
+        Assert.Equal(new ScoreSection(1, 2, 2), shorter);
+        Assert.Equal("1.2 2.2", Practised("fur-elise", shorter!));
+        var longer = picker.MoveEnd(later, Written("fur-elise", 5));
+        Assert.Equal(new ScoreSection(1, 5, 2), longer);
+        Assert.Equal("1.2 2.2 3.2 4.2 5.2", Practised("fur-elise", longer!));
+
+        // B moved before the start: the old start's play becomes the end, the new start its play before it.
+        var flipped = picker.MoveEnd(new ScoreSection(3, 5, 2), Written("fur-elise", 2));
+        Assert.Equal(new ScoreSection(2, 3, 2), flipped);
+        Assert.Equal("2.2 3.2", Practised("fur-elise", flipped!));
+
+        var gesture = new SectionGesture(picker);
+        gesture.Press(later, Written("fur-elise", 3), SectionHandle.End, shift: false);
+        Assert.Equal(later, gesture.Release());
+        gesture.Press(later, Written("fur-elise", 3), SectionHandle.End, shift: false);
+        gesture.Move(Written("fur-elise", 2));
+        Assert.Equal(new ScoreSection(1, 2, 2), gesture.Release());
+    }
+
+    [Fact]
+    public void TouchTapsSelectAThenBAndMoveATappedHandle()
+    {
+        var picker = Picker("fur-elise");
+        var taps = new SectionTaps(picker);
+        var m13 = taps.Tap(null, Written("fur-elise", 13), SectionHandle.None);
+        Assert.Equal(new ScoreSection(13, 13, 1), m13);
+        Assert.Equal(SectionTapNext.End, taps.Next(m13));
+        // Near m. 13's own B line the next tap still ends the section (it is not a handle tap yet).
+        var range = taps.Tap(m13, Written("fur-elise", 15), SectionHandle.End);
+        Assert.Equal(new ScoreSection(13, 15, 1), range);
+        Assert.Equal(SectionTapNext.None, taps.Next(range));
+
+        // Tap B, then where it goes.
+        Assert.Null(taps.Tap(range, Written("fur-elise", 15), SectionHandle.End));
+        Assert.Equal(SectionTapNext.MoveEnd, taps.Next(range));
+        var end = taps.Tap(range, Written("fur-elise", 17), SectionHandle.None);
+        Assert.Equal(new ScoreSection(13, 17, 1), end);
+
+        // Tap A, then where it goes; a later time through is kept on its own measure.
+        var later = new ScoreSection(1, 3, 2);
+        Assert.Null(taps.Tap(later, Written("fur-elise", 1), SectionHandle.Start));
+        Assert.Equal(SectionTapNext.MoveStart, taps.Next(later));
+        Assert.Equal(new ScoreSection(2, 3, 2), taps.Tap(later, Written("fur-elise", 2), SectionHandle.None));
+
+        // A tap before the anchored measure starts the section there; a waiting tap ends when the section changes.
+        var nine = taps.Tap(null, Written("fur-elise", 12), SectionHandle.None);
+        Assert.Equal(new ScoreSection(9, 12, 1), taps.Tap(nine, Written("fur-elise", 9), SectionHandle.None));
+        taps.Tap(null, Written("fur-elise", 12), SectionHandle.None);
+        Assert.Equal(SectionTapNext.None, taps.Next(new ScoreSection(4, 4, 1)));
+        Assert.Equal(new ScoreSection(6, 6, 1), taps.Tap(new ScoreSection(4, 4, 1), Written("fur-elise", 6), SectionHandle.None));
+        taps.Reset();
+        Assert.Equal(SectionTapNext.None, taps.Next(new ScoreSection(6, 6, 1)));
+    }
+
+    private static readonly SvgForDirect2D.Page Heads = new(
+        "<svg/>",
+        1000,
+        1400,
+        Heads: [new("n1", 0.20, 0.10), new("n2", 0.20, 0.11), new("n3", 0.40, 0.10)]);
+
+    [Fact]
+    public void ADirectTapOnANoteheadPicksTheNoteAndAwayFromItTheMeasure()
+    {
+        // Drawn 1000 wide (reach 15) and 1400 high.
+        Assert.Equal(15, MeasureHit.NoteReach(1000));
+        Assert.Equal(10, MeasureHit.NoteReach(300));
+        Assert.Equal("n1", MeasureHit.NoteAt(Heads, 0.20, 0.10, 1000, 1400));
+        Assert.Equal("n2", MeasureHit.NoteAt(Heads, 0.20, 0.11, 1000, 1400)); // a chord: the head tapped
+        Assert.Equal("n3", MeasureHit.NoteAt(Heads, 0.41, 0.10, 1000, 1400)); // 10 px off: still on it
+        Assert.Null(MeasureHit.NoteAt(Heads, 0.42, 0.10, 1000, 1400)); // 20 px off: the measure's
+        Assert.Null(MeasureHit.NoteAt(Heads, 0.30, 0.10, 1000, 1400));
+        Assert.Null(MeasureHit.NoteAt(Heads with { Heads = null }, 0.20, 0.10, 1000, 1400));
+    }
+
+    [Fact]
+    public void RealVerovioNoteheadsArePickedByADirectTap()
+    {
+        if (!VerovioTests.Init.Value)
+        {
+            return;
+        }
+
+        using var tk = new VerovioToolkit(Path.Combine(VerovioTests.Dir!, "data"));
+        var page = ScoreDocument.Render(tk, File.ReadAllText(Path.Combine(Dir, "fur-elise.musicxml")), 1000)[0];
+        const double width = 1000;
+        var height = width * page.Height / page.Width;
+        var heads = page.Heads!;
+        Assert.NotEmpty(heads);
+        foreach (var head in heads)
+        {
+            // On the head, or a little off it (a third of the reach): that head, or one drawn on the same spot.
+            foreach (var dx in new[] { 0, MeasureHit.NoteReach(width) / 3 })
+            {
+                var id = MeasureHit.NoteAt(page, head.X + (dx / width), head.Y, width, height);
+                Assert.NotNull(id);
+                var picked = heads.First(h => h.Id == id);
+                Assert.True(dx > 0 || (picked.X == head.X && picked.Y == head.Y), $"{head.Id} picked {id}");
+            }
+        }
+    }
     [Fact]
     public void APickupMeasureCanBeTapped()
     {

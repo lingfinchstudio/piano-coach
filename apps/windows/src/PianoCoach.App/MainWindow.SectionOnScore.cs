@@ -18,6 +18,7 @@ public sealed partial class MainWindow
 {
     private SectionPicker? _sectionPicker;
     private SectionGesture? _sectionGesture;
+    private SectionTaps? _sectionTaps;
     private IReadOnlyList<string> _measureIds = [];
     private readonly Dictionary<string, int> _measureIndexOf = [];
     // The view a gesture in progress started on: the other view's events are ignored until it ends.
@@ -28,6 +29,7 @@ public sealed partial class MainWindow
         foreach (var overlay in new[] { Score.Section, DetailPreview.Section })
         {
             overlay.Pressed += press => OnScorePressed(overlay, press);
+            overlay.Tapped += OnScoreTapped;
             overlay.Moved += id => OnScoreMoved(overlay, id);
             overlay.Released += () => OnScoreReleased(overlay);
             overlay.Cancelled += () => OnScoreCancelled(overlay);
@@ -47,6 +49,7 @@ public sealed partial class MainWindow
         _sectionGesture?.Cancel();
         _sectionPicker = new SectionPicker(score.Timeline.PlayedMeasures());
         _sectionGesture = new SectionGesture(_sectionPicker);
+        _sectionTaps = new SectionTaps(_sectionPicker);
         _measureIds = score.Timeline.MeasureIds;
         _measureIndexOf.Clear();
         for (var i = 0; i < _measureIds.Count; i++)
@@ -78,8 +81,21 @@ public sealed partial class MainWindow
         }
 
         _gestureOn = overlay;
+        _sectionTaps?.Reset();
         gesture.Press(ChosenScoreSection(), index, press.Handle, press.Shift);
         ShowOnScore(gesture.Preview);
+    }
+
+    // A touch tap (a drag scrolls): tap A then tap B, or tap a handle then where it goes (SectionTaps).
+    private void OnScoreTapped(SectionPress press)
+    {
+        if (!SectionEditable || _sectionGesture is { Active: true } || _sectionTaps is not { } taps
+            || !_measureIndexOf.TryGetValue(press.MeasureId, out var index))
+        {
+            return;
+        }
+
+        ApplyScoreSection(taps.Tap(ChosenScoreSection(), index, press.Handle));
     }
 
     private void OnScoreMoved(ScoreSectionOverlay overlay, string id)
@@ -203,5 +219,23 @@ public sealed partial class MainWindow
         ScoreSectionText.Text = SectionChipText.Text = name;
         ScoreSectionChip.Visibility = SectionChip.Visibility = Shown(chosen is not null && _score is not null);
         ScoreSectionClear.IsEnabled = SectionChipClear.IsEnabled = !_selection.Loading;
+
+        // What the next touch tap does, while it waits for one.
+        var next = _sectionTaps?.Next(ChosenScoreSection()) ?? SectionTapNext.None;
+        var hint = next switch
+        {
+            SectionTapNext.End => Strings.Get("SectionTapEnd"),
+            SectionTapNext.MoveStart or SectionTapNext.MoveEnd => Strings.Get("SectionTapMove"),
+            _ => null,
+        };
+        ScoreSectionHint.Text = SectionChipHint.Text = hint ?? "";
+        ScoreSectionHint.Visibility = SectionChipHint.Visibility = Shown(hint is not null);
+        var armed = next switch
+        {
+            SectionTapNext.MoveStart => SectionHandle.Start,
+            SectionTapNext.MoveEnd => SectionHandle.End,
+            _ => SectionHandle.None,
+        };
+        Score.Section.Armed = DetailPreview.Section.Armed = armed;
     }
 }

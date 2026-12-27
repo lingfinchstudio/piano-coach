@@ -84,19 +84,37 @@ public sealed class SectionPicker
             return Tap(index);
         }
 
-        return index >= _plays[span.First].Index ? MoveEnd(current, index) : Drag(index, _plays[span.Last].Index);
+        return index >= _plays[span.First].Index ? MoveEnd(current, index) : MoveStart(current, index);
     }
 
-    /// <summary>The A handle moved to written measure <paramref name="index"/>: the section starts there and keeps its end.</summary>
+    /// <summary>
+    /// The A handle moved to written measure <paramref name="index"/>: the section keeps its end (the same play of it)
+    /// and starts at the earliest play of that measure from which the section still ends there, so inside a repeat it
+    /// takes the play in the span (m. 2 of 1.2–3.2 is 2.2) and before the span it runs through any repeat, as a drag
+    /// does. On its own measure the handle changes nothing, so a later time through
+    /// (<see cref="ScoreSection.FromOccurrence"/>) is kept.
+    /// </summary>
     public ScoreSection? MoveStart(ScoreSection current, int index)
     {
         ArgumentNullException.ThrowIfNull(current);
-        return Span(current) is { } span ? Drag(index, _plays[span.Last].Index) : Tap(index);
+        if (Span(current) is not { } span)
+        {
+            return Tap(index);
+        }
+
+        if (index == _plays[span.First].Index)
+        {
+            return current;
+        }
+
+        var p = StartFor(index, span.Last);
+        return p >= 0 ? Between(p, span.Last) : Drag(index, _plays[span.Last].Index);
     }
 
     /// <summary>
     /// The B handle moved to written measure <paramref name="index"/>: the section keeps its start (and its time through)
-    /// and ends at the first play of that measure after it; a measure before the start becomes the new start.
+    /// and ends at the first play of that measure after it; a measure before the start becomes the new start (as the A
+    /// handle would move there) and the old start's play the end. On its own measure the handle changes nothing.
     /// </summary>
     public ScoreSection? MoveEnd(ScoreSection current, int index)
     {
@@ -106,8 +124,41 @@ public sealed class SectionPicker
             return Tap(index);
         }
 
+        if (index == _plays[span.Last].Index)
+        {
+            return current;
+        }
+
         var q = First(index, span.First);
-        return q >= 0 ? Between(span.First, q) : Drag(index, _plays[span.First].Index);
+        if (q >= 0)
+        {
+            return Between(span.First, q);
+        }
+
+        var p = StartFor(index, span.First);
+        return p >= 0 ? Between(p, span.First) : Drag(index, _plays[span.First].Index);
+    }
+
+    // The earliest play of written measure `index`, at or before play `end`, from which a section ends at that play:
+    // no other play of the end's measure comes between them (a section ends at the first play of its last measure).
+    private int StartFor(int index, int end)
+    {
+        var last = _plays[end].Measure;
+        var earliest = -1;
+        for (var k = end; k >= 0; k--)
+        {
+            if (k < end && _plays[k].Measure == last)
+            {
+                break;
+            }
+
+            if (_plays[k].Index == index)
+            {
+                earliest = k;
+            }
+        }
+
+        return earliest;
     }
 
     /// <summary>
@@ -225,12 +276,8 @@ public sealed class SectionGesture
             return;
         }
 
-        Preview = _handle switch
-        {
-            SectionHandle.Start => _picker.MoveStart(current!, index),
-            SectionHandle.End => _picker.MoveEnd(current!, index),
-            _ => _picker.Tap(index),
-        };
+        // A grabbed handle changes nothing until it moves to another measure (the press may land just outside its own).
+        Preview = _handle == SectionHandle.None ? _picker.Tap(index) : current;
     }
 
     /// <summary>The pointer is over written measure <paramref name="index"/>; returns whether the preview changed.</summary>
@@ -243,8 +290,8 @@ public sealed class SectionGesture
 
         var next = _handle switch
         {
-            SectionHandle.Start when _before is not null => _picker.MoveStart(_before, index),
-            SectionHandle.End when _before is not null => _picker.MoveEnd(_before, index),
+            SectionHandle.Start when _before is not null => _picker.Covered(_before) is { } c && index == c.Start ? _before : _picker.MoveStart(_before, index),
+            SectionHandle.End when _before is not null => _picker.Covered(_before) is { } c && index == c.End ? _before : _picker.MoveEnd(_before, index),
             _ => index == _anchor ? _picker.Tap(index) : _picker.Drag(_anchor, index),
         };
         if (next == Preview)
@@ -271,5 +318,86 @@ public sealed class SectionGesture
         Preview = null;
         _before = null;
         _handle = SectionHandle.None;
+    }
+}
+
+/// <summary>What a touch tap on the score waits for next (docs/ux.md Section: tap A, then tap B).</summary>
+public enum SectionTapNext
+{
+    /// <summary>A tap selects a measure.</summary>
+    None,
+
+    /// <summary>A measure was just tapped: a tap on another measure ends the section there.</summary>
+    End,
+
+    /// <summary>The A handle was tapped: the next tap moves it.</summary>
+    MoveStart,
+
+    /// <summary>The B handle was tapped: the next tap moves it.</summary>
+    MoveEnd,
+}
+
+/// <summary>
+/// Touch taps on the score, where a drag scrolls (docs/ux.md Section): tap a measure to select it, then tap another to end
+/// the section there (tap A, then tap B); tap the A or B handle, then tap a measure to move it. Each waiting state holds
+/// only while the section is still the one it was made for, so a change from anywhere else (the popover, ×, a mouse)
+/// ends it.
+/// </summary>
+public sealed class SectionTaps
+{
+    private readonly SectionPicker _picker;
+    private SectionTapNext _next;
+    private ScoreSection? _for;
+
+    public SectionTaps(SectionPicker picker)
+    {
+        ArgumentNullException.ThrowIfNull(picker);
+        _picker = picker;
+    }
+
+    /// <summary>What the next tap does while the section is <paramref name="current"/>.</summary>
+    public SectionTapNext Next(ScoreSection? current) => current is not null && current == _for ? _next : SectionTapNext.None;
+
+    /// <summary>
+    /// A tap on written measure <paramref name="index"/> (on <paramref name="handle"/> of the section, or none): returns
+    /// the section to apply, or null when the tap only picked up a handle or selects nothing.
+    /// </summary>
+    public ScoreSection? Tap(ScoreSection? current, int index, SectionHandle handle)
+    {
+        var next = Next(current);
+        _next = SectionTapNext.None;
+        _for = null;
+        if (current is not null && handle != SectionHandle.None && next == SectionTapNext.None)
+        {
+            _next = handle == SectionHandle.Start ? SectionTapNext.MoveStart : SectionTapNext.MoveEnd;
+            _for = current;
+            return null;
+        }
+
+        switch (next)
+        {
+            case SectionTapNext.MoveStart:
+                return _picker.MoveStart(current!, index);
+            case SectionTapNext.MoveEnd:
+                return _picker.MoveEnd(current!, index);
+            case SectionTapNext.End when _picker.Covered(current!) is { } c && index != c.Start:
+                return _picker.Extend(current, index);
+        }
+
+        var picked = _picker.Tap(index);
+        if (picked is not null)
+        {
+            _next = SectionTapNext.End;
+            _for = picked;
+        }
+
+        return picked;
+    }
+
+    /// <summary>Forgets a waiting tap (a mouse gesture, another score).</summary>
+    public void Reset()
+    {
+        _next = SectionTapNext.None;
+        _for = null;
     }
 }

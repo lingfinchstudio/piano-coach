@@ -53,6 +53,8 @@ public sealed partial class ScorePreview : UserControl
         _canvas.Draw += OnDraw;
         Section = new ScoreSectionOverlay(_canvas, HitMeasure, MeasureRect, _ => _canvas.Invalidate());
         _canvas.PointerPressed += (_, e) => e.Handled = Section.Press(e);
+        _canvas.Tapped += (_, e) => e.Handled = Section.Tap(e);
+        _canvas.Holding += (_, e) => e.Handled = Section.Hold(e);
         _canvas.CreateResources += (_, _) => _document = null;
         SizeChanged += (_, _) => { UpdateHeight(); _ = LayOutAsync(); };
         Loaded += (_, _) =>

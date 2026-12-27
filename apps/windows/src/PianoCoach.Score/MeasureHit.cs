@@ -47,6 +47,27 @@ public static class MeasureHit
     }
 
     /// <summary>
+    /// The note whose head is under a click or tap at (<paramref name="x"/>, <paramref name="y"/>) (page fractions) on a
+    /// page drawn <paramref name="width"/> by <paramref name="height"/> view pixels: the nearest head within about one
+    /// staff space (1.5% of the drawn width, at least 10). Farther away the point is the measure's, so it selects the
+    /// section (docs/ux.md Section) rather than the note (fingering, quick fix).
+    /// </summary>
+    public static string? NoteAt(SvgForDirect2D.Page page, double x, double y, double width, double height)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        var reach = NoteReach(width);
+        return (page.Heads ?? [])
+            .Select(n => (n.Id, Distance: Math.Sqrt(Math.Pow((n.X - x) * width, 2) + Math.Pow((n.Y - y) * height, 2))))
+            .Where(n => n.Distance <= reach)
+            .OrderBy(n => n.Distance)
+            .Select(n => n.Id)
+            .FirstOrDefault();
+    }
+
+    /// <summary>How near (view pixels) a click must be to a notehead to pick the note, on a page drawn <paramref name="width"/> wide.</summary>
+    public static double NoteReach(double width) => Math.Max(10, 0.015 * width);
+
+    /// <summary>
     /// Which handle of a drawn section a point grabs: within <paramref name="tolerance"/> of the start (A) line at the
     /// left of the first measure or the end (B) line at the right of the last one, the nearer if both. Every value is in
     /// the same units (view pixels); a missing line grabs nothing.

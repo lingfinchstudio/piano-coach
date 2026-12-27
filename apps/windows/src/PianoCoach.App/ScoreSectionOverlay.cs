@@ -1,5 +1,6 @@
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using PianoCoach.Score;
@@ -14,13 +15,14 @@ public sealed record SectionPress(string MeasureId, SectionHandle Handle, bool S
 
 /// <summary>
 /// The section on a drawn score (docs/ux.md Section, UX-2), shared by the practice score and the piece page's preview:
-/// draws the selected measures and the A/B handles, and turns pointer presses, moves and releases on its surface into
-/// measure ids. The owner works out the section (<see cref="SectionGesture"/>) and shows it back with <see cref="Show"/>.
+/// draws the selected measures and the A/B handles, and turns mouse and pen presses, moves and releases, and touch taps
+/// and holds, on its surface into measure ids. A touch press is left to the scroller, so touch still scrolls the score. The owner works out the section (<see cref="SectionGesture"/>) and shows it back with <see cref="Show"/>.
 /// </summary>
 internal sealed class ScoreSectionOverlay
 {
-    // How near (DIPs) a press must be to a handle's line to grab it.
+    // How near (DIPs) a press must be to a handle's line to grab it; a finger gets more room.
     private const double HandleReach = 10;
+    private const double TouchHandleReach = 20;
 
     private static readonly CanvasStrokeStyle RoundEnds = new() { StartCap = CanvasCapStyle.Round, EndCap = CanvasCapStyle.Round };
 
@@ -33,6 +35,7 @@ internal sealed class ScoreSectionOverlay
     private string? _end;
     private bool _active;
     private string? _last;
+    private SectionHandle _armed;
 
     /// <param name="surface">The element the score is drawn on; points are in its coordinates.</param>
     /// <param name="hit">The measure id at a point (the nearest one when asked, during a drag); null for none.</param>
@@ -62,11 +65,28 @@ internal sealed class ScoreSectionOverlay
     /// <summary>The press was lost (for example to scrolling): nothing is applied.</summary>
     public event Action? Cancelled;
 
-    /// <summary>A right-click on a measure (its id and the point), to pick which time through it starts.</summary>
+    /// <summary>A touch tap on a measure or a handle (tap A then tap B; tap a handle then where it goes).</summary>
+    public event Action<SectionPress>? Tapped;
+
+    /// <summary>A right-click or a touch hold on a measure (its id and the point), to pick which time through it starts.</summary>
     public event Action<string, Point>? MenuRequested;
 
     /// <summary>The element the score is drawn on (where a measure's menu opens).</summary>
     public UIElement Surface => _surface;
+
+    /// <summary>The handle a touch tap picked up, drawn heavier until the next tap moves it.</summary>
+    public SectionHandle Armed
+    {
+        get => _armed;
+        set
+        {
+            if (_armed != value)
+            {
+                _armed = value;
+                _invalidate(new[] { _start, _end }.OfType<string>());
+            }
+        }
+    }
 
     /// <summary>The measures drawn as the section.</summary>
     public IReadOnlyCollection<string> Ids => _ids;
@@ -108,24 +128,32 @@ internal sealed class ScoreSectionOverlay
             }
         }
 
-        foreach (var line in new[] { StartLine(), EndLine() })
+        foreach (var (line, handle) in new[] { (StartLine(), SectionHandle.Start), (EndLine(), SectionHandle.End) })
         {
             if (line is { } l)
             {
-                ds.DrawLine((float)l.X, (float)l.Top, (float)l.X, (float)l.Bottom, accent, 3, RoundEnds);
-                ds.FillCircle((float)l.X, (float)l.Top, 5, accent);
+                var armed = handle == _armed;
+                ds.DrawLine((float)l.X, (float)l.Top, (float)l.X, (float)l.Bottom, accent, armed ? 6 : 3, RoundEnds);
+                ds.FillCircle((float)l.X, (float)l.Top, armed ? 8 : 5, accent);
             }
         }
     }
 
     // The handles stand a little above and below the measure they mark.
-    private HandleLine? StartLine() => _start is not null && _rectOf(_start) is { } r ? new HandleLine(r.Left, r.Top - 6, r.Bottom + 4) : null;
+    /// <summary>The A (start) handle's line on the surface, for the view's UI-test state; null without a section.</summary>
+    internal HandleLine? StartLine() => _start is not null && _rectOf(_start) is { } r ? new HandleLine(r.Left, r.Top - 6, r.Bottom + 4) : null;
 
-    private HandleLine? EndLine() => _end is not null && _rectOf(_end) is { } r ? new HandleLine(r.Right, r.Top - 6, r.Bottom + 4) : null;
+    /// <summary>The B (end) handle's line on the surface; null without a section.</summary>
+    internal HandleLine? EndLine() => _end is not null && _rectOf(_end) is { } r ? new HandleLine(r.Right, r.Top - 6, r.Bottom + 4) : null;
 
     /// <summary>Starts a section gesture for a press the view did not take for itself; returns whether it did.</summary>
     public bool Press(PointerRoutedEventArgs e)
     {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
+        {
+            return false; // the scroller may pan; a tap or a hold arrives as its own event
+        }
+
         var point = e.GetCurrentPoint(_surface);
         if (point.Properties.IsRightButtonPressed)
         {
@@ -154,6 +182,43 @@ internal sealed class ScoreSectionOverlay
         _last = id;
         var shift = (e.KeyModifiers & VirtualKeyModifiers.Shift) != 0;
         Pressed?.Invoke(new SectionPress(id, handle, shift));
+        return true;
+    }
+
+    /// <summary>A touch tap the view did not take for itself: the measure or handle tapped; returns whether it was one.</summary>
+    public bool Tap(TappedRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            return false; // mouse and pen select on the press
+        }
+
+        var at = e.GetPosition(_surface);
+        var handle = MeasureHit.HandleAt(at.X, at.Y, StartLine(), EndLine(), TouchHandleReach);
+        if (_hit(at, handle != SectionHandle.None) is not { } id)
+        {
+            return false;
+        }
+
+        Tapped?.Invoke(new SectionPress(id, handle, false));
+        return true;
+    }
+
+    /// <summary>A touch hold on a measure: its menu, as a right-click; returns whether it was one.</summary>
+    public bool Hold(HoldingRoutedEventArgs e)
+    {
+        if (e.HoldingState != HoldingState.Started || e.PointerDeviceType != PointerDeviceType.Touch)
+        {
+            return false;
+        }
+
+        var at = e.GetPosition(_surface);
+        if (_hit(at, false) is not { } id)
+        {
+            return false;
+        }
+
+        MenuRequested?.Invoke(id, at);
         return true;
     }
 

@@ -276,8 +276,11 @@ internal static class Strings
         ["MeasureOneTime"] = ("第 {0} 小节（第 {1} 次）", "m. {0} (time {1})"),
         ["MeasureRangeTime"] = ("第 {0}–{1} 小节（从第 {2} 次）", "m. {0}–{1} (from time {2})"),
         ["ClearSection"] = ("清除片段，练整首", "Clear the section (whole piece)"),
-        ["SectionOnScoreTip"] = ("在乐谱上点按小节选择片段，拖动或按住 Shift 点按扩展，拖动起止把手调整；右键点按反复的小节选择第几次。",
-            "Tap a measure on the score to select it, drag or Shift-tap to extend, drag the A/B handles to adjust; right-click a repeated measure to pick which time."),
+        ["SectionOnScoreTip"] = ("在乐谱上点按小节选择片段，拖动或按住 Shift 点按扩展，拖动起止把手调整；右键点按反复的小节选择第几次。触摸时：先点起始小节再点结尾小节，点起止把手再点目标小节移动它，长按反复的小节选择第几次，拖动滚动乐谱。",
+            "Tap a measure on the score to select it, drag or Shift-tap to extend, drag the A/B handles to adjust; right-click a repeated measure to pick which time. By touch: tap the first measure, then the last; tap a handle, then where it goes; press and hold a repeated measure to pick which time; drag to scroll."),
+        // docs/ux.md Section: what the next touch tap does (tap A, then tap B; tap a handle, then where it goes).
+        ["SectionTapEnd"] = ("再点一个小节作为结尾", "tap another measure to end there"),
+        ["SectionTapMove"] = ("点一个小节移动这个把手", "tap a measure to move this handle"),
         ["SectionTimeItem"] = ("第 {0} 次", "Time {0}"),
         ["WholePiece"] = ("整首", "Whole piece"),
         ["RhythmPercent"] = ("节奏 {0}", "Rhythm {0}"),

@@ -231,7 +231,14 @@ public sealed partial class ScoreView : UserControl
             DropParse();
         };
         _canvas.PointerPressed += OnPointerPressed;
-        Section = new ScoreSectionOverlay(_canvas, HitMeasure, MeasureRect, ids => InvalidateMeasures([.. ids.Select(MeasureOf)]));
+        _canvas.Tapped += OnTapped;
+        // A changed section redraws its measures and tells UI tests where its handles now are.
+        Section = new ScoreSectionOverlay(_canvas, HitMeasure, MeasureRect, ids =>
+        {
+            InvalidateMeasures([.. ids.Select(MeasureOf)]);
+            ShowFollowState();
+        });
+        _canvas.Holding += (_, e) => e.Handled = Section.Hold(e);
         _scroller.SizeChanged += (_, _) => { _scrolls.LayoutStarted(); Relayout(); ShowCurrent(); ScheduleRender(); };
         _scroller.ViewChanged += OnViewChanged;
         SetZoomLimits();
@@ -627,8 +634,8 @@ public sealed partial class ScoreView : UserControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(_scroller, state);
     }
 
-    // For UI tests selecting a section like a user: how many measures the section shows, and the centre of each measure
-    // in view (DIPs from the view's top left) by its number.
+    // For UI tests selecting a section like a user: how many measures the section shows, the middle of its A and B handle
+    // lines, and a clear spot in each measure in view (DIPs from the view's top left) by its number.
     private string SectionState(double view, double height)
     {
         var text = FormattableString.Invariant($"; section {Section.Ids.Count} measures");
@@ -638,6 +645,15 @@ public sealed partial class ScoreView : UserControl
         }
 
         var toView = _canvas.TransformToVisual(_scroller);
+        foreach (var (label, line) in new[] { ("A", Section.StartLine()), ("B", Section.EndLine()) })
+        {
+            if (line is { } l)
+            {
+                var at = toView.TransformPoint(new Windows.Foundation.Point(l.X, (l.Top + l.Bottom) / 2));
+                text += FormattableString.Invariant($"; handle {label}@{Math.Round(at.X)},{Math.Round(at.Y)}");
+            }
+        }
+
         var shown = new List<string>();
         foreach (var (id, (page, _)) in _measureOf.Where(m => m.Key == m.Value.Box.Id))
         {
@@ -744,11 +760,28 @@ public sealed partial class ScoreView : UserControl
 
     private void OnPointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if ((PickNotes && (NotePicking?.Invoke() ?? true) && PickNote(e)) || Section.Press(e))
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch)
+        {
+            return; // a touch press may start a scroll: a tap or a hold arrives as its own event
+        }
+
+        if ((NotesPickable && PickNote(e.GetCurrentPoint(_canvas).Position, e.GetCurrentPoint(this).Position)) || Section.Press(e))
         {
             e.Handled = true;
         }
     }
+
+    // A touch tap: a note's head is the note's; elsewhere it selects the section.
+    private void OnTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        if (e.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch
+            && ((NotesPickable && PickNote(e.GetPosition(_canvas), e.GetPosition(this))) || Section.Tap(e)))
+        {
+            e.Handled = true;
+        }
+    }
+
+    private bool NotesPickable => PickNotes && (NotePicking?.Invoke() ?? true);
 
     /// <summary>
     /// While on (with <see cref="PickNotes"/>), a click near a note picks it rather than selecting a section; null means
@@ -799,9 +832,9 @@ public sealed partial class ScoreView : UserControl
         return new Rect(_left + (m.Box.Left * w), PageTop(m.Page) + (m.Box.Top * h), (m.Box.Right - m.Box.Left) * w, (m.Box.Bottom - m.Box.Top) * h);
     }
 
-    private bool PickNote(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    // A note under a click or tap (on its head, MeasureHit.NoteAt) is offered to the owner (fingering, quick fix).
+    private bool PickNote(Windows.Foundation.Point point, Windows.Foundation.Point inView)
     {
-        var point = e.GetCurrentPoint(_canvas).Position;
         double top = 0;
         for (var i = 0; i < _pages.Count; i++)
         {
@@ -809,16 +842,9 @@ public sealed partial class ScoreView : UserControl
             if (point.Y < top + h || i == _pages.Count - 1)
             {
                 var w = _pages[i].Width * _draw;
-                // Nearest head within about one staff space (1.5% of the page width): on the note, so a click elsewhere in the
-                // measure selects the section (UX-2).
-                var nearest = (_pages[i].Heads ?? [])
-                    .Select(n => (n.Id, Distance: Math.Sqrt(Math.Pow(_left + (n.X * w) - point.X, 2) + Math.Pow(top + (n.Y * h) - point.Y, 2))))
-                    .Where(n => n.Distance <= Math.Max(10, 0.015 * w))
-                    .OrderBy(n => n.Distance)
-                    .FirstOrDefault();
-                if (nearest.Id is { } id)
+                if (w > 0 && h > 0 && MeasureHit.NoteAt(_pages[i], (point.X - _left) / w, (point.Y - top) / h, w, h) is { } id)
                 {
-                    PickedAt = e.GetCurrentPoint(this).Position;
+                    PickedAt = inView;
                     NoteClicked?.Invoke(this, id);
                     return true;
                 }

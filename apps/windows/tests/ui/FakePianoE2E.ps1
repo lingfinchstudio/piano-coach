@@ -123,6 +123,57 @@ public static class PcWin {
     System.Threading.Thread.Sleep(100);
     mouse_event(4 /* LEFTUP */, 0, 0, 0, UIntPtr.Zero);
   }
+  // A real right click at a screen point (physical pixels).
+  public static void RightClickAt(int x, int y) {
+    NeedDesktop();
+    MoveTo(x, y); System.Threading.Thread.Sleep(100);
+    mouse_event(8 /* RIGHTDOWN */, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60);
+    mouse_event(16 /* RIGHTUP */, 0, 0, 0, UIntPtr.Zero);
+  }
+  // Synthetic touch (one finger) through InjectTouchInput, like a hand on a touch screen.
+  public struct TPOINT { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct POINTER_INFO {
+    public int pointerType; public uint pointerId; public uint frameId; public int pointerFlags; public IntPtr sourceDevice; public IntPtr hwndTarget;
+    public TPOINT ptPixelLocation; public TPOINT ptHimetricLocation; public TPOINT ptPixelLocationRaw; public TPOINT ptHimetricLocationRaw;
+    public uint dwTime; public uint historyCount; public int InputData; public uint dwKeyStates; public ulong PerformanceCount; public int ButtonChangeType;
+  }
+  [StructLayout(LayoutKind.Sequential)] public struct POINTER_TOUCH_INFO {
+    public POINTER_INFO pointerInfo; public int touchFlags; public int touchMask; public RECT rcContact; public RECT rcContactRaw; public uint orientation; public uint pressure;
+  }
+  [DllImport("user32.dll", SetLastError = true)] static extern bool InitializeTouchInjection(uint maxCount, uint mode);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool InjectTouchInput(uint count, [In] POINTER_TOUCH_INFO[] contacts);
+  static bool touchReady;
+  // Whether this desktop takes injected touch; the reason when it does not.
+  public static string TouchUnavailable() {
+    if (touchReady) return null;
+    if (InitializeTouchInjection(1, 3 /* TOUCH_FEEDBACK_NONE */)) { touchReady = true; return null; }
+    return "InitializeTouchInjection failed (error " + Marshal.GetLastWin32Error() + ")";
+  }
+  static void Touch(int x, int y, int flags) {
+    var c = new POINTER_TOUCH_INFO();
+    c.pointerInfo.pointerType = 2; // PT_TOUCH
+    c.pointerInfo.pointerFlags = flags;
+    c.pointerInfo.ptPixelLocation = new TPOINT { X = x, Y = y };
+    c.touchMask = 7; // CONTACTAREA | ORIENTATION | PRESSURE
+    c.rcContact = new RECT { L = x - 2, T = y - 2, R = x + 2, B = y + 2 };
+    c.orientation = 90; c.pressure = 32000;
+    if (!InjectTouchInput(1, new[] { c })) throw new InvalidOperationException("InjectTouchInput failed (error " + Marshal.GetLastWin32Error() + ")");
+  }
+  const int Down = 0x10000 | 0x2 | 0x4, Update = 0x20000 | 0x2 | 0x4, Up = 0x40000; // DOWN/UPDATE | INRANGE | INCONTACT; UP
+  // A finger touching at one point and lifting after holdMs (a tap when short, a press and hold when long).
+  public static void TouchAt(int x, int y, int holdMs) {
+    NeedDesktop();
+    Touch(x, y, Down);
+    for (int t = 0; t < holdMs; t += 30) { System.Threading.Thread.Sleep(30); Touch(x, y, Update); }
+    Touch(x, y, Up);
+  }
+  // A finger dragged between screen points in small steps (a pan).
+  public static void TouchDrag(int x1, int y1, int x2, int y2) {
+    NeedDesktop();
+    Touch(x1, y1, Down); System.Threading.Thread.Sleep(30);
+    for (int i = 1; i <= 15; i++) { Touch(x1 + ((x2 - x1) * i / 15), y1 + ((y2 - y1) * i / 15), Update); System.Threading.Thread.Sleep(20); }
+    Touch(x2, y2, Up);
+  }
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int cx, uint flags);
   delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
@@ -280,6 +331,29 @@ function Clear-Section {
     $whole = Wait-Until { Find-Once 'SectionWholeButton' } 10 'Whole piece in the section popover'
     if ($whole.Current.IsEnabled) { $whole.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 300 }
     Close-Popover
+}
+# A screen point (physical pixels) the score view reports in its state, e.g. '\b13@(-?\d+),(-?\d+)' for m. 13's clear spot.
+function Score-At([string]$Pattern, [string]$What) {
+    $at = Wait-Until { $h = (Find 'ScoreScroller').Current.HelpText; if ($h -match $Pattern) { , @([int]$Matches[1], [int]$Matches[2]) } } 15 $What
+    $view = (Find 'ScoreScroller').Current.BoundingRectangle
+    $scale = [PcWin]::GetDpiForWindow([IntPtr]$script:Window.Current.NativeWindowHandle) / 96.0
+    [void][PcWin]::SetForegroundWindow([IntPtr]$script:Window.Current.NativeWindowHandle); Start-Sleep -Milliseconds 200
+    , @([int]($view.X + ($at[0] * $scale)), [int]($view.Y + ($at[1] * $scale)))
+}
+# Waits for the toolbar's Section and the score's chip to name the section $Name; true when they do.
+function Wait-Section([string]$Name, [string]$What) {
+    [bool](Wait-Until { if ((Find 'SectionButton').Current.Name -eq "Section: $Name" -and (Text 'ScoreSectionChip') -eq $Name) { $true } } 15 "$What (section: $((Find 'SectionButton').Current.Name); chip: $(Text 'ScoreSectionChip'))")
+}
+# Clicks Time $N in an open measure menu (a menu item is clicked like a user: its toggle pattern does not raise Click).
+function Pick-Time([int]$N, [string]$What) {
+    # The menu is a popup: in the window's tree, or a window of its own.
+    $item = Wait-Until {
+        $e = Find-Once "SectionTime$N"
+        if (-not $e) { $e = $AE::RootElement.FindFirst('Descendants', (New-Object System.Windows.Automation.AndCondition (New-Object $PC ($AE::ProcessIdProperty, $proc.Id)), (New-Object $PC ($AE::AutomationIdProperty, "SectionTime$N")))) }
+        if ($e -and -not $e.Current.IsOffscreen) { $e }
+    } 10 $What
+    $r = $item.Current.BoundingRectangle
+    [PcWin]::ClickAt([int]($r.X + ($r.Width / 2)), [int]($r.Y + ($r.Height / 2)))
 }
 # Sets the tempo percent with the tempo popover's slider.
 function Set-TempoPercent([int]$Percent) {
@@ -1298,6 +1372,62 @@ try {
     $picked = Wait-Until { if ((Find 'SectionButton').Current.Name -eq 'Section: m. 9–12' -and (Text 'ProgressText') -like '*measure 9, beat 1*') { Text 'ScoreSectionChip' } } 15 "the dragged section m. 9–12 to apply (section: $((Find 'SectionButton').Current.Name); score: $((Find 'ScoreScroller').Current.HelpText))"
     Check ($picked -eq 'm. 9–12') "a drag on the score from m. 9 to m. 12 practises m. 9–12 from its start; the chip reads '$picked'"
     Shot 'ux2-section-dragged' 800
+    # The B handle dragged to m. 13 moves the end only.
+    $b = Score-At 'handle B@(-?\d+),(-?\d+)' 'the B handle in view'
+    $to = Score-At '\b13@(-?\d+),(-?\d+)' 'm. 13 in view'
+    [PcWin]::DragFromTo($b[0], $b[1], $to[0], $to[1])
+    Check (Wait-Section 'm. 9–13' 'the B handle dragged to m. 13') 'dragging the B handle from m. 12 to m. 13 moves the end: m. 9–13'
+    # A right-click on m. 5 (played twice in the repeat) opens its menu; picking the second time selects it (R8.10).
+    $m5 = Score-At '\b5@(-?\d+),(-?\d+)' 'm. 5 in view'
+    [PcWin]::RightClickAt($m5[0], $m5[1])
+    Pick-Time 2 'the right-click menu of m. 5'
+    Check (Wait-Section 'm. 5 (time 2)' 'm. 5''s second time from the right-click menu') 'a right-click on m. 5 offers each time through it; Time 2 selects m. 5 (time 2)'
+    # M0 R1 on #478: a handle grabbed and let go on its own measure keeps the time through; moved, it stays in that pass.
+    $a = Score-At 'handle A@(-?\d+),(-?\d+)' 'the A handle in view'
+    [PcWin]::DragFromTo($a[0], $a[1], $a[0] + [int](6 * $dpi), $a[1])
+    Start-Sleep -Milliseconds 1500
+    Check ((Find 'SectionButton').Current.Name -eq 'Section: m. 5 (time 2)') "the A handle grabbed and let go on m. 5 keeps m. 5 (time 2) ($((Find 'SectionButton').Current.Name))"
+    $b = Score-At 'handle B@(-?\d+),(-?\d+)' 'the B handle in view'
+    $to = Score-At '\b7@(-?\d+),(-?\d+)' 'm. 7 in view'
+    [PcWin]::DragFromTo($b[0], $b[1], $to[0], $to[1])
+    Check (Wait-Section 'm. 5–7 (from time 2)' 'the B handle dragged to m. 7') 'the B handle dragged to m. 7 keeps the start''s second time: m. 5–7 (from time 2)'
+    $a = Score-At 'handle A@(-?\d+),(-?\d+)' 'the A handle in view'
+    $to = Score-At '\b6@(-?\d+),(-?\d+)' 'm. 6 in view'
+    [PcWin]::DragFromTo($a[0], $a[1], $to[0], $to[1])
+    Check (Wait-Section 'm. 6–7 (from time 2)' 'the A handle dragged to m. 6') 'the A handle dragged to m. 6 stays in the second time: m. 6–7 (from time 2)'
+    Shot 'ux2-section-handles' 800
+    # Touch (docs/ux.md Section): tap A then tap B selects; a press and hold opens the measure menu; a drag scrolls.
+    $noTouch = [PcWin]::TouchUnavailable()
+    if ($noTouch) {
+        Write-Host "unverified - touch selection, hold menu and touch scrolling: $noTouch"
+    } else {
+        $m13 = Score-At '\b13@(-?\d+),(-?\d+)' 'm. 13 in view'
+        [PcWin]::TouchAt($m13[0], $m13[1], 40)
+        $hint = Wait-Until { if ((Find 'SectionButton').Current.Name -eq 'Section: m. 13') { Text 'ScoreSectionHint' } } 15 "a touch tap on m. 13 to select it (section: $((Find 'SectionButton').Current.Name))"
+        Check ($hint -eq 'tap another measure to end there') "a touch tap on m. 13 selects it and asks for the end: '$hint'"
+        $m15 = Score-At '\b15@(-?\d+),(-?\d+)' 'm. 15 in view'
+        [PcWin]::TouchAt($m15[0], $m15[1], 40)
+        Check (Wait-Section 'm. 13–15' 'a touch tap on m. 15 to end the section') 'a touch tap on m. 13 then on m. 15 selects m. 13–15'
+        $b = Score-At 'handle B@(-?\d+),(-?\d+)' 'the B handle in view'
+        [PcWin]::TouchAt($b[0], $b[1], 40)
+        $hint = Wait-Until { $h = Text 'ScoreSectionHint'; if ($h) { $h } } 10 'a touch tap on the B handle to pick it up'
+        $m16 = Score-At '\b16@(-?\d+),(-?\d+)' 'm. 16 in view'
+        [PcWin]::TouchAt($m16[0], $m16[1], 40)
+        Check ($hint -eq 'tap a measure to move this handle' -and (Wait-Section 'm. 13–16' 'a touch tap on m. 16 to move B')) "a touch tap on the B handle ('$hint') then on m. 16 moves the end: m. 13–16"
+        $m5 = Score-At '\b5@(-?\d+),(-?\d+)' 'm. 5 in view'
+        [PcWin]::TouchAt($m5[0], $m5[1], 1600)
+        Pick-Time 2 'the touch-hold menu of m. 5'
+        Check (Wait-Section 'm. 5 (time 2)' 'm. 5''s second time from the touch-hold menu') 'a press and hold on m. 5 opens its menu; Time 2 selects m. 5 (time 2)'
+        $before = Scroll-Percent
+        $from = Score-At '\b10@(-?\d+),(-?\d+)' 'm. 10 in view'
+        [PcWin]::TouchDrag($from[0], $from[1], $from[0], $from[1] - [int](250 * $dpi))
+        $scrolled = Wait-Until { $v = Scroll-Percent; if ([math]::Abs($v - $before) -gt 1) { $v } } 10 "a touch drag to scroll the score (from $before%)"
+        Start-Sleep -Milliseconds 800
+        Check ($scrolled -and (Find 'SectionButton').Current.Name -eq 'Section: m. 5 (time 2)') "a touch drag scrolls the score ($before% to $scrolled%) and leaves the section m. 5 (time 2)"
+        Shot 'ux2-section-touch' 500
+        $follow = Find-Once 'FollowButton'
+        if ($follow -and -not $follow.Current.IsOffscreen) { Click 'FollowButton' }
+    }
     Click 'ScoreSectionClear'
     $cleared = Wait-Until { if ((Find 'SectionButton').Current.Name -eq 'Section: Whole piece' -and (Text 'ProgressText') -like '*measure 0, beat 1*') { $true } } 15 'the chip''s × to go back to the whole piece'
     $chipGone = -not (Find-Once 'ScoreSectionChip') -or (Find-Once 'ScoreSectionChip').Current.IsOffscreen

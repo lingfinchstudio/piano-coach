@@ -532,6 +532,8 @@
                         ToolTipService.ToolTip="{local:L Key=SectionOnScoreTip}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <TextBlock x:Name="ScoreSectionText" AutomationProperties.AutomationId="ScoreSectionChip" VerticalAlignment="Center" FontSize="12" />
+                        <TextBlock x:Name="ScoreSectionHint" AutomationProperties.AutomationId="ScoreSectionHint" Visibility="Collapsed" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Button x:Name="ScoreSectionClear" AutomationProperties.AutomationId="ScoreSectionClear" AutomationProperties.Name="{local:L Key=ClearSection}"
                                 ToolTipService.ToolTip="{local:L Key=ClearSection}" Click="OnScoreSectionClear" Padding="6" MinWidth="0" MinHeight="0"
                                 Background="Transparent" BorderThickness="0">
@@ -765,6 +767,8 @@
                                         BorderBrush="{ThemeResource PcLineBrush}" BorderThickness="1" ToolTipService.ToolTip="{local:L Key=SectionOnScoreTip}">
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock x:Name="SectionChipText" AutomationProperties.AutomationId="SectionChip" VerticalAlignment="Center" FontSize="12" />
+                                        <TextBlock x:Name="SectionChipHint" AutomationProperties.AutomationId="SectionChipHint" Visibility="Collapsed" VerticalAlignment="Center"
+                                                   FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <Button x:Name="SectionChipClear" AutomationProperties.AutomationId="SectionChipClear" AutomationProperties.Name="{local:L Key=ClearSection}"
                                                 ToolTipService.ToolTip="{local:L Key=ClearSection}" Click="OnScoreSectionClear" Padding="6" MinWidth="0" MinHeight="0"
                                                 Background="Transparent" BorderThickness="0">
