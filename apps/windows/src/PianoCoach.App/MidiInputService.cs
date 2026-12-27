@@ -18,7 +18,8 @@ public enum MidiDeviceKind { Usb, Bluetooth, Fake, ComputerKeyboard }
 /// one preferred, and the one that delivers notes first is used (<see cref="InputPathSelector"/>). <paramref name="BluetoothAddress"/> is 0 if only that
 /// port is known.
 /// </summary>
-public sealed record MidiDeviceEntry(MidiDeviceKind Kind, string Id, string Name, ulong BluetoothAddress = 0, string? WindowsPortId = null)
+public sealed record MidiDeviceEntry(MidiDeviceKind Kind, string Id, string Name, ulong BluetoothAddress = 0, string? WindowsPortId = null,
+    bool Paired = false)
 {
     public override string ToString() => $"{Name} ({Kind switch { MidiDeviceKind.Usb => "USB", MidiDeviceKind.Bluetooth => Strings.Get("NBluetooth"), MidiDeviceKind.ComputerKeyboard => "QWERTY", _ => "test" }})";
 }
@@ -113,11 +114,11 @@ public sealed class MidiInputService : IDisposable
         var devices = PianoPortMerge.Merge(ports, paired, scanned).Select(p => !p.Bluetooth
             ? new MidiDeviceEntry(MidiDeviceKind.Usb, p.WindowsPortId!, p.Name)
             : new MidiDeviceEntry(MidiDeviceKind.Bluetooth,
-                p.Address != 0 ? p.Address.ToString("X12", CultureInfo.InvariantCulture) : p.WindowsPortId!, p.Name, p.Address, p.WindowsPortId)).ToList();
+                p.Address != 0 ? p.Address.ToString("X12", CultureInfo.InvariantCulture) : p.WindowsPortId!, p.Name, p.Address, p.WindowsPortId, p.Paired)).ToList();
         Log.Info($"Devices: {ports.Count} MIDI ports ({string.Join("; ", ports.Select(p => $"{p.Name} = {p.Id}, container {p.Container}"))}), "
             + $"{paired.Count} paired Bluetooth ({string.Join("; ", paired.Select(p => $"{p.Name} {p.Address:X12}, container {p.Container}"))}), "
             + $"{scanned.Count} scanned ({string.Join("; ", scanned.Select(p => $"{p.Name} {p.Address:X12}"))}) -> "
-            + string.Join("; ", devices.Select(d => $"{d} [{d.BluetoothAddress:X12}{(d.WindowsPortId is null ? "" : ", Windows port")}]")));
+            + string.Join("; ", devices.Select(d => $"{d} [{d.BluetoothAddress:X12}{(d.WindowsPortId is null ? "" : ", Windows port")}{(d.Paired ? ", paired" : "")}]")));
         return (devices, scanError);
     }
 
@@ -358,6 +359,9 @@ public sealed class MidiInputService : IDisposable
     /// <summary>Whether the connected Bluetooth piano is bonded to Windows (the app itself never pairs it).</summary>
     public bool ConnectedPaired => _core.ConnectedLink?.Paired ?? false;
 
+    /// <summary>Why the connected piano's direct Bluetooth route was refused (the GATT status), or null.</summary>
+    public string? ConnectedGattRefusal => _core.ConnectedLink?.GattRefusal;
+
     /// <summary>The connected fake piano, if the current device is one.</summary>
     public FakePiano? ConnectedFakePiano => _core.ConnectedLink?.Fake?.Piano;
 
@@ -493,6 +497,12 @@ public sealed class MidiInputService : IDisposable
         link.BleSession = await GattSession.FromDeviceIdAsync(link.BleDevice.BluetoothDeviceId);
         link.Attempt.EnsureCurrent();
         link.BleSession.MaintainConnection = true;
+        // Input never pairs: the FP-10 sends notes to an unpaired PC, and a bond lets Windows attach its own Bluetooth MIDI
+        // driver, which then holds the piano's MIDI service (seen on the FP-10: the lookup below is denied). An unpaired
+        // FP-10 refuses the demo, which then plays on the PC with the reason shown. Pairing is read from Windows' list of
+        // paired devices (the one discovery uses), or from the device itself.
+        var paired = device.Paired || link.BleDevice.DeviceInformation.Pairing.IsPaired;
+        link.Paired = paired;
 
         // Right after a previous connection to the same piano closes, Windows reconnects in a flapping state for a
         // couple of seconds and reports no services (seen on the FP-10). Retry briefly before giving up.
@@ -515,21 +525,20 @@ public sealed class MidiInputService : IDisposable
         }
         if (services.Status != GattCommunicationStatus.Success || services.Services.Count == 0)
         {
+            link.GattRefusal = services.Status.ToString();
+            Log.Info($"Input {link.Attempt.Connection}: {GattPath} MIDI service lookup of {device.Name}: {services.Status}, {services.Services.Count} services (paired {paired})");
             throw new InvalidOperationException($"{device.Name} has no MIDI service ({services.Status}).");
         }
         var characteristics = await services.Services[0].GetCharacteristicsForUuidAsync(BleMidiParser.CharacteristicUuid, BluetoothCacheMode.Uncached);
         link.Attempt.EnsureCurrent();
         if (characteristics.Status != GattCommunicationStatus.Success || characteristics.Characteristics.Count == 0)
         {
+            link.GattRefusal = characteristics.Status.ToString();
+            Log.Info($"Input {link.Attempt.Connection}: {GattPath} MIDI I/O characteristic lookup of {device.Name}: {characteristics.Status} (paired {paired})");
             throw new InvalidOperationException($"{device.Name} has no MIDI I/O characteristic ({characteristics.Status}).");
         }
 
         var characteristic = characteristics.Characteristics[0];
-        // Input never pairs: the FP-10 sends notes to an unpaired PC, and a bond can bring in Windows' own Bluetooth MIDI
-        // driver (suspected of holding the piano's notes; see SilentPianoAdvice). An unpaired FP-10 refuses the demo,
-        // which then plays on the PC with the reason shown.
-        var paired = link.BleDevice.DeviceInformation.Pairing.IsPaired;
-        link.Paired = paired;
         var parser = new BleMidiParser();
         var connection = link.Attempt.Connection;
         link.BleCharacteristic = characteristic;
@@ -644,6 +653,9 @@ public sealed class MidiInputService : IDisposable
 
         /// <summary>The Bluetooth piano was already bonded to Windows when its MIDI service was opened.</summary>
         public bool Paired { get; set; }
+
+        /// <summary>The status of the direct route's MIDI service or characteristic lookup when it failed (e.g. AccessDenied).</summary>
+        public string? GattRefusal { get; set; }
         public bool FakeRefuses { get; set; }
 
         public PianoOut? Out => FakeRefuses ? null : Fake?.Out ?? UsbOut ?? BleOut;

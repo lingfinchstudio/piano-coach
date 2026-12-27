@@ -22,4 +22,15 @@ public static class SilentPianoAdvice
     /// <param name="windowsMidiPort">Windows has its own Bluetooth MIDI port for this piano (<see cref="PianoPortMerge"/>).</param>
     public static SilentPianoCause Cause(bool bluetooth, bool paired, bool windowsMidiPort) =>
         bluetooth && paired && windowsMidiPort ? SilentPianoCause.WindowsDriverMayHoldPiano : SilentPianoCause.Unknown;
+
+    /// <summary>
+    /// Whether to say at connect time, without waiting for silence, that Windows' Bluetooth MIDI driver holds the piano:
+    /// the direct route's MIDI service or characteristic lookup was refused with AccessDenied (seen on a real FP-10 bound
+    /// to the driver), or the piano was Unreachable although it is paired, and Windows has its own MIDI port for it. That
+    /// driver keeps the MIDI service to itself while the pairing remains; removing the piano in Windows Settings (the
+    /// user's step; the app never unpairs) frees it.
+    /// </summary>
+    /// <param name="gattStatus">The failed lookup's GattCommunicationStatus name, or null if the lookup succeeded.</param>
+    public static bool DriverHoldsPiano(string? gattStatus, bool paired, bool windowsMidiPort) =>
+        windowsMidiPort && (gattStatus == "AccessDenied" || (gattStatus == "Unreachable" && paired));
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using PianoCoach.Input;
 
@@ -70,6 +71,33 @@ public sealed partial class MainWindow
         UpdateSilentHint();
     }
 
+    /// <summary>
+    /// Right after a Bluetooth piano connected through Windows' port because its direct route was refused while Windows'
+    /// Bluetooth MIDI driver holds it (<see cref="SilentPianoAdvice.DriverHoldsPiano"/>): says so at once, with the user's
+    /// step and a button that only opens Windows' Bluetooth settings. The app never unpairs or changes pairing itself.
+    /// </summary>
+    private void ShowDriverHoldIfRefused(MidiDeviceEntry device)
+    {
+        var refusal = _input.ConnectedGattRefusal;
+        var paired = device.Paired || _input.ConnectedPaired;
+        var windowsPort = device.WindowsPortId is not null;
+        if (device.Kind != MidiDeviceKind.Bluetooth || !SilentPianoAdvice.DriverHoldsPiano(refusal, paired, windowsPort))
+        {
+            return;
+        }
+        _log.Info($"Driver hold: the direct route to {device} was refused ({refusal}, paired {paired}) and Windows has its own MIDI port for it; "
+            + "asked the player to remove it in Settings > Bluetooth & devices and connect again (Windows' port is used meanwhile)");
+        Show(InfoBarSeverity.Warning, Strings.Get("NDriverHolds"), Strings.Format("NDriverHoldsBody", device.Name, device));
+        var open = new Button { Content = Strings.Get("OpenBluetoothSettings") };
+        AutomationProperties.SetAutomationId(open, "NoticeBluetoothSettings");
+        open.Click += (_, _) => _log.Guard("Open Bluetooth settings", () =>
+        {
+            _log.Info("Opening Windows Settings > Bluetooth & devices (ms-settings:bluetooth)");
+            _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:bluetooth"));
+        }, ReportFailure);
+        Notice.ActionButton = open;
+    }
+
     private void UpdateSilentHint()
     {
         var now = _silenceClock.Elapsed;
@@ -80,8 +108,12 @@ public sealed partial class MainWindow
         {
             _silenceShown = true;
             var device = _connectedDevice;
-            var cause = SilentPianoAdvice.Cause(device?.Kind == MidiDeviceKind.Bluetooth, _input.ConnectedPaired, device?.WindowsPortId is not null);
-            _log.Info($"Hint shown: {device} is connected but no key signal has arrived (paired {_input.ConnectedPaired}, Windows port {device?.WindowsPortId is not null}, first suggestion {cause})");
+            var paired = device?.Paired == true || _input.ConnectedPaired;
+            var windowsPort = device?.WindowsPortId is not null;
+            var refusal = _input.ConnectedGattRefusal;
+            var cause = SilentPianoAdvice.DriverHoldsPiano(refusal, paired, windowsPort) ? SilentPianoCause.WindowsDriverMayHoldPiano
+                : SilentPianoAdvice.Cause(device?.Kind == MidiDeviceKind.Bluetooth, paired, windowsPort);
+            _log.Info($"Hint shown: {device} is connected but no key signal has arrived (paired {paired}, Windows port {windowsPort}, direct route {refusal ?? "not refused"}, first suggestion {cause})");
             var body = cause == SilentPianoCause.WindowsDriverMayHoldPiano ? "NPianoSilentDriverBody" : "NPianoSilentBody";
             Show(InfoBarSeverity.Warning, title, Strings.Format(body, device));
         }

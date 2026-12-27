@@ -168,7 +168,7 @@ public class SilentPianoTests
 
         Assert.Equal(2, list.Count);
         Assert.Equal(new PianoListing("Digital Piano", false, 0, ports[1].Id), list[0]);
-        Assert.Equal(new PianoListing("FP-10", true, Fp10, ports[0].Id), list[1]);
+        Assert.Equal(new PianoListing("FP-10", true, Fp10, ports[0].Id, Paired: true), list[1]);
     }
 
     [Fact]
@@ -442,8 +442,77 @@ public class SilentPianoTests
         Assert.Contains(lines, l => l.Contains("releasing it failed", StringComparison.Ordinal));
     }
 
-    private static TimeSpan Seconds(double s) => TimeSpan.FromSeconds(s);
+    // ---- Real FP-10 log 2026-12-26 17:27: paired, Windows port, direct lookup AccessDenied ----
 
+    [Fact]
+    public void APianoInWindowsPairedListIsReportedPairedByAddressOrContainer()
+    {
+        var port = new MidiPortInfo(@"\\?\SWD#MMDEVAPI#MIDII_8A2D7C11.BLE10#{6dc23320}", "FP-10 (Bluetooth MIDI IN)", Fp10Container);
+        // As in the log: the paired FP-10 is found by its container, and not in the scan (a bound piano may not advertise).
+        Assert.True(PianoPortMerge.Merge([port], [new BlePianoInfo(Fp10, "FP-10", Fp10Container)], []).Single().Paired);
+        // By address, when the paired entry carries no container.
+        Assert.True(PianoPortMerge.Merge([], [new BlePianoInfo(Fp10, "FP-10")], [new BlePianoInfo(Fp10, "FP-10")]).Single().Paired);
+        Assert.False(PianoPortMerge.Merge([], [], [new BlePianoInfo(Fp10, "FP-10")]).Single().Paired);
+    }
+
+    [Fact]
+    public void ThePairedPianoWithAWindowsPortFromTheLogGetsTheDriverSuggestion()
+    {
+        var port = new MidiPortInfo(@"\\?\SWD#MMDEVAPI#MIDII_8A2D7C11.BLE10#{6dc23320}", "FP-10 (Bluetooth MIDI IN)", Fp10Container);
+        var listing = PianoPortMerge.Merge([port], [new BlePianoInfo(Fp10, "FP-10", Fp10Container)], []).Single();
+        Assert.Equal(SilentPianoCause.WindowsDriverMayHoldPiano,
+            SilentPianoAdvice.Cause(listing.Bluetooth, listing.Paired, listing.WindowsPortId is not null));
+    }
+
+    [Theory]
+    [InlineData("AccessDenied", true, true, true)] // the real FP-10: the lookup is denied while Windows' driver holds it
+    [InlineData("AccessDenied", false, true, true)] // denied even if the pairing was not seen
+    [InlineData("Unreachable", true, true, true)]
+    [InlineData("Unreachable", false, true, false)] // unpaired and out of reach: just out of reach
+    [InlineData("AccessDenied", true, false, false)] // no Windows port: not the driver
+    [InlineData("ProtocolError", true, true, false)]
+    [InlineData(null, true, true, false)] // the lookup succeeded
+    public void ADeniedDirectRouteWithAWindowsPortMeansTheDriverHoldsThePiano(string? status, bool paired, bool windowsPort, bool holds) =>
+        Assert.Equal(holds, SilentPianoAdvice.DriverHoldsPiano(status, paired, windowsPort));
+
+    [Fact]
+    public void TheDriverHoldNoticeGivesTheUsersStepInBothLanguages()
+    {
+        foreach (var chinese in new[] { true, false })
+        {
+            var body = PianoCoach.App.Strings.Format(chinese, "NDriverHoldsBody", "FP-10", "FP-10 (Bluetooth)");
+            Assert.Contains(chinese ? "蓝牙和其他设备中删除 FP-10" : "Remove FP-10 in Windows Settings > Bluetooth & devices", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "再次连接“FP-10 (Bluetooth)”" : "connect 'FP-10 (Bluetooth)' here again", body, StringComparison.Ordinal);
+            Assert.Contains(chinese ? "不会再次配对" : "won't pair it again", body, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task AnUnpairedDirectRouteDeliversNotesFromItsNotificationsToThePractice()
+    {
+        // The direct route without any pairing: notification packets -> BLE-MIDI parser -> route choice -> decoded notes.
+        using var input = new InputConnections<string, RouteLink>();
+        var notes = new List<NoteMessage>();
+        input.NoteReceived += (_, n) => notes.Add(n);
+        RouteLink? link = null;
+        Assert.True(await input.ConnectAsync("FP-10 (Bluetooth)", a => link = new RouteLink(a), l =>
+        {
+            l.Selector.Opened("gatt");
+            return Task.CompletedTask;
+        }));
+        var parser = new BleMidiParser();
+        foreach (var packet in new byte[][] { [0x80, 0x80, 0xFE], [0x80, 0x81, 0x90, 64, 80], [0x80, 0x82, 0x80, 64, 0] })
+        {
+            foreach (var message in parser.Feed(packet))
+            {
+                link!.Deliver("gatt", message);
+            }
+        }
+        Assert.Equal("gatt", link!.Selector.Chosen);
+        Assert.Equal([new NoteMessage(NoteKind.On, 64, 80, 0), new NoteMessage(NoteKind.Off, 64, 0, 0)], notes);
+    }
+
+    private static TimeSpan Seconds(double s) => TimeSpan.FromSeconds(s);
     /// <summary>A link with two routes, like a Bluetooth piano read directly and through Windows' MIDI port.</summary>
     private sealed class RouteLink(InputAttempt attempt) : IDisposable
     {

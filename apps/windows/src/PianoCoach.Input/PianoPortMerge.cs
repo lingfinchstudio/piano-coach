@@ -9,9 +9,10 @@ public sealed record BlePianoInfo(ulong Address, string Name, Guid? Container = 
 /// <summary>
 /// One piano in the device list. A Bluetooth piano may carry the MIDI port Windows' own Bluetooth MIDI driver made for
 /// it (<see cref="WindowsPortId"/>) besides its address; <see cref="Address"/> is 0 if only that port is known. A
-/// cabled (USB) piano has only its port.
+/// cabled (USB) piano has only its port. <see cref="Paired"/>: the Bluetooth piano is in Windows' list of paired devices
+/// (matched by address, or its port by device container).
 /// </summary>
-public sealed record PianoListing(string Name, bool Bluetooth, ulong Address, string? WindowsPortId);
+public sealed record PianoListing(string Name, bool Bluetooth, ulong Address, string? WindowsPortId, bool Paired = false);
 
 /// <summary>
 /// Builds the device list with one entry per piano. Once Windows pairs a Bluetooth MIDI piano, its Bluetooth MIDI driver
@@ -47,13 +48,14 @@ public static partial class PianoPortMerge
                 continue;
             }
             var shown = scanned.FirstOrDefault(s => address != 0 && s.Address == address)?.Name ?? name;
-            bluetooth.Add(new PianoListing(shown, true, address, port.Id));
+            var isPaired = (address != 0 && paired.Any(p => p.Address == address)) || (port.Container is { } c && paired.Any(p => p.Container == c));
+            bluetooth.Add(new PianoListing(shown, true, address, port.Id, isPaired));
         }
         foreach (var device in scanned)
         {
             if (!bluetooth.Any(b => b.Address == device.Address))
             {
-                bluetooth.Add(new PianoListing(device.Name, true, device.Address, null));
+                bluetooth.Add(new PianoListing(device.Name, true, device.Address, null, paired.Any(p => p.Address == device.Address)));
             }
         }
         return [.. cabled, .. bluetooth];

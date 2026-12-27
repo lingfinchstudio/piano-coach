@@ -1937,6 +1937,7 @@ public sealed partial class MainWindow : Window
             MidiActivity.Text = Strings.Get(device.Kind == MidiDeviceKind.ComputerKeyboard ? "WaitingLetterKey" : "WaitingPianoKey");
             Notice.IsOpen = false;
             WatchForSilence(device);
+            ShowDriverHoldIfRefused(device);
         }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or TimeoutException)
         {
