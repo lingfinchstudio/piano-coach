@@ -23,14 +23,19 @@ public sealed partial class MainWindow
         _silenceTimer = DispatcherQueue.CreateTimer();
         _silenceTimer.Interval = TimeSpan.FromSeconds(1);
         _silenceTimer.Tick += (_, _) => _log.Guard("Silent piano check", UpdateSilentHint, ReportFailure);
-        _input.ChannelMessageReceived += connection =>
+        _input.PlayedNoteReceived += connection =>
         {
-            // Once per connection: the watcher only needs to know the piano was heard at all.
+            // Once per connection: the watcher only needs to know the piano was heard at all. Notes can arrive while
+            // the connection is still opening; the watcher keeps them for when it is reported connected.
             if (_input.IsCurrent(connection) && Interlocked.Exchange(ref _heardConnection, connection) != connection)
             {
                 OnUi("Piano heard", () =>
                 {
-                    _silence.Heard();
+                    if (!_input.IsCurrent(connection))
+                    {
+                        return; // replaced, disconnected or lost while this waited for the UI thread
+                    }
+                    _silence.Heard(connection);
                     UpdateSilentHint();
                 });
             }
@@ -40,9 +45,9 @@ public sealed partial class MainWindow
     /// <summary>A device was connected: a piano (not the computer keyboard or a test piano) is watched for silence.</summary>
     private void WatchForSilence(MidiDeviceEntry device)
     {
-        if (device.Kind is MidiDeviceKind.Usb or MidiDeviceKind.Bluetooth)
+        if (device.Kind is MidiDeviceKind.Usb or MidiDeviceKind.Bluetooth && _input.ConnectedConnection is { } connection)
         {
-            _silence.Connected(_silenceClock.Elapsed);
+            _silence.Connected(connection, _silenceClock.Elapsed);
             _silenceTimer.Start();
         }
         else

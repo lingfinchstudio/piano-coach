@@ -95,7 +95,7 @@ public class SilentPianoTests
         var notes = new List<NoteMessage>();
         var heard = 0;
         input.NoteReceived += (_, n) => notes.Add(n);
-        input.ChannelMessageReceived += _ => heard++;
+        input.PlayedNoteReceived += _ => heard++;
         RouteLink? link = null;
         Assert.True(await input.ConnectAsync("FP-10 (Bluetooth)", a => link = new RouteLink(a), l =>
         {
@@ -111,7 +111,7 @@ public class SilentPianoTests
         link.Deliver("port", [0x90, 64, 0]);
 
         Assert.Equal([new NoteMessage(NoteKind.On, 64, 80, 0), new NoteMessage(NoteKind.Off, 64, 0, 0)], notes);
-        Assert.Equal(2, heard);
+        Assert.Equal(1, heard); // the key press; its release is not a played note
     }
 
     // ---- Drop diagnostics ----
@@ -210,12 +210,12 @@ public class SilentPianoTests
     public void AConnectedPianoThatSendsNothingForTenSecondsOfPracticeGetsTheHint()
     {
         var watcher = new SilentPianoWatcher();
-        watcher.Connected(Seconds(0));
+        watcher.Connected(1, Seconds(0));
         Assert.False(watcher.Silent(Seconds(60))); // not practising: no hint
         watcher.TakingNotes(true, Seconds(60));
         Assert.False(watcher.Silent(Seconds(69)));
         Assert.True(watcher.Silent(Seconds(70)));
-        watcher.Heard();
+        watcher.Heard(1);
         Assert.False(watcher.Silent(Seconds(71))); // the piano spoke: the hint goes
     }
 
@@ -223,7 +223,7 @@ public class SilentPianoTests
     public void PausesAndDemosRestartTheWait()
     {
         var watcher = new SilentPianoWatcher();
-        watcher.Connected(Seconds(0));
+        watcher.Connected(1, Seconds(0));
         watcher.TakingNotes(true, Seconds(0));
         watcher.TakingNotes(false, Seconds(8)); // a demo
         Assert.False(watcher.Silent(Seconds(30)));
@@ -238,7 +238,7 @@ public class SilentPianoTests
         var watcher = new SilentPianoWatcher();
         watcher.OnScreenKey(); // no piano: nothing to explain
         Assert.False(watcher.Silent(Seconds(1)));
-        watcher.Connected(Seconds(1));
+        watcher.Connected(1, Seconds(1));
         watcher.OnScreenKey();
         Assert.True(watcher.Silent(Seconds(2)));
         watcher.Disconnected();
@@ -249,9 +249,9 @@ public class SilentPianoTests
     public void AReconnectStartsOver()
     {
         var watcher = new SilentPianoWatcher();
-        watcher.Connected(Seconds(0));
-        watcher.Heard();
-        watcher.Connected(Seconds(5));
+        watcher.Connected(1, Seconds(0));
+        watcher.Heard(1);
+        watcher.Connected(2, Seconds(5));
         watcher.TakingNotes(true, Seconds(5));
         Assert.True(watcher.Silent(Seconds(15)));
     }
@@ -288,6 +288,158 @@ public class SilentPianoTests
             Assert.Contains(chinese ? "蓝牙 MIDI 驱动可能" : "Bluetooth MIDI driver may be holding the piano", body, StringComparison.Ordinal);
             Assert.Contains(chinese ? "设置 > 蓝牙中删除 FP-10" : "remove FP-10 in Windows Settings > Bluetooth, then reconnect here", body, StringComparison.Ordinal);
         }
+    }
+
+    // ---- Review #479: route choice by notes, heard while opening, late routes ----
+
+    [Fact]
+    public void AVolumeControlOnTheWindowsPortDoesNotLockOutTheDirectRoute()
+    {
+        var selector = new InputPathSelector();
+        selector.Opened("gatt");
+        selector.Opened("port");
+
+        Assert.True(selector.Offer("port", [0xB0, 0x07, 0x64])); // Windows' port sends a volume control when it opens
+        Assert.True(selector.Offer("port", [0x90, 0x3C, 0x00])); // a note off chooses nothing either
+        Assert.Null(selector.Chosen);
+        Assert.True(selector.Offer("gatt", [0x90, 0x3C, 0x64])); // the key, over the direct route
+        Assert.Equal("gatt", selector.Chosen);
+        Assert.False(selector.Offer("port", [0x90, 0x3C, 0x64]));
+    }
+
+    [Fact]
+    public async Task OnlyPlayedNotesCountAsHearingThePiano()
+    {
+        using var input = new InputConnections<string, RouteLink>();
+        var heard = new List<int>();
+        var notes = new List<NoteMessage>();
+        input.PlayedNoteReceived += heard.Add;
+        input.NoteReceived += (_, n) => notes.Add(n);
+        RouteLink? link = null;
+        Assert.True(await input.ConnectAsync("FP-10 (Bluetooth)", a => link = new RouteLink(a), l =>
+        {
+            l.Selector.Opened("gatt");
+            l.Selector.Opened("port");
+            return Task.CompletedTask;
+        }));
+
+        link!.Deliver("port", [0xB0, 0x07, 0x64]); // volume
+        link.Deliver("port", [0xB0, 0x40, 0x7F]); // pedal
+        link.Deliver("port", [0xFE]); // active sensing
+        link.Deliver("port", [0x80, 0x3C, 0x40]); // note off
+        Assert.Empty(heard);
+        var watcher = new SilentPianoWatcher();
+        watcher.Connected(input.ConnectedConnection!.Value, Seconds(0));
+        watcher.TakingNotes(true, Seconds(0));
+        Assert.True(watcher.Silent(Seconds(10))); // the controls did not hide the hint
+
+        link.Deliver("gatt", [0x90, 0x3C, 0x64]);
+        Assert.Equal([input.ConnectedConnection!.Value], heard);
+        Assert.Equal([new NoteMessage(NoteKind.Off, 60, 64, 0), new NoteMessage(NoteKind.On, 60, 100, 0)], notes);
+        watcher.Heard(heard[0]);
+        Assert.False(watcher.Silent(Seconds(11)));
+    }
+
+    [Fact]
+    public async Task ANotePlayedWhileTheConnectionIsOpeningCountsForThatConnection()
+    {
+        using var input = new InputConnections<string, RouteLink>();
+        var watcher = new SilentPianoWatcher();
+        var heard = new List<int>();
+        input.PlayedNoteReceived += heard.Add;
+        var opening = new TaskCompletionSource();
+        RouteLink? link = null;
+        var connect = input.ConnectAsync("FP-10 (Bluetooth)", a => link = new RouteLink(a), l =>
+        {
+            l.Selector.Opened("gatt");
+            return opening.Task;
+        });
+
+        // A key arrives while Open is still awaiting; the window passes it on (as the UI thread would, checking the
+        // connection is still current) before it learns the connection succeeded.
+        link!.Deliver("gatt", [0x90, 64, 80]);
+        Assert.Single(heard);
+        Assert.True(input.IsCurrent(heard[0]));
+        watcher.Heard(heard[0]);
+        opening.SetResult();
+        Assert.True(await connect);
+        Assert.Equal(heard[0], input.ConnectedConnection);
+        watcher.Connected(input.ConnectedConnection!.Value, Seconds(0));
+        watcher.TakingNotes(true, Seconds(0));
+
+        // More notes follow; the window reports a connection once, so they add nothing, and no hint is shown.
+        link.Deliver("gatt", [0x90, 67, 80]);
+        Assert.False(watcher.Silent(Seconds(10)));
+        Assert.False(watcher.Silent(Seconds(60)));
+        watcher.OnScreenKey();
+        Assert.False(watcher.Silent(Seconds(61)));
+    }
+
+    [Fact]
+    public void ANoteFromAnEarlierConnectionDoesNotCountForTheNextOne()
+    {
+        var watcher = new SilentPianoWatcher();
+        watcher.Heard(1);
+        watcher.Connected(2, Seconds(0));
+        watcher.TakingNotes(true, Seconds(0));
+        Assert.True(watcher.Silent(Seconds(10)));
+    }
+
+    [Fact]
+    public async Task ALateRouteThatFailsReleasesOnlyItsOwnResources()
+    {
+        var gatt = new TaskCompletionSource();
+        var released = 0;
+        var lines = new List<string>();
+        var owned = LateRoute.Own(gatt.Task, () => true, () => released++, lines.Add);
+        Assert.Equal(0, released);
+        gatt.SetException(new InvalidOperationException("FP-10 refused MIDI notifications"));
+        await owned;
+        Assert.Equal(1, released);
+        Assert.Contains(lines, l => l.Contains("refused MIDI notifications", StringComparison.Ordinal) && l.EndsWith("released", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ALateRouteThatOpensAfterADisconnectIsReleased()
+    {
+        var gatt = new TaskCompletionSource();
+        var current = true;
+        var released = 0;
+        var owned = LateRoute.Own(gatt.Task, () => current, () => released++);
+        current = false; // Disconnect released the link; the route then set up its device, session and service
+        gatt.SetResult();
+        await owned;
+        Assert.Equal(1, released);
+    }
+
+    [Fact]
+    public async Task ALateRouteCancelledByTheDisconnectIsReleased()
+    {
+        var gatt = new TaskCompletionSource();
+        var released = 0;
+        var owned = LateRoute.Own(gatt.Task, () => false, () => released++);
+        gatt.SetCanceled(); // EnsureCurrent threw after the route assigned resources
+        await owned;
+        Assert.Equal(1, released);
+    }
+
+    [Fact]
+    public async Task ALateRouteThatOpensOnTheCurrentConnectionIsKept()
+    {
+        var gatt = new TaskCompletionSource();
+        var released = 0;
+        var owned = LateRoute.Own(gatt.Task, () => true, () => released++);
+        gatt.SetResult();
+        await owned;
+        Assert.Equal(0, released);
+    }
+
+    [Fact]
+    public async Task AFailingReleaseIsReportedAndNeverFaults()
+    {
+        var lines = new List<string>();
+        await LateRoute.Own(Task.FromException(new TimeoutException("late")), () => true, () => throw new ObjectDisposedException("device"), lines.Add);
+        Assert.Contains(lines, l => l.Contains("releasing it failed", StringComparison.Ordinal));
     }
 
     private static TimeSpan Seconds(double s) => TimeSpan.FromSeconds(s);

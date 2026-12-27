@@ -26,10 +26,13 @@ public sealed class InputAttempt
     /// <summary>The device of this connection went away.</summary>
     public void Lost() => _lost(Connection);
 
+    /// <summary>Whether this attempt's connection is still the current one (not replaced, disconnected or lost).</summary>
+    public bool IsCurrent => _isCurrent(Connection);
+
     /// <summary>Throws <see cref="OperationCanceledException"/> if the attempt was replaced, e.g. during an await.</summary>
     public void EnsureCurrent()
     {
-        if (!_isCurrent(Connection))
+        if (!IsCurrent)
         {
             throw new OperationCanceledException();
         }
@@ -61,10 +64,11 @@ public sealed class InputConnections<TDevice, TLink> : IDisposable
     public event Action<int, int>? PedalReceived;
 
     /// <summary>
-    /// Any channel message (a key, the pedal, any control) arrived on the current connection, before it is decoded:
-    /// the piano is heard even if nothing in it is a note. Raised on the device's thread.
+    /// A key was played (a Note On with velocity above 0) on the current connection, before the app's own filtering: the
+    /// piano is heard. Controls, the pedal and real-time bytes do not count (a port may send a volume control by itself
+    /// when it opens). Also raised while the connection is still opening. Raised on the device's thread.
     /// </summary>
-    public event Action<int>? ChannelMessageReceived;
+    public event Action<int>? PlayedNoteReceived;
 
     /// <summary>
     /// Where diagnostic lines go (written at debug level): every message dropped before decoding and why, at most one
@@ -95,6 +99,18 @@ public sealed class InputConnections<TDevice, TLink> : IDisposable
             lock (_lock)
             {
                 return _link;
+            }
+        }
+    }
+
+    /// <summary>The number of the connected device's connection (as passed with its messages), or null if none is connected.</summary>
+    public int? ConnectedConnection
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _link is null ? null : _connection;
             }
         }
     }
@@ -205,9 +221,9 @@ public sealed class InputConnections<TDevice, TLink> : IDisposable
             Drop(connection, message, "stale", "the connection is no longer the current one");
             return;
         }
-        if (message.Length > 0 && InputPathSelector.IsChannelMessage(message[0]))
+        if (InputPathSelector.IsPlayedNote(message))
         {
-            ChannelMessageReceived?.Invoke(connection);
+            PlayedNoteReceived?.Invoke(connection);
         }
         if (MidiParser.ParseMidi1(message) is { } note)
         {

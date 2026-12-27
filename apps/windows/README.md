@@ -223,8 +223,8 @@ its toggle hides it (≥ 75 %).
   **FP-10 (Bluetooth)** entry (`PianoPortMerge` matches the port to the piano by container, address or name; a
   Bluetooth port is never labelled USB). Connect opens the direct link and Windows' port together, prefers the direct
   link, and keeps the first that delivers a key (`InputPathSelector`); the log says `first message … using <path>`.
-- **Connected but no notes:** if the piano delivers nothing for 10 s while practice takes notes, or you play the
-  on-screen keyboard while it is connected, a notice says so and lists what to try. For a piano paired with Windows
+- **Connected but no notes:** if no key played on the piano arrives (controls and the pedal do not count) for 10 s while
+  practice takes notes, or you play the on-screen keyboard while it is connected, a notice says so and lists what to try. For a piano paired with Windows
   that has a Windows Bluetooth MIDI port (`SilentPianoAdvice`), it first says Windows' driver may be holding the piano:
   remove FP-10 in Windows Settings > Bluetooth, then reconnect in the app. Otherwise: press a key firmly; disconnect
   the piano from other phones or tablets (the FP-10 takes one Bluetooth MIDI connection); turn the piano's Bluetooth

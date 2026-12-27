@@ -52,11 +52,11 @@ public sealed class MidiInputService : IDisposable
         remove => _core.PedalReceived -= value;
     }
 
-    /// <summary>Any channel message arrived on a connection (the piano is heard), before decoding.</summary>
-    public event Action<int>? ChannelMessageReceived
+    /// <summary>A key was played on a connection (the piano is heard), before decoding; also while it is still opening.</summary>
+    public event Action<int>? PlayedNoteReceived
     {
-        add => _core.ChannelMessageReceived += value;
-        remove => _core.ChannelMessageReceived -= value;
+        add => _core.PlayedNoteReceived += value;
+        remove => _core.PlayedNoteReceived -= value;
     }
 
     public event Action<MidiDeviceEntry>? ConnectionLost
@@ -68,6 +68,9 @@ public sealed class MidiInputService : IDisposable
     public MidiDeviceEntry? Connected => _core.Connected;
 
     public bool IsCurrent(int connection) => _core.IsCurrent(connection);
+
+    /// <summary>The connected device's connection number, or null if none is connected.</summary>
+    public int? ConnectedConnection => _core.ConnectedConnection;
 
     private const string ContainerProperty = "System.Devices.ContainerId";
     private const string AepContainerProperty = "System.Devices.Aep.ContainerId";
@@ -254,7 +257,8 @@ public sealed class MidiInputService : IDisposable
             await gatt; // both failed: the direct route's error says more (or the attempt's time limit ends it)
             return;
         }
-        _ = gatt.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+        // The direct route goes on opening without the connection waiting for it; it owns what it sets up from now on.
+        _ = LateRoute.Own(gatt, () => link.Attempt.IsCurrent, link.ReleaseBluetooth, line => Log.Info($"Input {link.Attempt.Connection}: {GattPath} {line}"));
         Log.Info($"Connect {name}: {GattPath} {(gatt.IsFaulted ? $"failed: {gatt.Exception!.GetBaseException().Message}" : "still not open")}; using {PortPath}");
         (link.UsbOut, link.OutProblem) = await OpenPortOutAsync(portId);
         link.Attempt.EnsureCurrent();
@@ -499,7 +503,7 @@ public sealed class MidiInputService : IDisposable
             // Every service object handed out is ours to dispose, used or not, whatever happens next.
             foreach (var service in services.Services)
             {
-                link.BleServices.Add(service);
+                link.AddBleService(service);
             }
             link.Attempt.EnsureCurrent();
             if ((services.Status == GattCommunicationStatus.Success && services.Services.Count > 0) || attempt == ServiceAttempts)
@@ -593,6 +597,7 @@ public sealed class MidiInputService : IDisposable
     private sealed class Link : IDisposable
     {
         private readonly LogThrottle _ignoredLog = new(TimeSpan.FromSeconds(5));
+        private readonly object _resources = new();
 
         public Link(MidiDeviceEntry device, InputAttempt attempt)
         {
@@ -649,6 +654,35 @@ public sealed class MidiInputService : IDisposable
         /// </summary>
         public void Dispose()
         {
+            lock (_resources)
+            {
+                DisposeLocked();
+            }
+        }
+
+        /// <summary>
+        /// Releases the direct Bluetooth route only (its MIDI out, notifications, service, session and device), leaving
+        /// Windows' port and everything else open: for a route that opened late or failed (<see cref="LateRoute"/>).
+        /// </summary>
+        public void ReleaseBluetooth()
+        {
+            lock (_resources)
+            {
+                ReleaseBluetoothLocked();
+            }
+        }
+
+        /// <summary>Keeps a service object handed out while opening, to be released with the link.</summary>
+        public void AddBleService(GattDeviceService service)
+        {
+            lock (_resources)
+            {
+                BleServices.Add(service);
+            }
+        }
+
+        private void DisposeLocked()
+        {
             // First, while the device is still open: release the piano's notes and send All Notes Off.
             UsbOut?.Dispose();
             UsbOut = null;
@@ -682,6 +716,13 @@ public sealed class MidiInputService : IDisposable
                 UsbPort.Dispose();
                 UsbPort = null;
             }
+            ReleaseBluetoothLocked();
+        }
+
+        private void ReleaseBluetoothLocked()
+        {
+            BleOut?.Dispose();
+            BleOut = null;
             if (BleCharacteristic is not null && BleValueChanged is not null)
             {
                 BleCharacteristic.ValueChanged -= BleValueChanged;
