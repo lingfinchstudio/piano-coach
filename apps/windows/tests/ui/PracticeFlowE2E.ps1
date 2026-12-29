@@ -149,8 +149,11 @@ function Show-Practice {
 }
 function Show-Detail {
     if (Visible 'DetailStart') { return }
-    Show-Practice
-    Invoke-Id 'PracticeBack'
+    if (Visible 'ReportBack') { Invoke-Id 'ReportBack' }
+    else {
+        Show-Practice
+        Invoke-Id 'PracticeBack'
+    }
     Wait-Until { $s = Visible 'DetailStart'; $s -and $s.Current.IsEnabled } 30 'the piece page' | Out-Null
 }
 function Resize([int]$Width, [int]$Height) {
@@ -271,6 +274,9 @@ try {
             Invoke-Id 'SettingsDone'
             Show-Detail
             Check ((Is-Selected 'DetailModeWait')) "[$lang] Wait picked in More shows on the piece page"
+            # Back to a wait run: a tempo run moves on without a piano and would end in the report.
+            Invoke-Id 'DetailStart'
+            Wait-Until { (Name 'PracticeModeText') -eq ($T.ModeName -f $T.WaitMode) } 15 'a wait run again' | Out-Null
 
             # 3b. A connected piano that has sent nothing: connected, no notes received yet.
             Connect 'Fake piano, performs (test)'
@@ -318,10 +324,9 @@ try {
 
             # 3c. Notes arrive: the pill says so (the fake piano plays the practice at once).
             Connect 'Fake piano (test)'
-            Show-Practice
             $notes = Wait-Until { $n = Name 'DeviceInputText'; if ($n -eq $T.Notes) { $n } } 30 'notes received in the pill'
             Check ([bool]$notes) "[$lang] once notes arrive the pill reads '$notes'"
-            Shot "pf-$lang-practice-notes"
+            Shot "pf-$lang-settings-notes"
             Set-Theme 0 'system'
         }
         finally {
