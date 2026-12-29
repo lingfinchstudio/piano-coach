@@ -52,16 +52,16 @@
             <FontIcon Glyph="&#xE72B;" FontSize="16" />
         </Button>
         <TextBlock x:Name="PageTitle" AutomationProperties.AutomationId="PageTitle" Grid.Column="1" Style="{ThemeResource SubtitleTextBlockStyle}"
-                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{local:L Key=Home}" />
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="{local:L Key=Home}" />
         <!-- The note reading drill: its level. -->
         <TextBlock x:Name="DrillLevelText" AutomationProperties.AutomationId="DrillLevelText" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center"
                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
-        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8">
-            <Button x:Name="ResumePracticeButton" AutomationProperties.AutomationId="ResumePractice" Visibility="Collapsed" Click="OnResumePractice"
+        <StackPanel x:Name="TopBarActions" Grid.Column="3" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="ResumePracticeButton" AutomationProperties.AutomationId="ResumePractice" AutomationProperties.Name="{local:L Key=BackToPractice}" Visibility="Collapsed" Click="OnResumePractice"
                     Style="{ThemeResource AccentButtonStyle}" ToolTipService.ToolTip="{local:L Key=BackToThePractice}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE768;" FontSize="14" />
-                    <TextBlock Text="{local:L Key=BackToPractice}" />
+                    <TextBlock x:Name="ResumePracticeText" Text="{local:L Key=BackToPractice}" />
                 </StackPanel>
             </Button>
             <!-- Practice: the mode of the practice under way, always in view (docs/ux.md Practice screen); a label, not a control. -->
@@ -74,7 +74,7 @@
                     ToolTipService.ToolTip="{local:L Key=PianoConnection}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Ellipse x:Name="DeviceDot" Width="8" Height="8" VerticalAlignment="Center" Style="{StaticResource PcTimingDot}" />
-                    <TextBlock x:Name="DevicePillText" Text="{local:L Key=NoPianoConnected}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="DevicePillText" AutomationProperties.AutomationId="DevicePillText" Text="{local:L Key=NoPianoConnected}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="DeviceInputText" AutomationProperties.AutomationId="DeviceInputText" Visibility="Collapsed" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
                 </StackPanel>

@@ -82,4 +82,18 @@ public sealed class PracticeStatusTests
         Assert.Equal(expected, PracticeStatus.ModeHint(tempo, rhythm, chinese: false));
         Assert.NotEqual("", PracticeStatus.ModeHint(tempo, rhythm, chinese: true));
     }
+
+    [Theory]
+    [InlineData(500, TopBarFit.Full)]
+    [InlineData(400, TopBarFit.NoDeviceName)]
+    [InlineData(290, TopBarFit.NoProfileName)]
+    [InlineData(200, TopBarFit.NoResumeLabel)]
+    [InlineData(150, TopBarFit.DotOnly)]
+    [InlineData(10, TopBarFit.DotOnly)]
+    public void TheTopBarDropsTextsOnlyUntilItFits(double available, TopBarFit expected)
+    {
+        double[] widths = [480, 380, 290, 200, 120];
+
+        Assert.Equal(expected, PracticeStatus.FirstFit(available, widths));
+    }
 }

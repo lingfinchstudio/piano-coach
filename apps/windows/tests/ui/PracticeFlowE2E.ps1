@@ -13,7 +13,8 @@
        connected piano that has sent nothing, "notes received" once notes arrive; the pill's popover shows the status
        and Choose device opens Settings (the connection settings).
     4. Light, dark, high contrast (when the runner lets the test turn it on) and a narrow 640 px window: the controls
-       stay inside the window.
+       stay inside the window, the top bar cuts no text off (the pill drops texts to fit; its accessible name keeps the
+       full status) and stays one line high with no gap above the piece page's card.
   Saves screenshots named pf-<lang>-<page>-<variant>.png to -Shots. Exits non-zero on the first failed check.
   Restores the high contrast setting it changed, even on failure.
 .EXAMPLE
@@ -193,6 +194,18 @@ function Outside-Window([string[]]$Ids) {
         }
     })
 }
+# The top bar's texts that are cut off: the pill's visible texts must lie inside the pill, and the pill, "Back to
+# practice" and the profile button inside the window (a top bar wider than the window is clipped at its right edge).
+function Clipped-TopBar {
+    $win = $script:Window.Current.BoundingRectangle
+    $pill = (Find-Once 'DevicePill').Current.BoundingRectangle
+    $texts = @('DevicePillText', 'DeviceInputText' | Where-Object { Visible $_ } | Where-Object {
+        $b = (Find-Once $_).Current.BoundingRectangle
+        $b.Width -le 0 -or $b.Left -lt $pill.Left - 1 -or $b.Right -gt $pill.Right + 1
+    })
+    $controls = @('DevicePill', 'ResumePractice', 'ProfileButton' | Where-Object { Visible $_ } | Where-Object { (Outside-Window $_).Count })
+    @($texts) + @($controls)
+}
 function Focused-Id { $AE::FocusedElement.Current.AutomationId }
 function Tab-To([string[]]$Ids, [int]$Max) {
     for ($i = 0; $i -lt $Max; $i++) {
@@ -301,11 +314,20 @@ try {
             Resize 640 780
             $out = Outside-Window 'DetailStart', 'DetailListen', 'DetailModeWait', 'DetailModeTempo'
             Check ($out.Count -eq 0) "[$lang] narrow window: the piece page's actions and mode choice are inside the window (outside: $($out -join ', '))"
+            $clipped = Clipped-TopBar
+            Check ($clipped.Count -eq 0 -and (Name 'DevicePill') -like "*$($T.NoNotes)") "[$lang] narrow window: the piece page's top bar cuts no text off and the pill's name keeps the full status (cut off: $($clipped -join ', '); pill: $(Name 'DevicePill'))"
+            $back = (Find-Once 'PracticeBack').Current.BoundingRectangle
+            $title = (Find-Once 'PageTitle').Current.BoundingRectangle
+            $win = $script:Window.Current.BoundingRectangle
+            $gap = (Find-Once 'DetailStart').Current.BoundingRectangle.Top - $back.Bottom
+            Check ($back.Top - $win.Top -lt 90 -and $title.Width -gt 0 -and $title.Height -lt 60 -and $gap -lt 220) "[$lang] narrow window: the top bar keeps one line at the top, with the title, and no gap above the card (top $($back.Top - $win.Top), title $($title.Width)x$($title.Height), gap $gap)"
             Shot "pf-$lang-detail-narrow"
             Invoke-Id 'DetailStart'
             Wait-Until { Visible 'PracticeModeText' } 30 'the practice screen in the narrow window' | Out-Null
             $out = Outside-Window 'PracticeBack', 'PracticeModeText', 'DevicePill', 'DeviceInputText'
             Check ($out.Count -eq 0) "[$lang] narrow window: the mode and the input status are inside the window (outside: $($out -join ', '))"
+            $clipped = Clipped-TopBar
+            Check ($clipped.Count -eq 0) "[$lang] narrow window: the practice top bar cuts no text off (cut off: $($clipped -join ', '))"
             Shot "pf-$lang-practice-narrow"
             Resize 1280 800
 
@@ -325,8 +347,9 @@ try {
 
             # 3c. Notes arrive: the pill says so (the fake piano plays the practice at once).
             Connect 'Fake piano (test)'
-            $notes = Wait-Until { $n = Name 'DeviceInputText'; if ($n -eq $T.Notes) { $n } } 30 'notes received in the pill'
-            Check ([bool]$notes) "[$lang] once notes arrive the pill reads '$notes'"
+            $notes = Wait-Until { $n = Name 'DevicePill'; if ($n -like "*$($T.Notes)") { $n } } 30 'notes received in the pill'
+            $clipped = Clipped-TopBar
+            Check ($clipped.Count -eq 0) "[$lang] once notes arrive the pill reads '$notes', with no text cut off (cut off: $($clipped -join ', '))"
             Shot "pf-$lang-settings-notes"
             Set-Theme 0 'system'
         }

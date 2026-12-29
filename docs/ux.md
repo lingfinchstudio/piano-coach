@@ -117,8 +117,10 @@ are global (A32/W33/AN31).
   还没收到音符" / "Connected · no notes received yet" until the first note arrives after connecting, then "已连接 ·
   收到音符" / "Connected · notes received". Connected alone is not shown as proof that key presses reach the app. Tapping
   the pill opens its popover (status, input status, **重新连接** / **Reconnect**, **选择设备** / **Choose device**, which
-  opens the connection settings). In a narrow window the pill keeps the input status and drops the device name (it
-  stays in the pill's accessible name and popover).
+  opens the connection settings). In a narrow window the top bar stays one line and cuts no text off: it drops, one
+  step at a time and only as far as needed, the pill's device name, the profile button's name, the label of **回到练习**
+  / **Back to practice** (its icon stays) and last the pill's status text (the dot and chevron stay). The full status
+  stays in the pill's accessible name, tooltip and popover; the title keeps room and trims.
 - **Score** fills the rest: at least 75 % of a 1280×800 window with a piano connected. Without a piano the on-screen
   keyboard may take space (the score keeps at least 60 %), and one click on the keyboard toggle hides it and restores
   75 %. Follow keeps the current measure and the next system visible (D10); after the player scrolls away, a

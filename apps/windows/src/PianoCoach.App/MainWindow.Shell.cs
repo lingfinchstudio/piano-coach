@@ -59,6 +59,9 @@ public sealed partial class MainWindow
             }
         };
         TopBar.SizeChanged += (_, _) => FitTopBar();
+        PageTitle.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => FitTopBar());
+        ProfileNameText.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => FitTopBar());
+        PracticeModeText.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => FitTopBar());
         UpdateDevicePill();
     }
 
@@ -180,6 +183,7 @@ public sealed partial class MainWindow
         }
 
         RefreshPerformance();
+        FitTopBar();
     }
 
     private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
@@ -236,18 +240,56 @@ public sealed partial class MainWindow
         var input = PracticeStatus.InputText(_connectedDevice is not null, _receivedNotes, Strings.Chinese);
         DeviceInputText.Text = input ?? "";
         DeviceInputText.Visibility = Shown(input is not null);
-        AutomationProperties.SetName(DevicePill, PracticeStatus.PillName(_connectedDevice?.ToString(), _receivedNotes, Strings.Chinese));
+        var name = PracticeStatus.PillName(_connectedDevice?.ToString(), _receivedNotes, Strings.Chinese);
+        AutomationProperties.SetName(DevicePill, name);
+        ToolTipService.SetToolTip(DevicePill, name + "\n" + Strings.Get("PianoConnection"));
         FitTopBar();
     }
 
     /// <summary>
-    /// In a narrow window the pill leaves out the device's name (still in its accessible name and popover) so the input
-    /// status stays readable next to the practice mode.
+    /// Fits the top bar's controls next to a readable page title (docs/ux.md Practice screen), so no text is cut off: a
+    /// narrow window drops, one step at a time, the pill's device name, the profile button's name, "Back to practice"'s
+    /// label and last the pill's status text. The pill's tooltip, accessible name and popover keep the full status.
     /// </summary>
     private void FitTopBar()
     {
-        var narrow = TopBar.ActualWidth is > 0 and < 820;
-        DevicePillText.Visibility = Shown(!(narrow && DeviceInputText.Visibility == Visibility.Visible));
+        if (TopBar.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var available = TopBar.ActualWidth - TopBar.Padding.Left - TopBar.Padding.Right - (3 * TopBar.ColumnSpacing)
+            - DesiredWidth(PracticeBack) - DesiredWidth(DrillLevelText) - Math.Min(DesiredWidth(PageTitle), TopBarTitleMin);
+        var widths = new double[(int)TopBarFit.DotOnly + 1];
+        for (var fit = TopBarFit.Full; fit <= TopBarFit.DotOnly; fit++)
+        {
+            ShowTopBar(fit);
+            widths[(int)fit] = DesiredWidth(TopBarActions);
+        }
+
+        ShowTopBar(PracticeStatus.FirstFit(available, widths));
+    }
+
+    /// <summary>The page title keeps at least this much room in the top bar (it trims beyond it).</summary>
+    private const double TopBarTitleMin = 120;
+
+    private void ShowTopBar(TopBarFit fit)
+    {
+        var hasInput = DeviceInputText.Text.Length > 0;
+        DevicePillText.Visibility = Shown(fit == TopBarFit.Full || (!hasInput && fit < TopBarFit.DotOnly));
+        ProfileNameText.Visibility = Shown(fit < TopBarFit.NoProfileName);
+        ResumePracticeText.Visibility = Shown(fit < TopBarFit.NoResumeLabel);
+        DeviceInputText.Visibility = Shown(hasInput && fit < TopBarFit.DotOnly);
+    }
+    private static double DesiredWidth(FrameworkElement element)
+    {
+        if (element.Visibility != Visibility.Visible)
+        {
+            return 0;
+        }
+
+        element.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return element.DesiredSize.Width;
     }
 
     /// <summary>The practice screen's mode label: the run under way, else the mode selected for the next one.</summary>
