@@ -58,6 +58,7 @@ public sealed partial class MainWindow
                 ShowScreen(a.IsSettingsInvoked ? Screen.Settings : ReferenceEquals(Nav.SelectedItem, NavHome) ? Screen.Home : Screen.Library);
             }
         };
+        TopBar.SizeChanged += (_, _) => FitTopBar();
         UpdateDevicePill();
     }
 
@@ -124,6 +125,7 @@ public sealed partial class MainWindow
         DrillLevelText.Visibility = Shown(screen == Screen.Drill);
         DevicePill.Visibility = Shown(screen != Screen.Drill);
         ProfileButton.Visibility = Shown(screen is not (Screen.Practice or Screen.Drill));
+        RefreshPracticeMode();
         Grid.SetRow(Notice, screen == Screen.Practice ? 2 : 1);
         UpdateIme();
         if (screen != Screen.Practice)
@@ -215,14 +217,47 @@ public sealed partial class MainWindow
     /// <summary>Practice and its report go back to the piece's detail page (docs/ux.md flow); the detail page to where it was opened from.</summary>
     private void GoBack() => ShowScreen(_screen switch { Screen.Practice => _perf?.Sight is not null ? Screen.Home : Screen.Detail, Screen.Drill or Screen.Scales => Screen.Home, _ => _detailReturn });
 
-    /// <summary>The piano status in the top bar: a green dot and the device, or "not connected".</summary>
+    /// <summary>
+    /// The piano status in the top bar: a green dot, the device and its input status (whether notes have arrived since it
+    /// connected: connected alone is no proof that key presses reach the app), or "not connected".
+    /// </summary>
     private void UpdateDevicePill()
     {
         var connected = _connectedDevice is not null;
         DevicePillText.Text = _connectedDevice is { } d ? d.ToString() : Strings.Get("NoPianoConnected");
         DeviceDot.Style = ThemeTokens.Style(connected ? "PcOkDot" : "PcTimingDot");
-        AutomationProperties.SetName(DevicePill, connected ? Strings.Format("PianoName", _connectedDevice) : Strings.Get("PianoNotConnected"));
+        UpdateDeviceInput();
         SyncKeyboardToPiano();
+    }
+
+    /// <summary>The pill's input status and accessible name; also called on the first note after a connect.</summary>
+    private void UpdateDeviceInput()
+    {
+        var input = PracticeStatus.InputText(_connectedDevice is not null, _receivedNotes, Strings.Chinese);
+        DeviceInputText.Text = input ?? "";
+        DeviceInputText.Visibility = Shown(input is not null);
+        AutomationProperties.SetName(DevicePill, PracticeStatus.PillName(_connectedDevice?.ToString(), _receivedNotes, Strings.Chinese));
+        FitTopBar();
+    }
+
+    /// <summary>
+    /// In a narrow window the pill leaves out the device's name (still in its accessible name and popover) so the input
+    /// status stays readable next to the practice mode.
+    /// </summary>
+    private void FitTopBar()
+    {
+        var narrow = TopBar.ActualWidth is > 0 and < 820;
+        DevicePillText.Visibility = Shown(!(narrow && DeviceInputText.Visibility == Visibility.Visible));
+    }
+
+    /// <summary>The practice screen's mode label: the run under way, else the mode selected for the next one.</summary>
+    private void RefreshPracticeMode()
+    {
+        var mode = PracticeStatus.ModeOf(_perf is not null, _tempo is not null, _rhythmRun, _session is not null, TempoMode, RhythmOn);
+        var label = PracticeStatus.ModeLabel(mode, Strings.Chinese);
+        PracticeModeText.Text = label;
+        PracticeModeLabel.Visibility = Shown(_screen == Screen.Practice && label.Length > 0);
+        AutomationProperties.SetName(PracticeModeText, label.Length > 0 ? Strings.Format("PracticeModeName", label) : "");
     }
 
     // ---- Home ----

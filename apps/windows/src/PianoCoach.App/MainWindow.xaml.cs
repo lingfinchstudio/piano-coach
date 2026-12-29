@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         InitShell();
         InitPracticeScreen();
+        InitDetail();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1400, 900));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "PianoCoach.ico"));
         _demo = new DemoPlayer(
@@ -1152,6 +1153,11 @@ public sealed partial class MainWindow : Window
         if (note.IsPlayedNote)
         {
             _receivedNotes++;
+            if (_receivedNotes == 1)
+            {
+                UpdateDeviceInput(); // the pill now says notes arrive
+            }
+
             MidiActivity.Text = Strings.Format(_receivedNotes == 1 ? "ReceivingOne" : "ReceivingMany", _receivedNotes, NoteName(note.Pitch), note.Velocity)
                 + (_input.ConnectedKeyboard is not null ? Strings.Format("SoundedOnPc", _echo.Sounded) : "");
             OnPlayed(note.Pitch, time);

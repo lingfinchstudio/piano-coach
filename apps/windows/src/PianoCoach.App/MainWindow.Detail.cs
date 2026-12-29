@@ -16,6 +16,38 @@ public sealed partial class MainWindow
 {
     private Screen _detailReturn = Screen.Library;
 
+    /// <summary>
+    /// The header card's mode choice is a view of ModeBox: picking one sets ModeBox (the same setting, saved and applied
+    /// as before), and any change of ModeBox, its being enabled or rhythm only shows here.
+    /// </summary>
+    private void InitDetail()
+    {
+        ModeBox.RegisterPropertyChangedCallback(Selector.SelectedIndexProperty, (_, _) => SyncDetailMode());
+        ModeBox.RegisterPropertyChangedCallback(Control.IsEnabledProperty, (_, _) => SyncDetailMode());
+        RhythmCheck.RegisterPropertyChangedCallback(ToggleButton.IsCheckedProperty, (_, _) => SyncDetailMode());
+        SyncDetailMode();
+    }
+
+    private void SyncDetailMode()
+    {
+        var tempo = ModeBox.SelectedIndex == 1;
+        if (DetailModeBox.SelectedIndex != ModeBox.SelectedIndex)
+        {
+            DetailModeBox.SelectedIndex = ModeBox.SelectedIndex;
+        }
+
+        DetailModeBox.IsEnabled = ModeBox.IsEnabled;
+        DetailModeHint.Text = PracticeStatus.ModeHint(tempo, RhythmCheck.IsChecked == true, Strings.Chinese);
+    }
+
+    private void OnDetailModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ModeBox is not null && DetailModeBox.SelectedIndex is 0 or 1 && ModeBox.SelectedIndex != DetailModeBox.SelectedIndex)
+        {
+            ModeBox.SelectedIndex = DetailModeBox.SelectedIndex; // ModeBox's SelectionChanged applies it, as a pick in More does
+        }
+    }
+
     /// <summary>Shows the detail page of <paramref name="entry"/> (the current piece if null), selecting it for practice.</summary>
     private void OpenDetail(ScoreEntry? entry = null)
     {
@@ -38,6 +70,7 @@ public sealed partial class MainWindow
         }
 
         ScoreBox.Visibility = SettingsDone.Visibility = Visibility.Collapsed;
+        ModeBox.Visibility = Visibility.Collapsed; // the header card shows the mode, above the preview
         ShowToolbarSettings(Visibility.Visible);
         RefreshDetail();
     }
@@ -52,7 +85,7 @@ public sealed partial class MainWindow
             SettingsFlyout.Content = SettingsPanel;
         }
 
-        ScoreBox.Visibility = SettingsDone.Visibility = Visibility.Visible;
+        ScoreBox.Visibility = SettingsDone.Visibility = ModeBox.Visibility = Visibility.Visible;
         ShowToolbarSettings(Visibility.Collapsed);
     }
 
@@ -226,6 +259,13 @@ public sealed partial class MainWindow
         var status = new TextBlock { Text = DeviceStatus.Text, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(status, "DevicePillStatus");
         panel.Children.Add(status);
+        if (PracticeStatus.InputText(_connectedDevice is not null, _receivedNotes, Strings.Chinese) is { } input)
+        {
+            var inputLine = new TextBlock { Text = input, TextWrapping = TextWrapping.Wrap };
+            AutomationProperties.SetAutomationId(inputLine, "DevicePillInput");
+            panel.Children.Add(inputLine);
+        }
+
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         if (_connectedDevice is null && DeviceBox.SelectedItem is MidiDeviceEntry last)

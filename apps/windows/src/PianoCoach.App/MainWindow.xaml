@@ -64,11 +64,19 @@
                     <TextBlock Text="{local:L Key=BackToPractice}" />
                 </StackPanel>
             </Button>
+            <!-- Practice: the mode of the practice under way, always in view (docs/ux.md Practice screen); a label, not a control. -->
+            <Border x:Name="PracticeModeLabel" Visibility="Collapsed" VerticalAlignment="Center"
+                    CornerRadius="12" Padding="10,3" BorderThickness="1" BorderBrush="{ThemeResource PcLineBrush}" Background="{ThemeResource PcSurface2Brush}">
+                <TextBlock x:Name="PracticeModeText" AutomationProperties.AutomationId="PracticeModeText" Style="{ThemeResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource PcTextBrush}" />
+            </Border>
+            <!-- The piano pill: the device and its input status (connected is not proof of notes); it opens the connection popover. -->
             <Button x:Name="DevicePill" AutomationProperties.AutomationId="DevicePill" Click="OnDevicePill" CornerRadius="16" Padding="12,5"
                     ToolTipService.ToolTip="{local:L Key=PianoConnection}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Ellipse x:Name="DeviceDot" Width="8" Height="8" VerticalAlignment="Center" Style="{StaticResource PcTimingDot}" />
-                    <TextBlock x:Name="DevicePillText" Text="{local:L Key=NoPianoConnected}" />
+                    <TextBlock x:Name="DevicePillText" Text="{local:L Key=NoPianoConnected}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="DeviceInputText" AutomationProperties.AutomationId="DeviceInputText" Visibility="Collapsed" Foreground="{ThemeResource PcSecondaryTextBrush}" />
+                    <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <Button x:Name="ProfileButton" AutomationProperties.AutomationId="ProfileButton" Click="OnProfileButton" Padding="6,3,12,3" CornerRadius="16"
@@ -269,12 +277,10 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel Spacing="16">
+            <!-- The header card: the piece, then its actions (Start practice first and accented, Listen second), then the mode
+                 for the practice, visible before it starts. The mode is ModeBox's setting (MainWindow.Detail.cs keeps both in step). -->
             <Border Style="{StaticResource PcCard}">
-                <Grid ColumnSpacing="16" RowSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <StackPanel Spacing="16">
                     <StackPanel Spacing="4">
                         <TextBlock x:Name="DetailTitle" AutomationProperties.AutomationId="DetailTitle" Style="{ThemeResource TitleTextBlockStyle}" TextWrapping="Wrap" />
                         <TextBlock x:Name="DetailSubtitle" AutomationProperties.AutomationId="DetailSubtitle" TextWrapping="Wrap" Foreground="{ThemeResource PcSecondaryTextBrush}" />
@@ -293,35 +299,45 @@
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                    <!-- The actions wrap onto more lines in a narrow window. -->
+                    <local:WrapPanel x:Name="DetailActions" HorizontalSpacing="8" VerticalSpacing="8">
+                        <Button x:Name="DetailStart" AutomationProperties.AutomationId="DetailStart" AutomationProperties.Name="{local:L Key=StartPractice}" Click="OnDetailStart"
+                                Style="{ThemeResource AccentButtonStyle}" Padding="24,8" MinHeight="40" ToolTipService.ToolTip="{local:L Key=StartPracticeTip}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE768;" FontSize="16" />
+                                <TextBlock Text="{local:L Key=StartPractice}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="DetailListen" AutomationProperties.AutomationId="DetailListen" AutomationProperties.Name="{local:L Key=Listen}" Click="OnDetailListen"
-                                ToolTipService.ToolTip="{local:L Key=ListenTip}">
+                                Padding="16,8" MinHeight="40" ToolTipService.ToolTip="{local:L Key=ListenTip}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE767;" FontSize="14" />
                                 <TextBlock Text="{local:L Key=Listen}" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="DetailStart" AutomationProperties.AutomationId="DetailStart" AutomationProperties.Name="{local:L Key=Start}" Click="OnDetailStart"
-                                Style="{ThemeResource AccentButtonStyle}" Padding="20,5">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE768;" FontSize="14" />
-                                <TextBlock Text="{local:L Key=Start}" />
-                            </StackPanel>
-                        </Button>
                         <!-- P20 (docs/ux.md Performance): the whole piece once, as on stage; not for scales. -->
                         <Button x:Name="DetailPerform" AutomationProperties.AutomationId="DetailPerform" AutomationProperties.Name="{local:L Key=Perform}" Click="OnDetailPerform"
-                                ToolTipService.ToolTip="{local:L Key=PerformTip}">
+                                Padding="16,8" MinHeight="40" ToolTipService.ToolTip="{local:L Key=PerformTip}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon Glyph="&#xE8D6;" FontSize="14" />
                                 <TextBlock Text="{local:L Key=Perform}" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="DetailMore" AutomationProperties.AutomationId="DetailMore" AutomationProperties.Name="{local:L Key=ScoreTools}" Click="OnDetailMore"
-                                Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="{local:L Key=ScoreTools}">
+                                MinHeight="40" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="{local:L Key=ScoreTools}">
                             <FontIcon Glyph="&#xE712;" FontSize="16" />
                         </Button>
+                    </local:WrapPanel>
+                    <StackPanel Spacing="4">
+                        <RadioButtons x:Name="DetailModeBox" AutomationProperties.AutomationId="DetailModeBox" AutomationProperties.Name="{local:L Key=Mode}"
+                                      Header="{local:L Key=Mode}" MaxColumns="2" SelectionChanged="OnDetailModeChanged" ToolTipService.ToolTip="{local:L Key=ModeTip}">
+                            <RadioButton AutomationProperties.AutomationId="DetailModeWait" Content="{local:L Key=WaitMode}" />
+                            <RadioButton AutomationProperties.AutomationId="DetailModeTempo" Content="{local:L Key=TempoMode}" />
+                        </RadioButtons>
+                        <TextBlock x:Name="DetailModeHint" AutomationProperties.AutomationId="DetailModeHint" TextWrapping="Wrap"
+                                   Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource PcSecondaryTextBrush}" />
                     </StackPanel>
-                </Grid>
+                </StackPanel>
             </Border>
             <!-- Score preview: the first systems of the loaded score (ScorePreview.cs). -->
             <Border Style="{StaticResource PcCard}" Padding="12">

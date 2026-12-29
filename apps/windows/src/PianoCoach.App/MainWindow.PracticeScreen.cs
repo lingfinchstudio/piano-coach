@@ -66,6 +66,7 @@ public sealed partial class MainWindow
     private void RefreshPracticeChrome()
     {
         RefreshToolbar();
+        RefreshPracticeMode();
         var start = _tempo is { Started: false };
         StartButton.Visibility = Shown(start);
         PauseButton.Visibility = Shown(!start);

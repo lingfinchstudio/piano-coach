@@ -288,3 +288,5 @@ try {
 finally {
     if (-not $proc.HasExited) { Stop-Process -Id $proc.Id }
 }
+# The practice flow's layout (docs/ux.md "Piece page", "Practice screen") runs in this CI step too.
+& (Join-Path $PSScriptRoot 'PracticeFlowE2E.ps1') -App $App -Shots $Shots

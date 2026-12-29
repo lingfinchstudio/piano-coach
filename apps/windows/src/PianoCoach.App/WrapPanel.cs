@@ -5,7 +5,7 @@ using Windows.Foundation;
 namespace PianoCoach.App;
 
 /// <summary>Lays its children out left to right and starts a new line when the next one does not fit.</summary>
-internal sealed partial class WrapPanel : Panel
+public sealed partial class WrapPanel : Panel
 {
     public double HorizontalSpacing { get; set; }
 

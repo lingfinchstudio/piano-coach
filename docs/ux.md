@@ -111,7 +111,14 @@ are global (A32/W33/AN31).
 
 ![Practice screen](design/redesign-2026-12/practice.png)
 
-- **Top bar** (≤ 48 px/pt/dp): back, title · section, piano status pill. No menu here: the only ⋯ is on the toolbar.
+- **Top bar** (≤ 48 px/pt/dp): back, title · section, the current mode label ("等待模式" / "Wait mode", "跟拍模式" /
+  "Tempo mode", "只练节奏" / "Rhythm only"; the running pass's mode, so a change in **More** shows from the next pass),
+  piano status pill. No menu here: the only ⋯ is on the toolbar. The pill names the piano and its input status: "已连接 ·
+  还没收到音符" / "Connected · no notes received yet" until the first note arrives after connecting, then "已连接 ·
+  收到音符" / "Connected · notes received". Connected alone is not shown as proof that key presses reach the app. Tapping
+  the pill opens its popover (status, input status, **重新连接** / **Reconnect**, **选择设备** / **Choose device**, which
+  opens the connection settings). In a narrow window the pill keeps the input status and drops the device name (it
+  stays in the pill's accessible name and popover).
 - **Score** fills the rest: at least 75 % of a 1280×800 window with a piano connected. Without a piano the on-screen
   keyboard may take space (the score keeps at least 60 %), and one click on the keyboard toggle hides it and restores
   75 %. Follow keeps the current measure and the next system visible (D10); after the player scrolls away, a
@@ -128,8 +135,8 @@ are global (A32/W33/AN31).
   centre shows status text, not a control: "第 2 遍 · 连续弹对 1 遍（目标 3）· 第 10 小节" / "Pass 2 · clean streak 1 of 3 ·
   m. 10", with a second line for "下一遍生效" or the ladder or chunk step.
 - **What counts.** "Persistent practice controls" are the 8 toolbar controls; the top bar's back button and status
-  pill are navigation and status and are not counted. Layout tests count the toolbar, and separately check that the
-  top bar has only back and the pill. Today's Windows E2E (`FakePianoE2E.ps1:563`) counts back and the visible toolbar
+  pill are navigation and status and are not counted; the mode label is status text, not a control. Layout tests count
+  the toolbar, and separately check that the top bar has only back and the pill as controls. Today's Windows E2E (`FakePianoE2E.ps1:563`) counts back and the visible toolbar
   buttons together, at most 8; UX-1 changes that check to this definition. The on-screen keyboard is hidden by default
   when a piano is connected.
 - Errors and notices are a transient banner, never a permanent panel (see Stability and performance).
@@ -193,6 +200,13 @@ The catalog rules are in Library below; this is the layout.
   for wait mode "等你弹对再往下走", tempo slider with BPM and the presets 50/75/90/100, **更多**), a large **开始练习**
   (Start), then **试听** (Listen), **演奏一遍** (Perform, where P20 exists) and ⋯ (quick fix, open in
   MuseScore/Audiveris, save as, delete).
+- Windows today (first pass toward this layout): the header card holds the actions in this order: **开始练习** / **Start
+  practice** (the accent button, the primary action), **试听** / **Listen** (a standard button, secondary playback),
+  **演奏一遍** and ⋯; under them the mode choice **等待模式** / **Wait mode** and **跟拍模式** / **Tempo mode** with its
+  explanation line. This is the same global mode setting as **More**'s mode box (saved the same way, same "When changes
+  apply" row), so **More** on the piece page does not repeat it. With rhythm only on, the choice shows tempo and the
+  line says rhythm only; picking wait turns rhythm only off, as in **More**. Tab order: Start practice, Listen, Perform,
+  ⋯, mode.
 - The whole card is visible without scrolling at 1280×800 and on iPad landscape.
 
 ## Report
