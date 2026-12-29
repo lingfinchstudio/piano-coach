@@ -142,9 +142,10 @@ function Set-Theme([int]$Index, [string]$Saved) {
 }
 function Show-Practice {
     if (Visible 'PracticeModeText') { return }
-    $resume = Find-Once 'ResumePractice'
-    if ($resume) { Invoke-Id 'ResumePractice' }
-    else { Go-Nav 'Home'; Invoke-Id 'HomeContinue' }
+    # Home › Continue, which shows the open practice without restarting it. Not "Back to practice" from Settings: Back
+    # from practice reached that way ended on Library, not the piece page (reported with this E2E, outside its scope).
+    Go-Nav 'Home'
+    Invoke-Id 'HomeContinue'
     Wait-Until { Visible 'PracticeModeText' } 30 'the practice screen with its mode label' | Out-Null
 }
 function Show-Detail {
@@ -154,10 +155,6 @@ function Show-Detail {
         Show-Practice
         Invoke-Id 'PracticeBack'
     }
-    # Back again if the first one did not leave the practice screen (seen once on CI after a live theme switch).
-    $deadline = (Get-Date).AddSeconds(10)
-    while (-not (Find-Once 'DetailStart') -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
-    if (-not (Find-Once 'DetailStart') -and (Visible 'PracticeModeText')) { Write-Host '  Back again'; Invoke-Id 'PracticeBack' }
     Wait-Until { $s = Visible 'DetailStart'; $s -and $s.Current.IsEnabled } 30 'the piece page' | Out-Null
 }
 function Resize([int]$Width, [int]$Height) {
