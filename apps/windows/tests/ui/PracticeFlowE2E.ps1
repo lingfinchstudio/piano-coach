@@ -154,6 +154,10 @@ function Show-Detail {
         Show-Practice
         Invoke-Id 'PracticeBack'
     }
+    # Back again if the first one did not leave the practice screen (seen once on CI after a live theme switch).
+    $deadline = (Get-Date).AddSeconds(10)
+    while (-not (Find-Once 'DetailStart') -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    if (-not (Find-Once 'DetailStart') -and (Visible 'PracticeModeText')) { Write-Host '  Back again'; Invoke-Id 'PracticeBack' }
     Wait-Until { $s = Visible 'DetailStart'; $s -and $s.Current.IsEnabled } 30 'the piece page' | Out-Null
 }
 function Resize([int]$Width, [int]$Height) {
@@ -328,6 +332,15 @@ try {
             Check ([bool]$notes) "[$lang] once notes arrive the pill reads '$notes'"
             Shot "pf-$lang-settings-notes"
             Set-Theme 0 'system'
+        }
+        catch {
+            try {
+                Shot "pf-$lang-failure" 200
+                $visible = @('PracticeModeText', 'DetailStart', 'ReportBack', 'DeviceBox', 'HomeContinue' | Where-Object { Visible $_ })
+                Write-Host "  on screen: $($visible -join ', '); focus: $(Focused-Id)"
+            }
+            catch { }
+            throw
         }
         finally {
             if ($script:proc -and -not $script:proc.HasExited) { Stop-Process -Id $script:proc.Id; $script:proc.WaitForExit() }
